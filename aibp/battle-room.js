@@ -1720,7 +1720,7 @@
 
   function reactions(roll, latest) {
     const by = actor.role === 'host' ? 'host' : 'seat:' + actor.seat;
-    const editable = roll.id && actor.role !== 'viewer' && !state.closed && dice.rollOwner(roll, state.squad?.hostSeat) !== by;
+    const editable = !state.tableBoss && roll.id && actor.role !== 'viewer' && !state.closed && dice.rollOwner(roll, state.squad?.hostSeat) !== by;
     return '<div class="room-roll-reactions">' + dice.reactionGroups(roll, state.heroes, state.squad?.hostSeat)
       .map(({ value, icon, label, people }) => {
         if (!editable && !people.length) return '';
@@ -1785,7 +1785,7 @@
     const showBp = showBpControls && state.deckRevision && editable && pendingPower?.id === roll.id
       && (state.projection?.bpPending ? canSettleBp(roll.seat) : canRequestBp(roll.seat));
     const outcome = ['失败', '伤口', '暴击'];
-    const result = roll.mode === 'power' ? '<div class="room-wound-result" data-dice-reveal>'
+    const result = !state.tableBoss && roll.mode === 'power' ? '<div class="room-wound-result" data-dice-reveal>'
       + '<span>击破结果 · ' + (roll.bpOutcome === undefined ? dice.woundResults[wounds] : outcome[roll.bpOutcome])
       + (roll.wounds === undefined ? '（待确认）' : '') + '</span>'
       + (showBp ? '<div class="room-bp-actions">'
@@ -2279,8 +2279,9 @@
     renderSections(panel, [
       '<h3>掷骰</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, rollReference(seat),
       form, showFirstAbility && powerPool, '<section class="room-personal-result"></section>',
-      notes[rollMode] && '<p class="room-dice-help">' + notes[rollMode] + '</p>',
-      showFirstAbility && kratosReminder(state.heroes[seat]), !showFirstAbility && powerPool,
+      state.tableBoss ? '<p class="room-dice-help">骰果会同步到桌边。请按实际战况调整人物状态。</p>'
+        : notes[rollMode] && '<p class="room-dice-help">' + notes[rollMode] + '</p>',
+      !state.tableBoss && showFirstAbility && kratosReminder(state.heroes[seat]), !showFirstAbility && powerPool,
     ]);
     const incoming = (rollMode === 'dodge' || rollMode === 'defense')
       && last?.round === state.round && (last.mode === 'dodge' || last.mode === 'defense');
@@ -2293,7 +2294,7 @@
       '<h4>' + (dodge === last && dodge ? '本次闪避结果' : dodge ? '闪避与护甲' : '最新投掷') + '</h4>',
       latestResult,
       ['attack', 'power'].includes(rollMode) && titanAttackControls(seat),
-      (rollMode === 'power' || pendingPower) && powerPartCard(seat, pendingPower),
+      !state.tableBoss && (rollMode === 'power' || pendingPower) && powerPartCard(seat, pendingPower),
       incoming && canResolveTrauma && state.trauma && state.heroes[seat].condition !== 'dead'
         && '<div class="room-roll-next room-roll-next-defense"><button type="button" data-trauma-dialog="hit" data-seat="' + seat
         + '">录入净凶险并结算创伤</button><small>完全闪避时跳过护甲。有命中但净凶险为 0 时，仍按牌面核对其他效果。</small></div>',
@@ -2841,8 +2842,41 @@
     if (details.matches('.room-battle-history') && content.contains(details) && state) renderBattleHistory(details);
   }, true);
 
+  function renderTableRemote() {
+    const seat = actor.seat ?? 0;
+    const hero = state.heroes[seat];
+    const editable = actor.role === 'player' && !state.closed;
+    const counters = [...Object.entries(statNames), ...Object.entries(titanMarkerNames)].map(([key, label]) => {
+      const stat = Object.hasOwn(statNames, key);
+      return '<div><span>' + label + '</span>' + buttons(stat ? 'stat' : 'titan-marker', key,
+        (stat ? hero.stats[key] : hero.markers?.[key]) ?? 0, seat, label, stat ? 30 : 99, editable) + '</div>';
+    }).join('');
+    const condition = editable ? '<label>泰坦状态 <select data-condition="' + seat + '">'
+      + Object.entries(conditionNames).map(([value, text]) => '<option value="' + value + '"'
+        + (value === hero.condition ? ' selected' : '') + '>' + text + '</option>').join('') + '</select></label>'
+      : '<p>泰坦状态 · ' + escape(conditionNames[hero.condition]) + '</p>';
+    const cards = ['ai', 'bp'].map(key => {
+      const card = state.projection?.[key + 'Pending'] && state.projection[key];
+      const label = key === 'ai' ? 'AI 牌' : '部位牌';
+      return '<div><h4>' + label + '</h4>' + (card ? cardImage('/aibp/' + card.src, card.label || label) : '<p>等待桌边揭示</p>') + '</div>';
+    }).join('');
+    renderMarkup(summary, '<div class="battle-room-head"><div><h2>' + escape(hero.name) + '</h2><p>实体桌战 · 远程席位'
+      + (state.closed ? ' · 已结束' : '') + '</p></div></div>'
+      + (editable ? '<nav class="room-table-links" aria-label="远程席位导航"><a href="#room-dice">掷骰</a>'
+        + '<a href="#room-table-cards">牌面</a><a href="#room-status">我的状态</a></nav>' : ''));
+    renderSections(content, [
+      editable && '<section class="room-dice-panel" id="room-dice"></section>',
+      '<section class="room-table-cards" id="room-table-cards"><h3>桌边揭示</h3><div>' + cards + '</div></section>',
+      '<section class="room-hero-status" id="room-status"><h3>我的状态</h3>' + condition
+        + '<div class="battle-room-stats">' + counters + '</div>' + traumaControls(hero, seat, editable) + '</section>',
+      !editable && rollHistoryMarkup(),
+    ]);
+    if (editable) renderDicePanel(content.querySelector('#room-dice'), '');
+  }
+
   function render() {
     if (traumaDialog.open) updateHitTraumaPreview();
+    if (state.tableBoss) return renderTableRemote();
     const { role } = actor;
     if (role === 'viewer') {
       renderTurnStatus();
@@ -3152,7 +3186,9 @@
     }).join('');
     content.innerHTML = '<h2>' + escape(lobby.title) + '</h2><ul class="room-join-previews">' + previews + '</ul>' + (full ? '<p>该房间的英雄已全部被认领。</p>'
       : '<form data-join><label>玩家名 <input name="player" maxlength="32" required autocomplete="nickname"></label>'
-      + '<label>英雄 <select name="seat" aria-label="英雄" required>' + options + '</select></label><button type="submit">加入战斗</button></form>');
+      + (lobby.tableRemote ? '<input type="hidden" name="seat" value="0">'
+        : '<label>英雄 <select name="seat" aria-label="英雄" required>' + options + '</select></label>')
+      + '<button type="submit">' + (lobby.tableRemote ? '加入远程席位' : '加入战斗') + '</button></form>');
     say('');
   }
 

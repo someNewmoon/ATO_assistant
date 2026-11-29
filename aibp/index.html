@@ -2474,8 +2474,8 @@
   <script src="../assets/mobile/play.js?v=20261114-theatre-return" defer></script>
   <link rel="stylesheet" href="room-recap.css?v=20261125-critical">
   <link rel="stylesheet" href="battle-room.css?v=20261127-combat-five">
-  <link rel="stylesheet" href="table-battle.css?v=20261125-table-recap">
-  <link rel="stylesheet" href="room-style.css?v=20261127-turn-status">
+  <link rel="stylesheet" href="table-battle.css?v=20261129-remote-seat">
+  <link rel="stylesheet" href="room-style.css?v=20261129-remote-seat">
   <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
   <link rel="stylesheet" href="./die-cube.css?v=3">
   <script src="theatre-battle.js?v=2"></script>
@@ -2583,6 +2583,22 @@
           <button type="button" data-table-action="finish" hidden>结束并返回</button>
         </nav>
         <p data-table-status role="status"></p>
+      </section>
+
+      <section id="tableRemoteSeat" class="table-remote-seat" aria-labelledby="tableRemoteHeading" hidden>
+        <header><h3 id="tableRemoteHeading">远程队员</h3><p data-remote-status role="status"></p></header>
+        <form data-remote-create>
+          <label>开放英雄 <select name="hero" required></select></label>
+          <button type="submit">开启远程席位</button>
+        </form>
+        <div data-remote-manage hidden>
+          <details><summary>邀请链接</summary><div class="table-remote-link">
+            <input data-remote-link type="url" readonly aria-label="远程席位邀请链接">
+            <button type="button" data-remote-copy>复制邀请</button>
+          </div></details>
+          <button type="button" data-remote-close>关闭远程席位</button>
+        </div>
+        <div data-remote-readout aria-live="polite"></div>
       </section>
 
       <section id="tableBattleRecap" class="table-battle-recap room-battle-recap" aria-label="桌战战后复盘" hidden></section>
@@ -2993,6 +3009,7 @@
       <div class="image-zoom-notice" id="imageZoomNotice"></div>
       <div id="imageZoomCombinedNotice" hidden role="status"></div>
       <div class="image-zoom-action-stack">
+      <div id="tableRemoteZoomReadout" class="table-remote-zoom-readout" aria-live="polite" hidden></div>
       <div class="image-zoom-actions" id="imageZoomAiComboActions" aria-label="AI 连招处置">
         <div class="ai-combo-break-notice" id="imageZoomAiComboNotice" role="status" hidden></div>
         <button type="button" data-ai-combo-action="break">打断连招</button>
@@ -3043,7 +3060,7 @@
   <script src="../assets/titan-fitting.js?v=4" defer></script>
   <script src="ai-turn-guide.js?v=20261124-inserted-signature" defer></script>
   <script src="../technology/loadout-image.js?v=20261124" defer></script>
-  <script src="battle-room.js?v=20261127-turn-status" defer></script>
+  <script src="battle-room.js?v=20261129-remote-seat" defer></script>
   <script src="../technology/gear-inventory.js?v=20261124-trauma-preview"></script>
   <script src="../assets/campaign-notes.js?v=20261015-aibp-summary1"></script>
   <script src="../assets/cycle-symbols.js?v=20261115-module-logo"></script>
@@ -10352,7 +10369,7 @@
   <script src="c45_specials.js?v=room-bp-20261118-battle-recap" defer></script>
   <script src="bp_loot_calculator_addon.js?v=20261125-damage-recap-terms" defer></script>
   <script src="../assets/exploration-card-delays.js?v=20261126-settlement-review" defer></script>
-  <script src="table-battle.js?v=20261126-timeline-escalation" defer></script>
+  <script src="table-battle.js?v=20261129-remote-seat" defer></script>
   <script src="../story/data/english-source-data.js?v=20261011-english4" defer></script>
   <script src="../assets/ato-terms.js?v=20261110-loop-terms" defer></script>
   <script src="../assets/english-terms.js?v=20261011-english4" defer></script>

@@ -238,6 +238,10 @@ export class CampaignAccount extends DurableObject {
     try {
       const payload = await readPayload(request, 32768);
       if (url.pathname.endsWith('/create')) {
+        if (payload.tableRemote === true) {
+          if (payload.profileId !== profile) throw new ApiError(409, '战役存档已切换，请重新打开桌战。');
+          return await createBattleRoom(this.roomEnv, campaign, payload, { account: user.id, profile, saveName });
+        }
         if (payload.squad !== true) throw new ApiError(400, '请从联机小队创建，再从小队开启战斗。');
         if (await readCurrent()) throw new ApiError(409, '这个存档已有小队。');
         const libraryAnchor = this.sql.exec("SELECT value FROM metadata WHERE key = 'storyLibraryAnchor'").toArray()[0]?.value;

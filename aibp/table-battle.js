@@ -25,6 +25,182 @@
   let heroes = [];
   let historyMarkup = '';
 
+  const remotePanel = document.getElementById('tableRemoteSeat');
+  const remoteForm = remotePanel.querySelector('[data-remote-create]');
+  const remoteStatus = remotePanel.querySelector('[data-remote-status]');
+  const remoteManage = remotePanel.querySelector('[data-remote-manage]');
+  const remoteLink = remotePanel.querySelector('[data-remote-link]');
+  const remoteReadout = remotePanel.querySelector('[data-remote-readout]');
+  const remoteZoomReadout = document.getElementById('tableRemoteZoomReadout');
+  remoteZoomReadout.addEventListener('click', event => event.stopPropagation());
+  let remoteSocket, remoteRoom, remoteProjection, remoteRetry;
+  let remoteClosing = false, remoteSending = false;
+
+  function storeRemote(remote) {
+    const current = saved(context.key);
+    if (current?.id !== battle?.id) return false;
+    const next = { ...current, remote };
+    store(next);
+    battle = next;
+    return true;
+  }
+
+  function renderRemoteReadout(room) {
+    const hero = room.heroes[0];
+    const { escape } = window.ATO_HERO_CATALOG;
+    const dice = window.ATO_ROOM_DICE;
+    const roll = room.rolls.find(item => item.id === room.lastBattleRollId) || room.rolls[0];
+    const condition = { standing: '站立', down: '倒地', rising: '起身', dead: '死亡' }[hero.condition];
+    const trauma = (room.trauma?.drawn || []).map(item => item.card.name);
+    const stats = Object.entries({ rage: '怒气', fate: '命运', danger: '凶险' }).map(([key, label]) =>
+      '<span>' + label + ' <b>' + hero.stats[key] + '</b></span>').join('');
+    const results = roll ? '<strong>' + escape(dice.modes[roll.mode]?.name || '掷骰') + '</strong><ul>'
+      + roll.dice.map(die => {
+        const face = dice.remainingFace(die);
+        return '<li>' + escape(dice.names[die.kind]) + ' <b>' + escape(face ? dice.faceLabel(face) : die.value) + '</b>'
+          + (die.rerolled ? ' <small>已重掷</small>' : '') + '</li>';
+      }).join('') + '</ul><p>' + escape(dice.rollSummary(roll)) + '</p>' : '<p>等待远程队员掷骰</p>';
+    const markup = '<div class="table-remote-hero"><strong>' + escape(hero.name) + '</strong><span>'
+      + escape(condition) + ' · ' + escape(hero.player || '等待加入') + '</span><div>' + stats + '</div>'
+      + (trauma.length ? '<p>创伤 · ' + escape(trauma.join('、')) + '</p>' : '') + '</div>'
+      + '<section class="table-remote-roll" aria-label="远程队员最新骰果">' + results + '</section>';
+    if (remoteReadout.dataset.markup !== markup) {
+      remoteReadout.dataset.markup = markup;
+      remoteReadout.innerHTML = markup;
+      remoteZoomReadout.innerHTML = markup;
+    }
+    remoteZoomReadout.hidden = battle.stage !== 'play';
+  }
+
+  async function shareRemoteProjection() {
+    const remote = battle?.remote;
+    if (!remote || battle.stage !== 'play' || remoteSending || remoteClosing) return;
+    const projection = window.getAibpRoomProjection?.();
+    if (!projection || projection.apostle !== battle.boss) return;
+    const key = JSON.stringify(projection);
+    if (remoteProjection === key) return;
+    remoteSending = true;
+    try {
+      await squadLink.request(remote.id, 'action', remote.token, {
+        id: crypto.randomUUID(), type: 'room-projection', projection,
+      });
+      if (battle?.remote?.id !== remote.id) return;
+      remoteProjection = key;
+      if (remoteStatus.dataset.projectionError) {
+        delete remoteStatus.dataset.projectionError;
+        remoteStatus.textContent = '牌面已同步';
+      }
+    } catch {
+      if (battle?.remote?.id !== remote.id) return;
+      remoteStatus.dataset.projectionError = 'true';
+      remoteStatus.textContent = '牌面暂未同步，正在重试…';
+      clearTimeout(remoteRetry);
+      remoteRetry = setTimeout(shareRemoteProjection, 2500);
+      return;
+    } finally {
+      remoteSending = false;
+    }
+    void shareRemoteProjection();
+  }
+
+  function syncRemoteSeat() {
+    const remote = battle.remote;
+    remotePanel.hidden = battle.stage !== 'play' || (!heroes.length && !remote);
+    remoteZoomReadout.hidden = remotePanel.hidden || !remote || !remoteZoomReadout.childElementCount;
+    remoteForm.hidden = Boolean(remote);
+    remoteManage.hidden = !remote;
+    if (!remote) {
+      remoteSocket?.();
+      remoteSocket = remoteRoom = remoteProjection = null;
+      clearTimeout(remoteRetry);
+      remoteReadout.replaceChildren();
+      remoteZoomReadout.replaceChildren();
+      delete remoteReadout.dataset.markup;
+      delete remoteStatus.dataset.projectionError;
+      return;
+    }
+    if (battle.stage === 'settled') {
+      void closeRemoteSeat();
+      return;
+    }
+    remoteLink.value = squadLink.link('/aibp/room', remote.id, 'invite', remote.invite, true);
+    if (!remoteSocket || remoteRoom !== remote.id) {
+      remoteSocket?.();
+      remoteRoom = remote.id;
+      remoteProjection = null;
+      remoteStatus.textContent = '正在连接远程席位…';
+      remoteSocket = squadLink.connect(remote.id, remote.token, ({ room }) => {
+        if (battle?.remote?.id !== remote.id) return;
+        if (room.closed) {
+          if (storeRemote(null)) syncRemoteSeat();
+          return;
+        }
+        renderRemoteReadout(room);
+      }, message => {
+        if (!remoteStatus.dataset.projectionError) remoteStatus.textContent = message || '实时同步';
+        if (!message) void shareRemoteProjection();
+      });
+    }
+    void shareRemoteProjection();
+  }
+
+  async function closeRemoteSeat() {
+    const remote = battle?.remote;
+    if (!remote || remoteClosing) return;
+    remoteClosing = true;
+    try {
+      await squadLink.request(remote.id, 'action', remote.token, {
+        id: crypto.randomUUID(), type: 'end',
+      });
+      if (battle.remote?.id === remote.id && storeRemote(null)) syncRemoteSeat();
+      remoteStatus.textContent = '远程席位已关闭';
+    } catch (error) {
+      const room = (await squadLink.request(remote.id, 'state', remote.token).catch(() => null))?.room;
+      if (room?.closed && battle.remote?.id === remote.id && storeRemote(null)) syncRemoteSeat();
+      else {
+        remoteStatus.textContent = error.message;
+        status.textContent = '远程席位尚未确认关闭，恢复连接后会重试。';
+        if (battle.stage === 'settled') remoteRetry = setTimeout(closeRemoteSeat, 4000);
+      }
+    } finally {
+      remoteClosing = false;
+    }
+  }
+
+  remoteForm.addEventListener('submit', event => {
+    event.preventDefault();
+    void run(async () => {
+      if (!battle || battle.stage !== 'play' || battle.remote || !context.accountId) return;
+      const projection = window.getAibpRoomProjection?.();
+      const heroId = remoteForm.elements.hero.value;
+      if (!projection || !heroes.some(hero => hero.id === heroId)) throw Error('请选择本场的远程英雄。');
+      const create = async () => {
+        const current = saved(context.key);
+        if (current?.id !== battle.id || current.stage !== 'play' || current.remote) throw Error('桌战状态已更新，请刷新。');
+        const response = await fetch('../api/battle-room/create', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tableRemote: true, title: '实体桌战 · ' + battle.label, profileId: context.profileId,
+            heroIds: [heroId], projection }), signal: AbortSignal.timeout(12000) });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw Error(data.error || '无法开启远程席位。');
+        storeRemote({ id: data.room.id, token: data.keys.host, invite: data.keys.invite });
+        syncRemoteSeat();
+      };
+      if (navigator.locks) await navigator.locks.request(context.key, create);
+      else await create();
+    });
+  });
+  remotePanel.querySelector('[data-remote-copy]').addEventListener('click', async () => {
+    remoteLink.select();
+    try {
+      await navigator.clipboard.writeText(remoteLink.value);
+      remoteStatus.textContent = '邀请已复制';
+    } catch { remoteStatus.textContent = '请复制已选中的邀请链接'; }
+  });
+  remotePanel.querySelector('[data-remote-close]').addEventListener('click', () => {
+    if (window.confirm('关闭远程席位？队员将无法再掷骰或修改状态。')) void closeRemoteSeat();
+  });
+  window.addEventListener('aibp-room-projection', shareRemoteProjection);
+
   async function loadAttackers() {
     if (!context.accountId) return [];
     try {
@@ -212,6 +388,7 @@
     if (!returnToVoyage.hidden) returnToVoyage.href = voyage.returnUrl(source);
     returnToStory.hidden = stage !== 'settled' || !source || !battle.returnTo;
     if (!returnToStory.hidden) returnToStory.href = voyage.carry(battle.returnTo, source);
+    syncRemoteSeat();
     cards.inert = stage !== 'play';
     panel.inert = stage !== 'play';
     status.textContent = {
@@ -240,6 +417,7 @@
     }
     if (entry.voyage && entry.result) voyage.settle(voyage.read(entry.voyage), 'table-' + entry.id, entry.result);
     heroes = await loadAttackers();
+    remoteForm.elements.hero.replaceChildren(...heroes.map(hero => new Option(hero.name, hero.id)));
     for (const picker of attackers) picker.replaceChildren();
     await deck.activate(entry);
     configureDeckControls();
@@ -352,10 +530,15 @@
     }
   }
 
-  function finish() {
+  async function finish() {
     if (battle.stage === 'loot') {
       if (!window.confirm('确认结束本场桌战，本次战利品不写入记录表？')) return;
+      await closeRemoteSeat();
       setStage('settled', 'skip');
+    }
+    if (battle.remote) {
+      await closeRemoteSeat();
+      if (battle.remote) throw Error('远程席位尚未确认关闭，请恢复连接后再返回。');
     }
     const source = activeVoyage();
     if (source) return voyage.navigate(voyage.returnUrl(source));
@@ -397,6 +580,8 @@
       showStage();
     } else {
       // Another tab has already moved on to the next battle.
+      remoteSocket?.();
+      remotePanel.hidden = remoteZoomReadout.hidden = true;
       cards.inert = panel.inert = true;
       controls.settle.disabled = controls.resume.disabled = true;
       status.textContent = '本场桌战已在另一个页面结束，请刷新。';

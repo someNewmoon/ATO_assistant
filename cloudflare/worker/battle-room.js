@@ -86,6 +86,11 @@ export function squadCampaignStock(campaign, profile = battleConfig.profileId(ca
 export async function createBattleRoom(env, campaign, payload, owner) {
   const available = heroCatalog.activeHeroes(campaign);
   const selected = payload?.heroIds;
+  const tableBoss = payload?.tableRemote === true && payload.projection?.apostle;
+  if (payload?.tableRemote === true && (!/^[A-Z0-9_]{1,48}$/.test(tableBoss || '')
+      || selected?.length !== 1 || payload.squad || payload.board || payload.publicLobby)) {
+    reject('实体桌战仅能邀请一位远程英雄。');
+  }
   if (!Array.isArray(selected) || selected.length < 1 || selected.length > 4
       || new Set(selected).size !== selected.length || !selected.every(id => available.some(hero => hero.id === id))) {
     reject('请从当前战役选择 1 至 4 位不同的英雄。');
@@ -135,7 +140,7 @@ export async function createBattleRoom(env, campaign, payload, owner) {
   }
   const id = crypto.randomUUID().replaceAll('-', '');
   return env.BATTLE_ROOMS.getByName(id).fetch('https://battle-room.internal/create', {
-    method: 'POST', body: JSON.stringify({ id, title, heroes, board, configuration, trauma, squad, language, owner, publicLobby: payload.publicLobby === true, projection: roomProjection(payload.projection, board?.apostle) }),
+    method: 'POST', body: JSON.stringify({ id, title, heroes, board, configuration, trauma, squad, language, owner, publicLobby: payload.publicLobby === true, projection: roomProjection(payload.projection, tableBoss || board?.apostle), ...(tableBoss && { tableBoss }) }),
   });
 }
 
@@ -448,11 +453,11 @@ export class BattleRoom extends DurableObject {
   }
 
   async create(request) {
-    const { id, title, heroes, board, projection, configuration, trauma, squad, language, owner, publicLobby } = await request.json();
+    const { id, title, heroes, board, projection, configuration, trauma, squad, language, owner, publicLobby, tableBoss } = await request.json();
     const keys = { host: newSecret(), viewer: newSecret(), invite: newSecret() };
     const [host, viewer, invite] = await Promise.all(Object.values(keys).map(hash));
     const room = {
-      id, title, heroes, board, projection, configuration, trauma, ...(squad && { squad }), language, owner, publicLobby: publicLobby === true, round: 1, revision: 0, closed: false,
+      id, title, heroes, board, projection, configuration, trauma, ...(squad && { squad }), ...(tableBoss && { tableBoss }), language, owner, publicLobby: publicLobby === true, round: 1, revision: 0, closed: false,
       pool: Object.fromEntries(poolKeys.map(key => [key, 0])), rolls: [],
       secrets: { host, viewer, invite, players: heroes.map(() => null) },
     };
@@ -542,7 +547,7 @@ export class BattleRoom extends DurableObject {
         if (route === 'lobby') return response({ ok: true, title: room.title, language: room.language || 'official', heroes: room.heroes.map((hero, seat) => ({
           name: hero.name, taken: Boolean(hero.player), reclaimable: reclaim && Boolean(room.secrets.players[seat]),
           argonaut: hero.argonaut, titan: hero.titan, gear: hero.gear,
-        })), ...(room.squad && { squad: true, language: room.squad.language, ...publicSquadLoadouts(room) }) });
+        })), ...(room.tableBoss && { tableRemote: true }), ...(room.squad && { squad: true, language: room.squad.language, ...publicSquadLoadouts(room) }) });
         const result = this.join(room, body, newPlayer, reclaim && body.reclaim === true);
         await this.syncDirectory(room);
         return result;
@@ -707,6 +712,13 @@ export class BattleRoom extends DurableObject {
   }
 
   apply(room, actor, body, savedTrauma) {
+    if (room.tableBoss) {
+      const allowed = actor.role === 'host' ? ['room-projection', 'end']
+        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'trauma-draw', 'trauma-resolve'];
+      if (!allowed.includes(body.type) || (body.type === 'room-projection' && body.deck)) {
+        reject('此操作不适用于实体桌战远程席位。', 403);
+      }
+    }
     if (body.type === 'squad-start' && actor.role === 'host' && room.squad?.phase === 'prep' && body.battleConfig) {
       const available = room.squad.abilityOptions;
       if (!available) reject('此小队沿用已保存的战斗配置。', 409);
@@ -827,7 +839,7 @@ export class BattleRoom extends DurableObject {
     }
     if (body.type === 'room-projection') {
       if (actor.role !== 'host') reject('战况由房主同步。', 403);
-      const projection = roomProjection(body.projection, room.board?.apostle);
+      const projection = roomProjection(body.projection, room.tableBoss || room.board?.apostle);
       if (!projection) reject('战况与房间骇物不一致。', 409);
       if (body.deck) {
         const previous = room.battleDeck;
@@ -874,6 +886,7 @@ export class BattleRoom extends DurableObject {
         if (latestBattleRoll(room)) room.squad.lastBattleRoll = latestBattleRoll(room);
         room.squad.phase = 'story';
       } else room.closed = true;
+      if (room.tableBoss) return;
       for (const hero of room.heroes) {
         hero.stats = squadStats();
         if (room.squad) hero.storyStats = squadStats();

@@ -54,6 +54,26 @@ function resolve(r, operation = 'bottom') {
 }
 const reducer = Object.create(BattleRoom.prototype);
 
+test('实体桌战远程席位由队员掷骰和改状态，房主只能同步牌面及关闭', () => {
+  const r = room();
+  r.tableBoss = 'HEKATON';
+  r.heroes.length = 1;
+  const act = (actor, type, data = {}) => reducer.apply(r, actor, { id: crypto.randomUUID(), type, ...data });
+  assert.throws(() => act(host, 'stat', { seat: 0, key: 'rage', delta: 1 }), /不适用/);
+  assert.throws(() => act(player, 'room-projection', { projection: { apostle: 'HEKATON' } }), /不适用/);
+  assert.throws(() => act(host, 'room-projection', { projection: { apostle: 'ALPHA_TEMENOS' } }), /不一致/);
+  assert.throws(() => act(host, 'room-projection', { projection: { apostle: 'HEKATON' }, deck: {} }), /不适用/);
+  act(host, 'room-projection', { projection: { apostle: 'HEKATON', bp: { src: 'ps/HEKATON/bp.jpg' }, bpPending: true } });
+  act(player, 'stat', { seat: 0, key: 'rage', delta: 1 });
+  act(player, 'roll', { seat: 0, mode: 'attack', counts: { d10: 1 } });
+  act(player, 'roll', { seat: 0, mode: 'power', counts: { red: 1 } });
+  assert.equal(r.rolls[0].mode, 'power');
+  assert.equal(r.projection.bp.src, 'ps/HEKATON/bp.jpg');
+  act(host, 'end');
+  assert.equal(r.closed, true);
+  assert.equal(r.heroes[0].stats.rage, 1);
+});
+
 test('官方中文规则 p42：凶险为0的普通创伤抽取无事发生', () => {
   const r = room(), before = structuredClone(r);
   draw(r);

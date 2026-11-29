@@ -199,3 +199,40 @@ body[data-table-battle] :is(#confirmAiButton, #continueAiComboButton, #defeatBpB
 .table-battle-recap[hidden] { display: none; }
 .table-battle-recap h3 { margin: 0; }
 :is(.table-battle-recap, .table-battle-loot-recap) li small { display: block; }
+
+.table-remote-seat { padding: .7rem .9rem; border: 1px solid var(--folio-rule, #a9855a); background: var(--folio-paper, #fbf7ee); margin-block: .65rem; }
+.table-remote-seat[hidden], .table-remote-seat [hidden] { display: none; }
+.table-remote-seat header, .table-remote-seat form, .table-remote-seat [data-remote-manage], .table-remote-link {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .75rem;
+}
+.table-remote-seat header { justify-content: space-between; }
+.table-remote-seat header p { color: var(--folio-muted, #675341); }
+.table-remote-link input { width: min(22rem, 65vw); }
+.table-remote-seat [data-remote-readout]:not(:empty) { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); gap: .75rem; margin-top: .6rem; }
+.table-remote-hero { display: grid; align-content: start; gap: .25rem; }
+.table-remote-hero div, .table-remote-roll ul { display: flex; gap: .35rem; flex-wrap: wrap; }
+.table-remote-hero div span, .table-remote-roll li { padding: .22rem .4rem; border: 1px solid var(--folio-edge, #cbbb9d); }
+.table-remote-roll { padding: .5rem .65rem; border-inline-start: 3px solid var(--folio-rule, #a9855a); background: var(--folio-inset, #efe4d2); }
+.table-remote-roll ul { list-style: none; padding: 0; margin: .25rem 0; }
+.table-remote-roll p { margin: .25rem 0 0; }
+@media (max-width: 620px) {
+  .table-remote-seat [data-remote-readout]:not(:empty) { grid-template-columns: minmax(0, 1fr); }
+}
+
+#imageZoomOverlay .image-zoom-action-stack:has(.table-remote-zoom-readout:not([hidden])) {
+  display: grid;
+  width: min(14rem, 90vw);
+}
+.table-remote-zoom-readout {
+  display: grid;
+  gap: .5rem;
+  padding: .6rem;
+  border: 1px solid var(--folio-rule, #a9855a);
+  color: var(--folio-ink, #38291f);
+  background: var(--folio-paper, #fbf7ee);
+  overflow-wrap: anywhere;
+}
+.table-remote-zoom-readout[hidden] { display: none; }
+@media (max-width: 620px) {
+  #imageZoomOverlay .image-zoom-action-stack:has(.table-remote-zoom-readout:not([hidden])) { width: min(92vw, 360px); }
+}

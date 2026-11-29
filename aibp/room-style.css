@@ -631,3 +631,11 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
 .room-response-panel label { display: grid; gap: .15rem; }
 .room-response-panel input { min-width: 0; max-width: 100%; }
 .room-response-panel small { flex-basis: 100%; }
+
+.room-table-cards { margin-block: .75rem; padding: .65rem; border: 1px solid var(--folio-edge); }
+.room-table-cards > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.room-table-cards :is(h3, h4, p) { margin: 0 0 .35rem; }
+.room-table-cards .battle-room-card-art { width: min(100%, 12rem); }
+
+.room-table-links { display: flex; flex-wrap: wrap; gap: .45rem .8rem; margin-block: .4rem; }
+.room-table-links a { color: var(--folio-action); }

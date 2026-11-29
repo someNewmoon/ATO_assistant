@@ -714,7 +714,8 @@ export class BattleRoom extends DurableObject {
   apply(room, actor, body, savedTrauma) {
     if (room.tableBoss) {
       const allowed = actor.role === 'host' ? ['room-projection', 'end']
-        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'trauma-draw', 'trauma-resolve'];
+        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'trauma-draw', 'trauma-resolve',
+          'gear-card', 'mnemos-card', 'pattern-card', 'gear-ready-all'];
       if (!allowed.includes(body.type) || (body.type === 'room-projection' && body.deck)) {
         reject('此操作不适用于实体桌战远程席位。', 403);
       }

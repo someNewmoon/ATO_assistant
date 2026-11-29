@@ -69,6 +69,13 @@ test('实体桌战远程席位由队员掷骰和改状态，房主只能同步�
   act(player, 'roll', { seat: 0, mode: 'power', counts: { red: 1 } });
   assert.equal(r.rolls[0].mode, 'power');
   assert.equal(r.projection.bp.src, 'ps/HEKATON/bp.jpg');
+  const card = { key: 'AJ0185', seat: 0, slot: 0, value: 'exhausted' };
+  r.heroes[0].gear.push({ id: card.key, count: 1, used: 0 });
+  assert.throws(() => act(host, 'gear-card', card), /不适用/);
+  act(player, 'gear-card', card);
+  assert.equal(r.heroes[0].gear[0].used, 1);
+  act(player, 'gear-ready-all', { seat: 0 });
+  assert.equal(r.heroes[0].gear[0].used, 0);
   act(host, 'end');
   assert.equal(r.closed, true);
   assert.equal(r.heroes[0].stats.rage, 1);

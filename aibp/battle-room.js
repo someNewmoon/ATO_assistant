@@ -1532,9 +1532,9 @@
     window.ATO_LANGUAGE?.refresh();
   }
 
-  function heroCard(hero, seat) {
+  function heroCard(hero, seat, { equipmentOnly = false } = {}) {
     const own = seat === (actor.role === 'host' ? equipmentSeat : personalSeat());
-    const editable = !state.closed && (actor.role === 'host' || (actor.role === 'player' && actor.seat === seat));
+    const editable = !state.closed && ((actor.role === 'host' && !state.tableBoss) || (actor.role === 'player' && actor.seat === seat));
     const art = window.ATO_BATTLE_ASSETS;
     const titan = hero.titan ? escape(window.ATO_GEAR_INVENTORY.titanLabel(hero.titan)) : '未分配泰坦';
     const titanArt = hero.titan && art?.titanArt(hero.titan);
@@ -1611,6 +1611,10 @@
     const exportButton = own && actor.role !== 'viewer'
       ? '<button type="button" class="room-export-loadout" data-export-loadout="' + seat + '"'
         + (exportingLoadout ? ' disabled' : '') + '>' + (exportingLoadout ? '正在生成…' : '导出图片') + '</button>' : '';
+    const equipmentPanel = '<section class="room-card-groups"' + (own ? ' id="room-equipment"' : '') + '><div class="room-equipment-head"><h4>'
+      + (own ? '战斗配装' : '战斗卡牌') + '</h4><div class="room-loadout-actions">' + readyGear + exportButton
+      + '</div></div>' + loadout + '</section>';
+    if (equipmentOnly) return '<article class="battle-room-hero" data-hero-seat="' + seat + '">' + equipmentPanel + '</article>';
     return '<article class="battle-room-hero" data-hero-seat="' + seat + '"><header><div class="battle-room-identity">'
       + avatar + '<div><h3>' + escape(hero.name) + '</h3><small>' + escape(hero.player || '待认领') + '</small></div></div>'
       + (own ? '' : titanImage) + '<div class="battle-room-titan-status"><span>' + titan + '</span>' + condition + '</div></header>'
@@ -1618,9 +1622,7 @@
       + '<div class="room-status-counters"><div class="battle-room-stats" role="group" aria-label="三曲盘">' + stats + '</div>'
       + '<div class="battle-room-stats room-titan-markers" role="group" aria-label="泰坦状态标记">'  + markers + '</div></div>'
       + traumaControls(hero, seat, editable) + '</section>'
-      + '<section class="room-card-groups"' + (own ? ' id="room-equipment"' : '') + '><div class="room-equipment-head"><h4>'
-      + (own ? '战斗配装' : '战斗卡牌') + '</h4><div class="room-loadout-actions">' + readyGear + exportButton
-      + '</div></div>' + loadout + '</section>'
+      + equipmentPanel
       + summary + '</article>';
   }
 
@@ -2863,12 +2865,13 @@
     renderMarkup(summary, '<div class="battle-room-head"><div><h2>' + escape(hero.name) + '</h2><p>实体桌战 · 远程席位'
       + (state.closed ? ' · 已结束' : '') + '</p></div></div>'
       + (editable ? '<nav class="room-table-links" aria-label="远程席位导航"><a href="#room-dice">掷骰</a>'
-        + '<a href="#room-table-cards">牌面</a><a href="#room-status">我的状态</a></nav>' : ''));
+        + '<a href="#room-table-cards">牌面</a><a href="#room-status">我的状态</a><a href="#room-equipment">装备</a></nav>' : ''));
     renderSections(content, [
       editable && '<section class="room-dice-panel" id="room-dice"></section>',
       '<section class="room-table-cards" id="room-table-cards"><h3>桌边揭示</h3><div>' + cards + '</div></section>',
       '<section class="room-hero-status" id="room-status"><h3>我的状态</h3>' + condition
         + '<div class="battle-room-stats">' + counters + '</div>' + traumaControls(hero, seat, editable) + '</section>',
+      heroCard(hero, seat, { equipmentOnly: true }),
       !editable && rollHistoryMarkup(),
     ]);
     if (editable) renderDicePanel(content.querySelector('#room-dice'), '');

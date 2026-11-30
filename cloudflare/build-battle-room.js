@@ -10,11 +10,11 @@ const scripts = [
   'aibp/tactical-sprites.js', 'aibp/battle_board_pieces.js', 'aibp/battle_map_control.js',
   'aibp/room-assets.js', 'aibp/room-card-state.js', 'aibp/room-dice.js', 'aibp/gear-roll-profiles.js', 'assets/dice-motion.js',
   'assets/titan-panel-reference.js', 'aibp/forced-movement.js', 'aibp/forced-movement-ui.js', 'aibp/room-board.js', 'assets/voyage-return.js', 'aibp/squad-link.js', 'aibp/kratos-tables.js', 'assets/titan-fitting.js', 'aibp/ai-turn-guide.js', 'aibp/battle-room.js',
-  'assets/ato-terms.js', 'assets/term-language.js',
+  'aibp/boss-search.js', 'theatre/terms.js', 'assets/ato-terms.js', 'assets/term-language.js',
 ];
 const styles = [
   'api/cycle-theme.css', 'aibp/battle_map_control.css', 'aibp/battle_tactics.css',
-  'aibp/battle-room.css', 'aibp/die-cube.css', 'aibp/room-style.css', 'aibp/room-recap.css', 'assets/titan-fitting.css',
+  'aibp/battle-room.css', 'aibp/die-cube.css', 'aibp/room-style.css', 'aibp/room-recap.css', 'aibp/card-translations.css', 'assets/titan-fitting.css',
 ];
 
 function findById(node, id) {
@@ -71,7 +71,8 @@ button:not(:disabled){cursor:pointer}button:disabled{opacity:.5}
 ${compact.code}
 </style>
 <script src="../assets/theme.js?v=20261114-light-sidebar1" defer></script>
-<script src="${filename}" defer></script></head>
+<script src="${filename}" defer></script>
+<script src="card-translations.js?v=20261130-moon" defer></script></head>
 <body class="aibp-room-only">
 <button id="battleRoomToggle" hidden>在线战斗室</button>
 <a id="cloudBattleProjection" href="../ss/?preview=aibp" hidden>版图投屏</a>

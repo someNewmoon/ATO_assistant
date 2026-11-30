@@ -913,6 +913,9 @@ function openBattle(screen) {
   const rotation = [0, 90, 180, 270].includes(Number(screen.battleRotation)) ? Number(screen.battleRotation) : 0;
   const boardVisible = screen.battleBoardVisible !== false;
   const swapped = Boolean(screen.battleSwapped);
+  if (typeof state.cardTranslation === "boolean") {
+    window.AibpCardTranslations?.setEnabled(state.cardTranslation, { persist: false, announce: false });
+  }
   const map = window.BattleTerrain.normalizeBattleMap(state.battleMap, state.apostle, state.level);
   elements.battleView.classList.toggle("board-hidden", !boardVisible);
   elements.battleView.classList.toggle("swapped", boardVisible && swapped);

@@ -6,7 +6,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ATO 故事书跳转器</title>
-    <link rel="stylesheet" href="./assets/styles.css?v=20261125-main-record" />
+    <link rel="stylesheet" href="./assets/styles.css?v=20261130-server-audio" />
     <link rel="stylesheet" href="../api/cycle-theme.css" />
   <script src="../story/data/english-source-data.js?v=20261011-english4"></script>
   <script src="../assets/theme.js?v=20261114-light-sidebar1" defer></script>
@@ -121,6 +121,7 @@
               <option value="2">2x</option>
             </select>
           </div>
+          <button id="ttsRecordingExcerpt" type="button" class="tts-btn" hidden>片段试听</button>
           <details class="reader-controls-menu" id="storyProjectionMenu">
             <summary>投屏</summary>
             <fieldset id="storyProjectionChoices" aria-label="投屏内容">
@@ -133,6 +134,7 @@
           <details class="reader-controls-menu" id="storyReadingSettings">
             <summary>阅读设置</summary>
             <div class="reader-reading-options">
+              <div id="ttsQuickConfig" class="tts-quick-config" aria-label="朗读设置"></div>
               <button id="storyRulesToggle" type="button" class="tts-btn" aria-pressed="true">规则高亮</button>
               <button id="entityBioToggle" type="button" class="entity-bio-toggle" aria-pressed="false" title="显示或隐藏人物小传">人物小传：关</button>
             </div>
@@ -161,6 +163,7 @@
         <p role="status"></p>
       </section>
 
+      <p id="ttsRecordingStatus" class="tts-recording-status" role="status" hidden></p>
       <article id="storyText" class="story-text">
         <p>左侧先选择故事书、模块和入口层，再输入段落号。正文里的段落号会按当前上下文优先跳转。</p>
       </article>
@@ -208,7 +211,7 @@
     <script src="./assets/reading-highlight.js?v=20261125-narration"></script>
     <script src="./assets/main-record.js?v=1"></script>
     <script src="./assets/chapter-covers/runtime.js?v=2"></script>
-    <script src="./assets/app.js?v=20261126-cover-visual-pass"></script>
+    <script src="./assets/app.js?v=20261130-server-audio"></script>
     <script src="./assets/centimanes.js?v=20261127-mapping-array"></script>
     <script src="./assets/cryptic/glyph-catalog.js?v=20261004-manual1"></script>
     <script src="./assets/cryptic/vendor/text-format.js?v=20261004-manual1"></script>
@@ -217,7 +220,7 @@
     <script src="./assets/centimanes-store.js?v=20261015-campaign-notes"></script>
     <script src="../assets/ato-terms.js?v=20261110-loop-terms"></script>
   <script src="../assets/english-terms.js?v=20261011-english4"></script>
-  <script src="../assets/english-ui.js?v=20261011-english4"></script>
+  <script src="../assets/english-ui.js?v=20261130-server-audio"></script>
   <script src="../assets/english-language.js?v=20261011-english4"></script>
   <script src="../assets/term-language.js?v=20261114-picker-label1"></script>
 </body>

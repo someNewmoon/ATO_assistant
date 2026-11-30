@@ -1250,14 +1250,6 @@ button.battle-aibp-button {
   cursor: pointer;
 }
 
-#ttsVoice {
-  min-width: 112px;
-}
-
-#ttsEngine {
-  min-width: 90px;
-}
-
 .tts-config-btn {
   min-height: 28px;
   padding: 0 10px;
@@ -1320,31 +1312,36 @@ button.battle-aibp-button {
 
 .tts-quick-config {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
+  flex-basis: 100%;
   gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .tts-quick-field {
   display: grid;
   min-width: 0;
   gap: 4px;
-  color: var(--cycle-sidebar-muted);
-  font-size: 11px;
+  color: var(--muted, var(--ink));
+  font-size: 12px;
   font-weight: 700;
 }
 
-.tts-quick-field.tts-dialogue-field[hidden] { display: none; }
+.tts-quick-field[hidden], #ttsRecordingExcerpt[hidden], .tts-recording-status[hidden] { display: none; }
+
+.tts-recording-status {
+  margin: .25rem 0 .65rem;
+  font-size: .85rem;
+  color: var(--muted, #665540);
+}
 
 .tts-quick-field .tts-select {
   width: 100%;
   min-width: 0;
   max-width: none;
-  min-height: 30px;
-  border-color: var(--cycle-sidebar-line);
-  background: var(--cycle-sidebar-deep);
-  color: var(--cycle-sidebar-text);
+  min-height: 34px;
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--ink);
 }
 
 /* 收起后整块只剩一个按钮：标题和「引擎配置」都藏起来 */
@@ -1363,8 +1360,7 @@ button.battle-aibp-button {
 }
 
 .tts-status.collapsed .tts-status-head strong,
-.tts-status.collapsed .tts-config-btn,
-.tts-status.collapsed .tts-quick-config {
+.tts-status.collapsed .tts-config-btn {
   display: none;
 }
 

@@ -252,6 +252,14 @@
     { id: "xfyun", label: "讯飞在线语音合成" },
     { id: "doubao", label: "豆包语音合成（火山引擎）" },
   ];
+  const serverAudioDirectory = new URL("./audio-packs/server/", window.location.href);
+  let serverAudioManifest;
+  let serverRecording = null;
+  let serverRecordingRequest = 0;
+  let serverPlayback;
+  let cancelFilePlayback;
+  let pendingFileStart;
+
   const offlineAudioPacks = [
     { id: "audio", label: "默认离线音色", dir: "audio-packs/audio" },
     { id: "audio-baihua-nosplit-23451", label: "白桦（整段）", dir: "audio-packs/audio-baihua-nosplit-23451" },
@@ -1221,7 +1229,8 @@
     engineSelect.id = "ttsEngine";
     engineSelect.className = "tts-select";
     engineSelect.innerHTML = `
-      <option value="browser">浏览器原生</option>
+      <option value="browser">浏览器语音</option>
+      <option value="server">服务端录音</option>
       <option value="offline">离线保存音频</option>
       <option value="local">本地部署</option>
       <option value="cloud">云端 API</option>
@@ -1243,7 +1252,6 @@
           <button id="ttsStatusToggle" type="button">收起</button>
         </div>
       </div>
-      <div id="ttsQuickConfig" class="tts-quick-config" aria-label="朗读设置"></div>
       <div id="ttsStatusBody" class="tts-status-body"></div>
     `;
     statusBox.querySelector(".tts-status-actions").prepend(configButton);
@@ -1263,7 +1271,7 @@
     importInput.accept = "application/json,.json";
     importInput.hidden = true;
 
-    const quickConfig = statusBox.querySelector("#ttsQuickConfig");
+    const quickConfig = document.querySelector("#ttsQuickConfig");
     const engineField = document.createElement("label");
     engineField.className = "tts-quick-field";
     engineField.innerHTML = "<span>朗读方式</span>";
@@ -1294,7 +1302,8 @@
   }
 
   function getEngineStatusLabel() {
-    if (ttsConfig.activeEngine === "browser") return "浏览器原生";
+    if (ttsConfig.activeEngine === "browser") return "浏览器语音";
+    if (ttsConfig.activeEngine === "server") return "服务端录音";
     if (ttsConfig.activeEngine === "offline") {
       const pack = offlineAudioPacks.find((item) => item.id === ttsConfig.offlineAudioPack) || offlineAudioPacks[0];
       return `离线保存音频 [${pack.label}]`;
@@ -1385,6 +1394,8 @@
     ttsPauseButton.textContent = isSpeechPaused ? "继续" : "暂停";
     ttsPauseButton.title = isSpeechPaused ? "继续朗读" : "暂停朗读";
     ttsPauseButton.setAttribute("aria-pressed", String(isSpeechPaused));
+    const sample = document.querySelector("#ttsRecordingExcerpt");
+    if (sample) sample.disabled = isSpeaking;
   }
 
   function beginSpeech() {
@@ -1403,16 +1414,21 @@
     if (!isSpeaking) return;
     isSpeechPaused = !isSpeechPaused;
     if (activeAudio) {
-      if (isSpeechPaused) activeAudio.pause();
-      else activeAudio.play().catch((error) => {
-        pushTtsStatus(`继续朗读失败：${String(error.message || error)}`, "error");
-      });
+      if (pendingFileStart !== activeAudio) {
+        if (isSpeechPaused) activeAudio.pause();
+        else activeAudio.play().catch((error) => {
+          pushTtsStatus(`继续朗读失败：${String(error.message || error)}`, "error");
+        });
+      }
     } else if (activeNativeTts && window.ATOAndroid) {
       if (isSpeechPaused) window.ATOAndroid.pauseStoryTts();
       else window.ATOAndroid.resumeStoryTts();
     } else if (window.speechSynthesis) {
       if (isSpeechPaused) window.speechSynthesis.pause();
       else window.speechSynthesis.resume();
+    }
+    if (serverPlayback?.token === activeSpeechToken) {
+      recordingNotice(isSpeechPaused ? "服务端录音已暂停" : serverPlayback.label);
     }
     updateSpeechControls();
   }
@@ -1498,6 +1514,95 @@
     return Boolean(cachedAudioForEntry(entry));
   }
 
+  function loadServerAudioManifest() {
+    if (!serverAudioManifest) {
+      serverAudioManifest = requestWithTimeout(new URL("manifest.json", serverAudioDirectory), { redirect: "error" }, 6000)
+        .then(response => {
+          if (!response.ok) throw new Error("manifest unavailable");
+          return response.json();
+        }).then(manifest => {
+          if (manifest?.version !== 1 || !manifest.entries || typeof manifest.entries !== "object"
+              || Array.isArray(manifest.entries)) throw new Error("invalid audio manifest");
+          return manifest;
+        }).catch(() => {
+          serverAudioManifest = null;
+          return null;
+        });
+    }
+    return serverAudioManifest;
+  }
+
+  async function resolveServerRecording(entry, variant, source) {
+    const manifest = await loadServerAudioManifest();
+    if (!manifest) return { reason: "服务端录音清单不可用" };
+    if (!Object.hasOwn(manifest.entries, entry.key)) return { reason: "本段暂无服务端录音" };
+    const record = manifest.entries[entry.key];
+    // Match the recording export before any display or narration cleanup.
+    const text = source.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").trim();
+    const hash = Array.from(sha256Bytes(new TextEncoder().encode(text)), byte => byte.toString(16).padStart(2, "0")).join("");
+    if (!text || variant !== record?.variant || hash !== record.textHash) return { reason: "录音与当前正文版本不一致" };
+
+    const paths = Array.isArray(record.chunks) && record.chunks.length && record.chunks.every(chunk =>
+      /^[a-z\d_-]+\.(?:wav|mp3|ogg|m4a|opus)$/i.test(chunk?.path))
+      ? record.chunks.map(chunk => new URL(chunk.path, serverAudioDirectory).href) : null;
+    if (!paths) return { reason: "录音文件清单无效" };
+    if (record.coverage === "full") return { paths, coverage: "full" };
+    const { start, end } = record.range || {}; // UTF-16 offsets in the normalized entry.
+    if (record.coverage !== "excerpt" || !Number.isInteger(start) || !Number.isInteger(end)
+        || start < 0 || end <= start || end > text.length || (start === 0 && end === text.length)) {
+      return { reason: "录音覆盖范围无效" };
+    }
+    return { paths, coverage: "excerpt", excerpt: text.slice(start, end) };
+  }
+
+  function recordingNotice(message) {
+    const notice = document.querySelector("#ttsRecordingStatus");
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
+
+  async function refreshServerRecording() {
+    const revision = ++serverRecordingRequest;
+    serverRecording = null;
+    const button = document.querySelector("#ttsRecordingExcerpt");
+    button.hidden = true;
+    const entry = activeEntry;
+    if (ttsConfig.activeEngine !== "server" || !entry) return recordingNotice("");
+    recordingNotice("正在核对服务端录音…");
+    const { sourceText, plan, plain } = entryNarration(entry);
+    const result = await resolveServerRecording(entry, storyVersion, sourceText);
+    if (revision !== serverRecordingRequest || activeEntry !== entry || ttsConfig.activeEngine !== "server") return;
+    serverRecording = result;
+    const branchChoices = plan?.some(Array.isArray);
+    button.hidden = result.coverage !== "excerpt" || branchChoices;
+    if (result.coverage === "excerpt") {
+      recordingNotice(branchChoices ? "本段含分支结果 · 按页面选择使用浏览器语音" : "服务端录音仅覆盖片段 · 全文使用浏览器语音");
+    } else {
+      const reason = result.reason || (plan && !plain ? "本段需按页面规则朗读" : "");
+      recordingNotice(reason ? reason + " · 朗读时使用浏览器语音" : "本段全文录音可用");
+    }
+  }
+
+  async function playServerRecording(recording, token) {
+    const label = recording.coverage === "full" ? "正在播放服务端全文录音" : "正在播放服务端录音片段";
+    serverPlayback = { token, label };
+    recordingNotice(isSpeechPaused ? "服务端录音已暂停" : label);
+    try {
+      await playEntryAudioChunks(recording.paths, token);
+      if (token === activeSpeechToken) {
+        recordingNotice(recording.coverage === "full" ? "全文录音已播放完毕" : "片段试听结束 · 全文可用浏览器语音");
+      }
+      return true;
+    } catch {
+      if (token !== activeSpeechToken) return true;
+      recordingNotice("录音文件播放失败 · 已回退到浏览器语音");
+      pushTtsStatus("服务端录音文件播放失败，已回退到浏览器语音。", "warn");
+      return false;
+    } finally {
+      if (serverPlayback?.token === token) serverPlayback = null;
+    }
+  }
+
   function currentTtsRate() {
     const rate = Number(ttsConfig.rate || ttsSpeed.value || 1);
     return Number.isFinite(rate) && rate > 0 ? rate : 1;
@@ -1516,17 +1621,37 @@
       activeAudioUrl = "";
       currentUtterance = audio;
 
+      let done = false;
+      const settle = error => {
+        if (done) return;
+        done = true;
+        if (error) audio.pause();
+        clearActiveAudio(audio);
+        if (cancelFilePlayback === cancel) cancelFilePlayback = null;
+        if (pendingFileStart === audio) pendingFileStart = null;
+        if (error) reject(error);
+        else resolve();
+      };
+      const cancel = () => settle();
+      cancelFilePlayback = cancel;
       audio.onended = () => {
-        if (activeAudio === audio) activeAudio = null;
+        settle();
         finishSpeech(token, keepActive);
-        resolve();
       };
-      audio.onerror = () => {
-        if (activeAudio === audio) activeAudio = null;
-        reject(new Error("cached audio playback failed"));
-      };
-      audio.play().then(applyPendingSpeechPause).catch(reject);
+      audio.onerror = () => settle(new Error("音频文件无法播放"));
+      pendingFileStart = audio;
+      audio.play().then(() => {
+        if (pendingFileStart === audio) pendingFileStart = null;
+        if (token === activeSpeechToken) applyPendingSpeechPause();
+      }).catch(settle);
     });
+  }
+
+  async function playEntryAudioChunks(paths, token) {
+    for (let index = 0; index < paths.length && token === activeSpeechToken; index += 1) {
+      await playAudioFile(paths[index], token, index < paths.length - 1);
+    }
+    finishSpeech(token);
   }
 
   async function speakCachedEntryAudio(entry, token) {
@@ -1540,12 +1665,7 @@
 
     beginSpeech();
     pushTtsStatus(`Playing offline audio ${chunks.length} chunks`, "success");
-    for (let index = 0; index < chunks.length; index += 1) {
-      if (token !== activeSpeechToken) return true;
-      const src = new URL(chunks[index], baseUrl).href;
-      await playAudioFile(src, token, index < chunks.length - 1);
-    }
-    finishSpeech(token);
+    await playEntryAudioChunks(chunks.map(path => new URL(path, baseUrl).href), token);
     return true;
   }
 
@@ -1557,6 +1677,7 @@
         activeAudio.load();
       }
     } finally {
+      cancelFilePlayback?.();
       clearActiveAudio();
     }
   }
@@ -1564,6 +1685,7 @@
   function stopSpeech() {
     window.ATO_STORY_RULE_HIGHLIGHTS?.cancelNarration();
     window.ATO_STORY_READING_HIGHLIGHT?.clear();
+    if (serverPlayback?.token === activeSpeechToken) recordingNotice("服务端录音已停止");
     activeSpeechToken += 1;
     if (activeNativeTts && window.ATOAndroid) window.ATOAndroid.stopStoryTts();
     activeNativeTts = false;
@@ -2308,9 +2430,10 @@
 
   function configureUtterance(utterance, voice) {
     const language = storyVersion === "English" ? "en" : "zh";
-    const preferredVoice = voice || voices.find((voice) => voice.name === ttsConfig.nativeVoice)
-      || voices[Number(ttsVoice.value || 0)]
-      || voices.find((voice) => voice.lang.toLowerCase().startsWith(language))
+    const candidates = ttsConfig.activeEngine === "server" ? (window.speechSynthesis?.getVoices() || []) : voices;
+    const preferredVoice = voice || candidates.find((voice) => voice.name === ttsConfig.nativeVoice)
+      || (ttsConfig.activeEngine !== "server" && candidates[Number(ttsVoice.value || 0)])
+      || candidates.find((voice) => voice.lang.toLowerCase().startsWith(language))
       || null;
 
     utterance.lang = voice?.lang || (storyVersion === "English" ? "en-US" : "zh-CN");
@@ -4272,7 +4395,7 @@
   }
 
   function showEntry(entry, pushHistory, revealOnMobile = pushHistory) {
-    if (activeEntry && activeEntry.key !== entry.key) stopSpeech();
+    if (activeEntry !== entry) stopSpeech();
     if (pushHistory && activeEntry && activeEntry.key !== entry.key) {
       historyStack.push({
         bookId: entryBookId(activeEntry),
@@ -4294,13 +4417,16 @@
     entryBadge.textContent = entry.id;
 
     renderStory(entry);
+    void refreshServerRecording();
     scheduleSecondScreenStorySnapshot();
     renderLinkPanel(entry);
     renderResults(searchEntries(searchInput.value));
     syncUrlToEntry(entry);
-    window.setTimeout(() => {
-      ensureStoryAudioManifest().then(() => prewarmLinkedEntries(entry));
-    }, 200);
+    if (["offline", "cloud", "local"].includes(ttsConfig.activeEngine)) {
+      window.setTimeout(() => {
+        ensureStoryAudioManifest().then(() => prewarmLinkedEntries(entry));
+      }, 200);
+    }
     if (revealOnMobile && hostedStory && window.matchMedia("(max-width: 820px)").matches) {
       storyText.closest(".reader").scrollIntoView({ block: "start" });
     } else {
@@ -4573,6 +4699,7 @@
 
   function updateTtsControls() {
     ttsUi.engineSelect.value = ttsConfig.activeEngine;
+    void refreshServerRecording();
     ttsSpeed.value = String(ttsConfig.rate || 1);
     syncVoiceSelect();
     renderTtsStatus();
@@ -4891,9 +5018,12 @@
     const engine = ttsConfig.activeEngine;
     ttsVoice.innerHTML = "";
     ttsVoice.disabled = false;
+    ttsVoice.parentElement.hidden = engine === "server";
     for (const { select } of dialogueVoiceFields) select.parentElement.hidden = true;
 
-    if (engine === "browser") {
+    if (engine === "server") {
+      voices = [];
+    } else if (engine === "browser") {
       if (window.ATOAndroid && typeof window.ATOAndroid.speakStoryText === "function") {
         voices = [];
         const option = document.createElement("option");
@@ -5019,21 +5149,41 @@
     speakEntry(activeEntry);
   }
 
-  async function speakEntry(entry) {
+  function entryNarration(entry) {
     const sourceText = getSpeechEntryText(entry);
     const spokenSource = mixedMediaRuntime()?.speechText?.(mixedMediaContext(entry), sourceText, storyText) || sourceText;
     const text = prepareSpeechText(spokenSource);
-    const rules = window.ATO_STORY_RULE_HIGHLIGHTS;
-    const plan = rules?.narrationPlan(storyText);
-    const dialogue = dialogueReading();
+    const plan = window.ATO_STORY_RULE_HIGHLIGHTS?.narrationPlan(storyText);
     const plain = plan?.length === 1 && !Array.isArray(plan[0]) && prepareSpeechText(plan[0].speech) === text;
+    return { sourceText, text, plan, plain };
+  }
+
+  async function speakEntry(entry) {
+    const { sourceText, text, plan, plain } = entryNarration(entry);
+    const dialogue = dialogueReading();
+    if (ttsConfig.activeEngine === "server" && text) {
+      const token = ++activeSpeechToken;
+      beginSpeech();
+      const recording = serverRecording || await resolveServerRecording(entry, storyVersion, sourceText);
+      if (token !== activeSpeechToken || activeEntry !== entry) return;
+      const reason = recording.reason || (recording.coverage === "excerpt" ? "本段只有片段录音"
+        : plan && !plain ? "本段需按页面规则朗读" : "");
+      if (!reason) {
+        if (await playServerRecording(recording, token)) return;
+      } else {
+        recordingNotice(reason + " · 全文使用浏览器语音");
+        pushTtsStatus(reason + "，全文使用浏览器语音。", "warn");
+      }
+      if (token !== activeSpeechToken) return;
+      finishSpeech(token);
+    }
     if (plan && !plain) {
       if (!plan.length) {
         pushTtsStatus("当前段落暂无可朗读的正文。", "warn");
         return;
       }
       // Pre-recorded audio cannot pause at a result or omit rule highlights.
-      return rules.playNarration(plan, async source => {
+      return window.ATO_STORY_RULE_HIGHLIGHTS.playNarration(plan, async source => {
         const filtered = prepareSpeechText(source.speech);
         if (!filtered) return true;
         const token = activeSpeechToken + 1;
@@ -5045,8 +5195,8 @@
       pushTtsStatus("当前版本暂无可朗读正文。", "warn");
       return;
     }
-    if (plain && dialogue && !quotedSpeech(text).next().done) {
-      return speakText(text, plan[0], dialogue);
+    if (["browser", "server"].includes(ttsConfig.activeEngine) || plain && dialogue && !quotedSpeech(text).next().done) {
+      return speakText(text, plain ? plan[0] : undefined, dialogue);
     }
     const token = ++activeSpeechToken;
     await ensureStoryAudioManifest();
@@ -5126,6 +5276,7 @@
   }
 
   bookSelect.addEventListener("change", () => {
+    stopSpeech();
     const selected = bookSelect.value;
     function selectBook() {
       bookSelect.value = selected;
@@ -5146,7 +5297,9 @@
   });
 
   chapterSelect.addEventListener("change", () => {
+    stopSpeech();
     activeEntry = null;
+    void refreshServerRecording();
     copyParagraphButton.disabled = true;
     historyStack = [];
     searchInput.value = "";
@@ -5156,7 +5309,9 @@
   });
 
   encounterSelect.addEventListener("change", () => {
+    stopSpeech();
     activeEntry = null;
+    void refreshServerRecording();
     copyParagraphButton.disabled = true;
     historyStack = [];
     searchInput.value = "";
@@ -5197,6 +5352,15 @@
   copyParagraphButton.addEventListener("click", copyCurrentParagraph);
   ttsButton.addEventListener("click", toggleSpeech);
   ttsPauseButton?.addEventListener("click", toggleSpeechPause);
+  document.querySelector("#ttsRecordingExcerpt").addEventListener("click", async () => {
+    if (isSpeaking || ttsConfig.activeEngine !== "server" || serverRecording?.coverage !== "excerpt") return;
+    const recording = serverRecording;
+    const token = ++activeSpeechToken;
+    beginSpeech();
+    if (!await playServerRecording(recording, token) && token === activeSpeechToken) {
+      await speakText(prepareSpeechText(recording.excerpt));
+    }
+  });
   function syncStoryLanguage(language) {
     const nextVersion = language === "en" ? "English" : language === "official" || language === true ? "官方版" : "民间版";
     if (storyVersion === nextVersion) return;
@@ -5257,7 +5421,9 @@
   });
   ttsUi.configButton.addEventListener("click", openTtsConfigModal);
   ttsUi.engineSelect.addEventListener("change", (event) => {
+    if (isSpeaking) stopSpeech();
     ttsConfig.activeEngine = event.target.value;
+    void refreshServerRecording();
     ttsButton.disabled = ttsConfig.activeEngine === "browser" && !window.speechSynthesis
       && !(window.ATOAndroid && typeof window.ATOAndroid.speakStoryText === "function");
     syncVoiceSelect();

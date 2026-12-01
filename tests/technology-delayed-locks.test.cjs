@@ -49,7 +49,8 @@ function context() {
     modalCardImage: () => '<img>', renderCard: () => '<img>', renderRequirementUnlockColumns: () => '',
     technologyMetaLabel: () => '结构科技',
     unlockedModalTitle: {}, unlockedModalMeta: {}, modalTechLinks: {}, unlockedModalImage: {},
-    unlockedModal: { classList: classList(), setAttribute: noop },
+    unlockedModal: { classList: { ...classList(), contains: () => false }, setAttribute: noop },
+    mainView: { querySelectorAll: () => [] }, modalClose: { focus: noop },
     modalViewTree: { classList: classList() }, modalToggleUnlock: { classList: classList() },
     modalToggleUnimportant: { classList: classList() }, activeUnlockedRecord: null, activeModalMode: '',
     isConditionDiscoveryPending: () => false, hideUnknownTech: false, isDiscoveredNode: () => true,
@@ -59,7 +60,7 @@ function context() {
     isConditionSatisfied: () => true,
   });
   vm.runInContext(['nodeKey', 'explorationTechLock', 'esc', 'displayTechReferenceName', 'unlockedTechSnapshot', 'unlockedItemHtml',
-    'showUnlockedModal', 'showNodeModal', 'isUnlockedNode', 'isRequirementUnlocked', 'areRequirementsMet', 'isUnlockableNode'].map(fn).join('\n'), c);
+    'showUnlockedModal', 'showNodeModal', 'selectTreeNode', 'isUnlockedNode', 'isRequirementUnlocked', 'areRequirementsMet', 'isUnlockableNode'].map(fn).join('\n'), c);
   return c;
 }
 

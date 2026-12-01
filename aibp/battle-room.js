@@ -174,7 +174,12 @@
     state = data.room;
     actor = data.actor;
     window.ATO_BATTLE_ASSETS?.refreshZoomMarkers();
-    document.body.classList.toggle('aibp-active-online-battle', !state.closed && (!state.squad || state.squad.phase === 'battle'));
+    const activeBattle = !state.closed && (!state.squad || state.squad.phase === 'battle');
+    const phaseChanged = document.body.classList.contains('aibp-active-online-battle') !== activeBattle;
+    document.body.classList.toggle('aibp-active-online-battle', activeBattle);
+    if (phaseChanged && document.body.classList.contains('sidebar-collapsed') !== activeBattle) {
+      document.getElementById('sidebarToggle')?.click();
+    }
     if (first && actor.role === 'host') equipmentSeat = rollSeat = personalSeat() ?? 0;
     const language = state.squad?.language || state.language;
     if (language && language !== roomLanguage) { roomLanguage = language; squadLink?.language(language); }
@@ -1136,7 +1141,8 @@
             + '>结算击退／推斥／拖拽</button>';
         }
         if (resolving && Number.isInteger(turn.aiTarget)) {
-          guidance += '<p>本次目标：<b>' + escape(state.heroes[turn.aiTarget]?.name || '') + '</b></p>';
+          guidance += '<div class="room-selected-target">' + rollAvatar(turn.aiTarget)
+            + '<div><span>本次目标</span><strong>' + escape(state.heroes[turn.aiTarget]?.name || '') + '</strong></div></div>';
           if (turn.aiMovement) {
             guidance += aiMovementResult(turn.aiMovement, host, action);
           } else if (turn.aiManualMovementEnded) {
@@ -3470,6 +3476,102 @@
     }
   });
 
+  function squadEvolutionEditor(section, submit, initialCampaign, cycle) {
+    const stages = section.querySelector('[data-evolution-stages]');
+    const status = section.querySelector('[data-evolution-status]');
+    const profile = battleConfig.profileId(initialCampaign);
+    const accountId = initialCampaign?.accountId;
+    const evolution = window.ATO_ENEMY_EVOLUTION;
+    let campaign = initialCampaign;
+    let track;
+    let busy = false;
+
+    function recordOf(source) {
+      const section = source?.sections?.record;
+      const profiles = section?.users || section?.accounts;
+      return profiles ? profiles[profile] : section;
+    }
+
+    function render() {
+      section.hidden = !track || !accountId || !recordOf(campaign);
+      if (section.hidden) return;
+      const marks = evolution.stageMarks(recordOf(campaign), track)
+        .filter(mark => mark.label && !mark.marker);
+      stages.innerHTML = marks.map((mark, index) => '<button type="button" data-evolution-key="' + escape(mark.key)
+        + '" aria-label="第 ' + (index + 1) + ' 格 · ' + escape(mark.label) + (mark.shared ? ' · 共用' : '')
+        + '" aria-pressed="' + mark.active + '"' + (busy ? ' disabled' : '') + '>'
+        + escape(mark.label) + (mark.shared ? ' <small>共用</small>' : '') + '</button>').join('');
+    }
+
+    stages.addEventListener('click', async event => {
+      const button = event.target.closest('button[data-evolution-key]');
+      if (!button || busy || submit.disabled) return;
+      const trackToSave = track;
+      const key = button.dataset.evolutionKey;
+      const active = button.getAttribute('aria-pressed') === 'true';
+      busy = true;
+      for (const choice of stages.querySelectorAll('button')) choice.disabled = true;
+      status.textContent = '正在保存记录表…';
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const response = await fetch(campaignUrl, { cache: 'no-store' });
+          if (!response.ok) throw new Error('无法读取记录表，请重新登录后重试。');
+          const latest = await response.json();
+          if (latest.user?.id !== accountId || battleConfig.profileId(latest.campaign) !== profile) {
+            throw new Error('账号或存档已切换，请重新打开备战。');
+          }
+          const record = recordOf(latest.campaign);
+          if (!record) throw new Error('当前存档没有阿尔戈号记录表。');
+          const current = evolution.stageMarks(record, trackToSave).find(mark => mark.key === key);
+          if (current.active === active) {
+            const state = { ...record, enemies: { ...record.enemies, [key]: !active } };
+            const saved = await fetch(campaignUrl, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ section: 'record', userId: profile, state,
+                expectedRevision: latest.campaign.sectionRevisions.record, expectedAccountId: accountId }),
+            });
+            if (saved.status === 409) continue;
+            if (!saved.ok) throw new Error((await saved.json().catch(() => null))?.error || '保存记录表失败。');
+            const recordSection = latest.campaign.sections.record;
+            const profiles = recordSection.users || recordSection.accounts;
+            if (profiles) profiles[profile] = state;
+            else latest.campaign.sections.record = state;
+            if (typeof BroadcastChannel === 'function') {
+              const channel = new BroadcastChannel('ato-record-sync-v1');
+              channel.postMessage({ section: 'record' });
+              channel.close();
+            }
+          }
+          campaign = latest.campaign;
+          await window.refreshAibpRecordLevels?.();
+          status.textContent = '已保存到阿尔戈号记录表。';
+          return;
+        }
+        throw new Error('记录表正在其他页面修改，请重试。');
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        busy = false;
+        render();
+        stages.querySelectorAll('button').forEach(choice => {
+          if (choice.dataset.evolutionKey === key && section.open) choice.focus({ preventScroll: true });
+        });
+      }
+    });
+
+    return {
+      setApostle(apostle) {
+        const next = window.getAibpRecordEvolutionTrack?.(apostle, cycle);
+        if (next === track) return;
+        track = next;
+        section.open = false;
+        status.textContent = '';
+        render();
+      },
+      isSaving: () => busy,
+    };
+  }
+
   async function prepareSquadBattle() {
     const credential = squadLink.read(squadId);
     const back = squadLink.link('/aibp/squad', squadId);
@@ -3503,31 +3605,48 @@
           fetch('../technology/tech_card_dictionary.min.json', { signal: AbortSignal.timeout(8000) }),
           squadLink.home({ id: squadId, credentials: credential }),
         ]);
-        if (campaignResponse.ok && dictionary.ok) {
+        if (campaignResponse.ok) {
           const campaign = await campaignResponse.json();
           lobbyCampaign = { ...campaign.campaign, accountId: campaign.user?.id };
-          abilityDictionary = await dictionary.json();
-          available = battleConfig.availability(lobbyCampaign, abilityDictionary);
+          if (dictionary.ok) {
+            abilityDictionary = await dictionary.json();
+            available = battleConfig.availability(lobbyCampaign, abilityDictionary);
+          }
         }
       } catch { /* An invited host still has the squad's saved configuration. */ }
       await levelsReady;
       say('');
-      content.innerHTML = '<h2>' + escape(data.room.title) + '</h2>'
-        + '<ol><li>按战斗段落要求更新<a href="../record/" target="_blank" rel="noopener">阿尔戈号记录表</a>，在 AIBP 核对骇物与等级。</li>'
-        + '<li>让队员在备战页确认泰坦、装备及旧忆。三曲盘沿用剧情数值。</li>'
-        + '<li>核对本场的阿尔戈能力、AI／BP 牌堆、地形、站位及战斗目标。</li><li>创伤牌库沿用<a href="/aibp/trauma" target="_blank" rel="noopener">存档配置</a>。</li></ol>'
-        + '<p data-prep-apostle aria-live="polite"></p><form data-prepare-battle>'
-        + '<label>战斗目标<textarea name="goal" maxlength="1200" rows="3" placeholder="按故事书填写胜利条件、回合上限等"></textarea></label>'
+      root.classList.add('room-squad-preparation');
+      content.innerHTML = '<header class="room-prep-heading"><h2>战斗备战</h2><span>'
+        + escape(data.room.title) + '</span></header>'
+        + '<div class="room-prep-boss"><strong data-prep-apostle aria-live="polite"></strong>'
+        + '<label data-prep-level>本场等级</label></div>'
+        + '<details class="room-prep-record" hidden><summary>阿尔戈号记录表 · 骇物进化轨</summary>'
+        + '<p>按剧情点亮或取消标记。共用格同时计入对应骇物，改动即时存档。</p>'
+        + '<div data-evolution-stages role="group" aria-label="进化轨标记"></div><p data-evolution-status role="status"></p></details>'
+        + '<form data-prepare-battle>'
+        + '<label class="room-prep-goal">战斗目标<textarea name="goal" maxlength="1200" rows="3" placeholder="按故事书填写胜利条件、回合上限等"></textarea></label>'
         + (available ? configFields(available) : '')
-        + '<label><input name="confirmed" type="checkbox" required>已核对配装、牌堆和本场特殊设置</label>'
-        + (data.room.squad.cycle === 'c1' ? '<label><input type="checkbox" name="tutorial"> 教程战</label> ' : '')
-        + '<button type="submit">用当前骇物开战</button> <a href="' + escape(back) + '">返回小队</a><p data-prep-status role="status" aria-live="polite"></p></form>';
+        + '<fieldset class="room-prep-checklist"><legend>开战核对</legend>'
+        + '<p>确认队员的泰坦、装备及旧忆，三曲盘沿用剧情数值。创伤牌库沿用<a href="/aibp/trauma" target="_blank" rel="noopener">存档配置</a>。</p>'
+        + '<label><input name="confirmed" type="checkbox" required>已核对配装、牌堆、地形、站位和本场特殊设置</label>'
+        + (data.room.squad.cycle === 'c1' ? '<label><input type="checkbox" name="tutorial"> 教程战</label>' : '')
+        + '</fieldset><div class="room-prep-actions"><button type="submit">用当前骇物开战</button> <a href="' + escape(back)
+        + '">返回小队</a></div><p data-prep-status role="status" aria-live="polite"></p></form>';
       const form = content.querySelector('[data-prepare-battle]');
+      const levelSelect = document.getElementById('apostleLevelSelect');
+      if (levelSelect) {
+        levelSelect.setAttribute('aria-label', '本场骇物等级');
+        content.querySelector('[data-prep-level]').append(levelSelect);
+      }
+      const editor = squadEvolutionEditor(content.querySelector('.room-prep-record'), form.querySelector('[type="submit"]'),
+        lobbyCampaign, data.room.squad.cycle);
       const showBoss = () => {
         const selected = window.getAibpRoomProjection?.();
         const label = content.querySelector('[data-prep-apostle]');
         if (label) label.textContent = selected
           ? [selected.title, selected.level].filter(Boolean).join(' · ') : '请在 AIBP 选择骇物';
+        editor.setApostle(selected?.apostle);
       };
       showBoss();
       window.addEventListener('aibp-room-projection', showBoss);
@@ -3541,6 +3660,10 @@
         event.stopPropagation();
         const button = form.querySelector('[type="submit"]');
         if (button.disabled) return;
+        if (editor.isSaving()) {
+          submitStatus.textContent = '记录表正在保存，请稍后开战。';
+          return;
+        }
         button.disabled = true;
         submitStatus.textContent = '正在核对骇物等级和牌堆…';
         let submitted = false;

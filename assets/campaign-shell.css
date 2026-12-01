@@ -1,7 +1,4 @@
 /* A Cycle I skin over the existing application. Control behavior is owned by the app. */
-body:is([data-theme-cycle="c1"], :not([data-theme-cycle]):is([data-cycle="c1"], :not([data-cycle]))):not([data-theme-dark]) #appShell {
-  background-image: radial-gradient(ellipse at top, var(--folio-paper), transparent 690px);
-}
 body:not([data-theme-dark]) :is(.cycle-title, .panel-head h2, .record-header h1) {
   font-family: var(--folio-serif);
   letter-spacing: .06em;
@@ -227,7 +224,6 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell .dashboard-navigation {
   margin-bottom: 23px;
   border-top: 0;
   padding-block: 7px;
-  background: var(--folio-sheet);
 }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell .record-links {
   gap: 3px clamp(8px, 1vw, 16px);
@@ -276,20 +272,10 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell #flowList .flow-step.curr
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell #flowList .flow-step.locked { background: transparent; }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell .date-track-panel .panel-head {
   padding: 10px 12px;
-  background: var(--folio-inset);
   border-bottom: 3px double var(--folio-rule);
 }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList {
-  background: var(--folio-paper);
   scrollbar-color: var(--folio-rule) transparent;
-}
-body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList .date-track-item {
-  color: var(--folio-ink);
-}
-body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList .date-track-item.current {
-  background: var(--folio-inset);
-  border-color: var(--folio-rule);
-  border-top-color: var(--folio-action);
 }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList .date-track-item.current .date-track-day {
   font-weight: 700;
@@ -332,14 +318,15 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell #nextDayButton:disabled {
 /* Campaign navigation */
 :is(#appShell.art-dashboard-shell, body.art-module-shell) {
   --art-sidebar-width: 86px;
+  --art-content-gap: 14px;
+  --art-module-inset: calc(var(--art-sidebar-width) + var(--art-sidebar-edge) + var(--art-content-gap));
 }
 #appShell.art-dashboard-shell {
-  --art-sidebar-edge: max(10px, calc((100vw - 1440px) / 2 + 14px));
-  padding-inline-start: calc(var(--art-sidebar-width) + 28px);
+  --art-sidebar-edge: 14px;
+  padding-inline-start: var(--art-module-inset);
 }
 body.art-module-shell {
   --art-sidebar-edge: 14px;
-  --art-module-inset: calc(var(--art-sidebar-width) + var(--art-sidebar-edge) + 12px);
   box-sizing: border-box;
   padding-inline-start: var(--art-module-inset);
 }
@@ -587,10 +574,11 @@ body.art-module-shell .campaign-toolbox { inset-inline-start: var(--art-module-i
 @media (max-width: 640px) {
   :is(#appShell.art-dashboard-shell, body.art-module-shell) {
     --art-sidebar-width: 57px;
+    --art-content-gap: 7px;
     --art-sidebar-edge: 4px;
   }
   #appShell.art-dashboard-shell {
-    padding-inline: calc(var(--art-sidebar-width) + 11px) 8px;
+    padding-inline: var(--art-module-inset) 8px;
   }
   #appShell.art-dashboard-shell .campaign-toolbox {
     position: static;
@@ -608,7 +596,6 @@ body.art-module-shell .campaign-toolbox { inset-inline-start: var(--art-module-i
     width: auto;
     max-width: none;
   }
-  body.art-module-shell { --art-module-inset: calc(var(--art-sidebar-width) + 8px); }
   .art-sidebar { inset-block: 6px; padding-inline: 2px; }
   .art-sidebar .art-sidebar-brand { font-size: 15px; }
   .art-sidebar :is(.art-sidebar-tab, .record-card-link) { font-size: 10px; }
@@ -686,4 +673,403 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
   body.art-module-shell:has(> .art-sidebar) :is(.aibp-home-fallback, .story-navigation) {
     display: none;
   }
+}
+
+/* Argo bridge: bronze navigation and instruments around the illustrated day sheet. */
+@media screen {
+  .art-sidebar {
+    background: #201d16;
+    border: 1px solid #62533a;
+    color: #e8d9b7;
+  }
+  .art-sidebar .art-sidebar-brand {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    min-height: 55px;
+    border-color: #62533a;
+    color: #eed697;
+  }
+  .art-sidebar-crest {
+    display: block;
+    width: min(100%, 76px);
+    height: 38px;
+    object-fit: contain;
+  }
+  .art-sidebar :is(.art-sidebar-tab, .record-card-link) { color: #e5dac3; }
+  .art-sidebar :is(a:hover, a:focus-visible, a[aria-current="page"]) {
+    background: #393224;
+    color: #ffe2a1;
+    border-color: #897448;
+  }
+  .art-sidebar a[aria-current="page"] { box-shadow: inset 3px 0 #dcba68; }
+
+  body[data-theme-dashboard]:has(#appShell.art-dashboard-shell:not([hidden])) {
+    background: radial-gradient(ellipse at top right, #393124, #211e18 66%);
+  }
+  body[data-theme-dashboard] #appShell.art-dashboard-shell {
+    background: transparent;
+  }
+  #appShell.art-dashboard-shell .dashboard-navigation {
+    padding: 8px 0 12px;
+    border: 0;
+    border-bottom: 1px solid #756142;
+    background: transparent;
+    color: #ead8b4;
+  }
+  #appShell.art-dashboard-shell #campaignSaveStatus { color: #ebd09c; }
+  #appShell.art-dashboard-shell #campaignSaveStatus[data-state="saved"] { color: #b0dab7; }
+  #appShell.art-dashboard-shell #campaignSaveStatus[data-state="offline"] { color: #ffb8a2; }
+  #appShell.art-dashboard-shell .title-cycle-control { color: #ecdbb5; }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    min-height: clamp(210px, 20vw, 295px);
+    border: 1px solid #a28754;
+    background-image: linear-gradient(95deg, #241e15ef, #302619ab 43%, #41321d15 78%), var(--voyage-scene);
+    box-shadow: inset 0 0 0 4px #251f1629;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .voyage-journal-title {
+    font-size: clamp(34px, 4.2vw, 62px);
+    color: #ffedc2;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card {
+    background: #282219f2;
+    border: 1px solid #a4895a;
+    box-shadow: inset 0 0 0 3px #433927;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar #dayInput {
+    color: #f3d182;
+    font-family: Georgia, serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #appShell.art-dashboard-shell #nextDayButton:not(:disabled) {
+    background: #e7c478;
+    color: #292114;
+  }
+  #appShell.art-dashboard-shell .date-track-panel,
+  #appShell.art-dashboard-shell .date-track-panel > .panel-head {
+    background: #29251c;
+    color: #f2dfb7;
+    border-color: #786649;
+  }
+  #appShell.art-dashboard-shell .date-track-panel :is(.panel-head h2, .date-track-meta) { color: #e8d5aa; }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    border-color: #79674c;
+    border-radius: 2px;
+    background: #322c21;
+    color: #f0e2c4;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    border-color: #e2bd6b;
+    background: #49402b;
+    box-shadow: inset 0 -2px #d7b66d;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-day {
+    font: 600 20px/1.25 Georgia, "Songti SC", serif;
+    color: #f0d8a2;
+  }
+  #appShell.art-dashboard-shell #dateTrackList :is(.date-track-event, .date-track-note) { color: #f1ddb2; }
+  #appShell.art-dashboard-shell .art-dashboard-content { padding-bottom: 14px; }
+  #appShell.art-dashboard-shell > .voyage-chronicle { margin-bottom: 65px; }
+}
+@media screen and (min-width: 1100px) {
+  #appShell.art-dashboard-shell { margin-inline-start: 0; }
+  :is(#appShell.art-dashboard-shell, body.art-module-shell) { --art-sidebar-width: 165px; }
+  .art-sidebar { padding: 12px 8px; gap: 6px; }
+  .art-sidebar :is(.art-sidebar-tab, .record-card-link) {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding-inline: 13px;
+    gap: 12px;
+    font-size: 14px;
+  }
+}
+@media screen and (max-width: 780px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    min-height: 0;
+    padding: 15px 12px;
+    background-image: linear-gradient(110deg, #241e15ed, #30261996), var(--voyage-scene);
+  }
+}
+
+/* Cycle I archive plate. Keep scene-dependent voyage art on the daily folio. */
+@media screen {
+  body[data-cycle="c1"]:has(#appShell:not([hidden])) {
+    background: url("./argo-bronze/grain.svg"), radial-gradient(ellipse at 80% 0%, #453b28, #1e1b15 68%);
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell {
+    --bronze-grain: url("./argo-bronze/grain.svg");
+    --bronze-rule: #887247;
+    --voyage-cover-art: url("./argo-bronze/cycle-i-mist.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-battle-cover] {
+    --voyage-cover-art: url("./argo-bronze/cycle-i-argo-woodcut.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .voyage-flow > .panel-body {
+    background:
+      linear-gradient(150deg,#f6ecd9f5 12%,#f1e5cdce 68%,#e7dcc6b8),
+      url("./argo-bronze/cycle-i-argo-woodcut.webp") 68% bottom / cover;
+    box-shadow: inset 0 0 0 1px #976d3660, inset 0 0 30px #9874443b;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    position: relative;
+    align-items: center;
+    padding: clamp(22px, 3vw, 48px);
+    background: linear-gradient(90deg,#292820f7,#36362ce8 38%,#484a4038 78%), var(--voyage-cover-art) center / cover;
+    border: 1px solid #b39761;
+    outline: 1px solid #5b4930;
+    outline-offset: 3px;
+    box-shadow: 0 10px 24px #100d086b, inset 0 0 0 4px #241e1852;
+    margin-block: 20px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal)::before {
+    content: "";
+    position: absolute;
+    inset: 5px 7px;
+    background: url("./argo-bronze/meander.svg") left top / 36px 10px repeat-x,
+                url("./argo-bronze/meander.svg") left bottom / 36px 10px repeat-x;
+    opacity: .78;
+    pointer-events: none;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card {
+    display: grid;
+    align-self: center;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px;
+    background: var(--bronze-grain), linear-gradient(135deg,#3e3526,#211d16 68%);
+    box-shadow: inset 0 0 0 3px #211b14,inset 0 0 0 4px #837048,3px 4px 0 #211b1599;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-jump-form {
+    display: grid;
+    grid-template-columns: minmax(3em, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar #dayInput {
+    width: 100%;
+    font-size: clamp(36px, 4vw, 62px);
+    line-height: 1;
+    text-align: center;
+    border-bottom: 1px solid #8f784a;
+    color: #f7d989;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card { width: min(100%, 242px); }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-actions {
+    grid-column: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell :is(.topbar,.art-date-controls,.date-track-panel .panel-head) button.secondary {
+    border: 1px solid #8a734b;
+    background: var(--bronze-grain), linear-gradient(#403729,#29231a);
+    color: #f2dfb2;
+    border-radius: 1px;
+    box-shadow: inset 0 1px #ad925839;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .day-actions button {
+    padding-inline: 5px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .topbar button:disabled {
+    color: #c0b59f;
+    background: #36322b;
+    border-color: #655b4a;
+  }
+  body[data-cycle="c1"] #appShell .art-sidebar {
+    background: var(--bronze-grain), linear-gradient(155deg,#353025,#1d1a14 40%,#272219);
+    box-shadow: inset -3px 0 #17150f,inset -4px 0 #665538;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .title-cycle-control select {
+    background: #322a1e;
+    color: #f4dfad;
+    border: 1px solid #857047;
+    padding: 7px;
+  }
+  body[data-cycle="c1"] #appShell .date-track-panel {
+    background: var(--bronze-grain), linear-gradient(115deg,#302a1e,#211f18);
+    box-shadow: inset 0 0 0 3px #201b14,0 5px 12px #100f0b55;
+  }
+  body[data-cycle="c1"] #appShell .date-track-panel > .panel-head { background: transparent; }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    background: var(--bronze-grain), linear-gradient(145deg,#393122,#272219);
+    box-shadow: inset 0 1px #a5906333,1px 2px #120f0a;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    background: var(--bronze-grain), linear-gradient(145deg,#5a492c,#392e1c);
+    box-shadow: inset 0 -3px #d9b770;
+  }
+  body[data-cycle="c1"] #appShell #dateTrackList .current .date-track-day::before {
+    content: "◇";
+    margin-inline-end: .35em;
+    font-size: .72em;
+  }
+  body[data-cycle="c1"] #appShell .date-track-panel h2::after {
+    content: "";
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 12px;
+    width: 60px;
+    height: 10px;
+    background: url("./argo-bronze/meander.svg") repeat-x;
+    opacity: .74;
+  }
+}
+@media screen and (max-width: 780px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    background-position: 60% center;
+    background-image: linear-gradient(90deg,#18140fe8,#221a128c),var(--voyage-cover-art);
+    align-items: stretch;
+    padding: 24px 14px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card { width: 100%; }
+}
+
+/* Keep the records legible when the campaign is open in a second window. */
+@media screen {
+  body.dashboard-readonly #appShell.art-dashboard-shell :is([role="button"], input, textarea, select, button):not([data-dashboard-readonly-allowed]) {
+    opacity: 1;
+  }
+  body.dashboard-readonly #appShell.art-dashboard-shell :is(button, select, textarea, input):not([data-dashboard-readonly-allowed]) {
+    border-style: dashed;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item:is(.noted, .tech-scheduled, .event) {
+    flex-basis: clamp(12rem, 18vw, 16rem);
+    row-gap: 7px;
+    padding: 10px;
+  }
+  #appShell.art-dashboard-shell #dateTrackList :is(.date-track-note, .date-track-tech-event) {
+    min-width: 0;
+    padding: 7px 9px;
+    background: #eee2c9;
+    border: 0;
+    border-inline-start: 3px solid #a38144;
+    color: #33291d;
+    font: 500 15px/1.55 system-ui, sans-serif;
+    white-space: pre-line;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-event {
+    color: #ffe6af;
+    font: 600 15px/1.5 system-ui, sans-serif;
+  }
+  #appShell #dateTrackList .date-track-icon { font-size: 13px; }
+  #appShell.art-dashboard-shell .date-track-meta { font-size: 14px; }
+  #appShell.art-dashboard-shell :is(.step-desc, #todayPreviewItems) {
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .voyage-journal-title {
+    text-wrap: balance;
+  }
+}
+@media screen and (min-width: 900px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    grid-template-columns: minmax(0, 1fr) 242px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar > div:first-child {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media screen {
+  body[data-theme-dashboard]:has(#appShell.art-dashboard-shell:not([hidden])),
+  body.art-module-shell:not(.second-screen-map)::before {
+    background: url("./argo-bronze/grain.svg"), url("./argo-bronze/survey.svg") right top / 360px 280px repeat,
+      radial-gradient(ellipse at top right,#4b4232,#292721 68%,#363024);
+  }
+  body.art-module-shell:not(.second-screen-map)::before {
+    content: "";
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--art-module-inset);
+    pointer-events: none;
+  }
+  body.art-module-shell:not(.second-screen-map) > main.app {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+  }
+}
+
+@media screen {
+  body[data-cycle="c1"][data-theme-dashboard]:has(#appShell.art-dashboard-shell:not([hidden])),
+  body[data-cycle="c1"].art-module-shell:not(.second-screen-map)::before {
+    background: url("./argo-bronze/grain.svg"), radial-gradient(ellipse at top right,#4b4232,#292721 68%,#363024);
+  }
+}
+
+@media screen {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="passage"] {
+    --voyage-cover-art: url("./argo-bronze/cycle-i-misty-passage.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="dawn"] {
+    --voyage-cover-art: url("./voyage-watch/captains-desk-dawn.jpg");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="armory"] {
+    --voyage-cover-art: url("./argo-bronze/cycle-i-armory.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="storm"] {
+    --voyage-cover-art: url("./voyage-watch/captains-desk-storm.jpg");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList {
+    --calendar-columns: 7;
+    display: grid;
+    grid-template-columns: repeat(var(--calendar-columns), minmax(0, 1fr));
+    align-content: start;
+    gap: 1px;
+    max-height: min(40vh, 390px);
+    padding: 0;
+    margin: 0 12px 14px;
+    overflow: hidden auto;
+    scrollbar-gutter: stable;
+    scroll-snap-type: y proximity;
+    overscroll-behavior: contain;
+    background: #bb9e66;
+    border: 1px solid #bb9e66;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    min-height: 82px;
+    scroll-snap-align: start;
+    padding: 7px;
+    border: 0;
+    border-radius: 0;
+    background: var(--bronze-grain), #f0e5cc;
+    box-shadow: none;
+    color: #3a2e1f;
+    font-size: 13px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    background: var(--bronze-grain), #f7e2a6;
+    box-shadow: inset 0 0 0 2px #a66f28;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item:focus-visible {
+    position: relative;
+    z-index: 1;
+    outline: 2px solid #35291d;
+    outline-offset: -2px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-day {
+    color: #553916;
+    font: 700 20px/1.15 var(--folio-serif);
+    border-bottom: 1px solid #b7996570;
+    padding-bottom: 4px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList :is(.date-track-tech-event,.date-track-event,.date-track-note) {
+    color: #34281b;
+    font: 500 13px/1.45 system-ui, sans-serif;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList :is(.date-track-tech-event,.date-track-note) {
+    padding: 5px;
+    background: #fff8e9;
+  }
+}
+@media screen and (max-width: 1100px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList { --calendar-columns: 5; }
+}
+@media screen and (max-width: 650px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList { --calendar-columns: 3; margin-inline: 6px; }
 }

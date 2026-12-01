@@ -428,7 +428,7 @@
     history.replaceState(null, '', url);
     start.hidden = true;
     resume.hidden = true;
-    document.body.classList.add('sidebar-collapsed');
+    if (!document.body.classList.contains('sidebar-collapsed')) document.getElementById('sidebarToggle')?.click();
     bar.hidden = false;
     showStage();
   }

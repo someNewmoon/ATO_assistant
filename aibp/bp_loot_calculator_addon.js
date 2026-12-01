@@ -2498,7 +2498,7 @@ Add these script tags after the main viewer script:
     button.textContent = "计算战利品";
     button.addEventListener("click", showLootDialog);
 
-    const titleActions = document.querySelector(".title-actions");
+    const titleActions = document.querySelector("[data-apostle-battle-actions]") || document.querySelector(".title-actions");
     if (titleActions) {
       titleActions.appendChild(button);
     } else {

@@ -5,7 +5,7 @@
   function createSidebar(links) {
     const sidebar = document.createElement('aside');
     sidebar.className = 'art-sidebar';
-    sidebar.innerHTML = '<div class="art-sidebar-brand">ATO</div>'
+    sidebar.innerHTML = '<div class="art-sidebar-brand"><img class="art-sidebar-crest" src="/assets/argo-bronze/engraved-ship.svg" alt="阿尔戈号"></div>'
       + '<a class="art-sidebar-tab art-sidebar-home" href="/#dashboard" data-page-router-ignore="true"><span aria-hidden="true">▦</span>主控台</a>'
       + '<a class="art-sidebar-tab art-sidebar-settings" href="/#settings" data-page-router-ignore="true"><span aria-hidden="true">⚙</span>设置</a>';
     sidebar.querySelector('.art-sidebar-settings').before(links);
@@ -103,13 +103,30 @@
     panel.querySelector('.panel-head').append(controls);
     const [previous, today, next] = controls.querySelectorAll('button');
 
-    function centerCurrent(current, behavior = 'instant') {
-      const offset = current.getBoundingClientRect().left - list.getBoundingClientRect().left;
-      list.scrollTo({ left: list.scrollLeft + offset - (list.clientWidth - current.offsetWidth) / 2, behavior });
+    function verticalCalendar() {
+      return getComputedStyle(list).display === 'grid';
     }
 
-    previous.addEventListener('click', () => list.scrollBy({ left: -list.clientWidth * 0.8, behavior: 'auto' }));
-    next.addEventListener('click', () => list.scrollBy({ left: list.clientWidth * 0.8, behavior: 'auto' }));
+    function centerCurrent(current, behavior = 'instant') {
+      const currentBox = current.getBoundingClientRect();
+      const listBox = list.getBoundingClientRect();
+      if (verticalCalendar()) {
+        const top = list.scrollTop + currentBox.top - listBox.top - (list.clientHeight - currentBox.height) / 2;
+        list.scrollTo({ top, behavior });
+      } else {
+        const left = list.scrollLeft + currentBox.left - listBox.left - (list.clientWidth - currentBox.width) / 2;
+        list.scrollTo({ left, behavior });
+      }
+    }
+
+    function scrollDates(direction) {
+      const distance = direction * .8;
+      const position = verticalCalendar() ? { top: list.clientHeight * distance } : { left: list.clientWidth * distance };
+      list.scrollBy({ ...position, behavior: 'auto' });
+    }
+
+    previous.addEventListener('click', () => scrollDates(-1));
+    next.addEventListener('click', () => scrollDates(1));
     today.addEventListener('click', () => {
       const current = list.querySelector('[aria-current="date"]');
       if (current) centerCurrent(current, 'auto');
@@ -180,6 +197,10 @@
   settingsLink.href = '#settings';
   shell.prepend(sidebar);
   grid.classList.add('art-dashboard-content');
+  const masthead = shell.querySelector('.topbar');
+  if (masthead) masthead.before(navigation);
+  const chronicle = shell.querySelector('.voyage-chronicle');
+  if (chronicle) grid.after(chronicle);
 
   const theatre = links.querySelector('#theatreLink');
   if (theatre) {

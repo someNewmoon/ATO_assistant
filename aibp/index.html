@@ -2473,7 +2473,7 @@
   <script src="../assets/mobile/layout.js?v=20261028-apk-portrait1" defer></script>
   <script src="../assets/mobile/play.js?v=20261114-theatre-return" defer></script>
   <link rel="stylesheet" href="room-recap.css?v=20261125-critical">
-  <link rel="stylesheet" href="battle-room.css?v=20261127-combat-five">
+  <link rel="stylesheet" href="battle-room.css?v=20261201-squad-prep">
   <link rel="stylesheet" href="table-battle.css?v=20261129-remote-seat">
   <link rel="stylesheet" href="room-style.css?v=20261129-remote-seat">
   <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
@@ -2497,9 +2497,9 @@
     <p id="theatreBattleStatus" role="status">正在读取剧场战斗…</p>
     <a href="../theatre/index.html"><span data-term-variant="fan" data-language-ignore>返回忆识剧场</span><span data-term-variant="official" data-language-ignore hidden>返回幻忆剧场</span><span data-term-variant="en" data-language-ignore hidden>Return to Mnestis Theatre</span></a>
   </section>
-  <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="折叠左侧边栏" title="展开/折叠左侧边栏">×</button>
+  <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-expanded="true" aria-controls="bossLibrary" aria-label="折叠左侧边栏" title="展开/折叠左侧边栏">×</button>
   <div class="app">
-    <aside>
+    <aside id="bossLibrary">
       <h1 id="aibpTitle">始徒</h1>
       <div class="sidebar-boss-search">
         <label for="bossSearchInput">搜索 BOSS</label>
@@ -2513,11 +2513,10 @@
     </aside>
 
     <main>
-      <div class="title-row">
+      <header class="title-row apostle-header">
         <div class="apostle-title">
           <h2 id="title"></h2>
-          <div class="map-faction-status" id="mapFactionStatus"></div>
-          <select class="apostle-level-select" id="apostleLevelSelect" aria-label="始徒当前等级">
+          <select class="apostle-level-select" id="apostleLevelSelect" aria-label="骇物等级">
             <option value="">跟随记录表</option>
             <option value="0" hidden disabled>等级 0</option>
             <option value="1">等级 I</option>
@@ -2531,30 +2530,40 @@
             <option value="9">等级 IX</option>
             <option value="10" hidden disabled>等级 X</option>
           </select>
+          <div class="map-faction-status" id="mapFactionStatus"></div>
         </div>
         <div class="title-actions">
-          <label class="deck-order-toggle" title="切换 AI/BP 卡背信息的详细程度">
-            <input type="checkbox" id="viewDeckOrderToggle">
-            查看牌背顺序
-          </label>
-          <label class="second-screen-mode-toggle" title="勾选后第二屏显示决战版图，取消勾选后显示地图">
-            <input type="checkbox" id="secondScreenBattleModeToggle">
-            第二屏显示决战版图
-          </label>
+          <div class="apostle-action-group" role="group" aria-label="战斗操作" data-apostle-battle-actions>
+            <a class="return-main-link aibp-home-fallback" href="../index.html">返回主控制台</a>
+            <button type="button" id="newCampaignButton" disabled>开启新战役</button>
+            <button type="button" id="continueCampaignBattle" hidden>继续战斗</button>
+            <button type="button" id="battleRoomToggle" aria-controls="battleRoom" aria-expanded="false" hidden>在线战斗室</button>
+            <a class="return-main-link" id="cloudBattleProjection" href="../ss/?preview=aibp" target="_blank" rel="noopener" hidden>版图投屏</a>
+            <a class="return-main-link" id="cloudSquadHub" href="./squads" hidden>联机小队</a>
+            <a id="theatreBattleReturn" href="../theatre/index.html" hidden><span data-term-variant="fan" data-language-ignore>返回忆识剧场</span><span data-term-variant="official" data-language-ignore hidden>返回幻忆剧场</span><span data-term-variant="en" data-language-ignore hidden>Return to Mnestis Theatre</span></a>
+          </div>
+          <div class="apostle-action-group" role="group" aria-label="牌面与显示">
+            <button type="button" id="keywordButton">关键词查询</button>
+            <button type="button" id="traitButton">Trait</button>
+            <button type="button" id="tokenButton">Token</button>
+            <details class="apostle-display">
+              <summary>显示设置</summary>
+              <div class="apostle-display-choices">
+                <label class="deck-order-toggle" title="切换 AI/BP 卡背信息的详细程度">
+                  <input type="checkbox" id="viewDeckOrderToggle">
+                  查看牌背顺序
+                </label>
+                <label class="second-screen-mode-toggle" title="勾选后第二屏显示决战版图，取消勾选后显示地图">
+                  <input type="checkbox" id="secondScreenBattleModeToggle">
+                  第二屏显示决战版图
+                </label>
+              </div>
+            </details>
+          </div>
           <span class="second-screen-sync-status" id="secondScreenSyncStatus" role="status" aria-live="polite"></span>
-          <a class="return-main-link aibp-home-fallback" href="../index.html">返回主控制台</a>
-          <a class="return-main-link" id="cloudBattleProjection" href="../ss/?preview=aibp" target="_blank" rel="noopener" hidden>版图投屏</a>
-          <a class="return-main-link" id="cloudSquadHub" href="./squads" hidden>联机小队</a>
-          <button type="button" id="battleRoomToggle" aria-controls="battleRoom" aria-expanded="false" hidden>在线战斗室</button>
-          <button type="button" id="keywordButton">关键词查询</button>
-          <button type="button" id="traitButton">Trait</button>
-          <button type="button" id="tokenButton">Token</button>
-          <button type="button" id="newCampaignButton" disabled>开启新战役</button>
-          <button type="button" id="continueCampaignBattle" hidden>继续战斗</button>
           <span id="campaignBattleStatus" role="status"></span>
-          <a id="theatreBattleReturn" href="../theatre/index.html" hidden><span data-term-variant="fan" data-language-ignore>返回忆识剧场</span><span data-term-variant="official" data-language-ignore hidden>返回幻忆剧场</span><span data-term-variant="en" data-language-ignore hidden>Return to Mnestis Theatre</span></a>
         </div>
-      </div>
+      </header>
 
       <section id="battleRoom" class="battle-room" aria-label="在线战斗室" hidden>
         <p role="status" aria-live="polite"></p>
@@ -3060,12 +3069,12 @@
   <script src="../assets/titan-panel-reference.js?v=20261125-power" defer></script>
   <script src="gear-roll-profiles.js?v=20261127-fitting" defer></script>
   <script src="squad-link.js?v=20261125-critical" defer></script>
-  <script src="../record/enemy-evolution.js?v=20261120"></script>
+  <script src="../record/enemy-evolution.js?v=20261201"></script>
   <script src="kratos-tables.js?v=20261127-titan-fitting" defer></script>
   <script src="../assets/titan-fitting.js?v=4" defer></script>
   <script src="ai-turn-guide.js?v=20261124-inserted-signature" defer></script>
   <script src="../technology/loadout-image.js?v=20261124" defer></script>
-  <script src="battle-room.js?v=20261129-remote-equipment" defer></script>
+  <script src="battle-room.js?v=20261201-squad-prep" defer></script>
   <script src="../technology/gear-inventory.js?v=20261124-trauma-preview"></script>
   <script src="../assets/campaign-notes.js?v=20261015-aibp-summary1"></script>
   <script src="../assets/cycle-symbols.js?v=20261115-module-logo"></script>
@@ -5262,12 +5271,19 @@
     function renderBossNavLabels() {
       nav.querySelectorAll("button[data-name]").forEach((button) => {
         const name = button.dataset.name;
-        button.classList.toggle("active", name === currentApostle);
+        const active = name === currentApostle;
+        button.classList.toggle("active", active);
+        if (active) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
         const navLevel = apostleLevelFor(name);
         const specialMode = name === "HELIOS" ? heliosMode() : "normal";
-        window.AIBP_BOSS_SEARCH.renderLabel(button, name, name === "HELIOS" && specialMode !== "normal"
-          ? ` · ${window.HeliosConfig.modes[specialMode]?.label || specialMode.toUpperCase()}`
-          : ` · ${levelRoman[navLevel] || navLevel}`);
+        window.AIBP_BOSS_SEARCH.renderLabel(button, name);
+        const badge = document.createElement("span");
+        badge.className = "boss-cycle-level";
+        badge.textContent = name === "HELIOS" && specialMode !== "normal"
+          ? window.HeliosConfig.modes[specialMode]?.label || specialMode.toUpperCase()
+          : levelRoman[navLevel] || navLevel;
+        button.append(badge);
       });
     }
 
@@ -10123,6 +10139,10 @@
       }
     };
     window.refreshAibpRecordLevels = refreshRecordApostleLevels;
+    window.getAibpRecordEvolutionTrack = (apostle, cycle) => {
+      const track = apostleRecordTracks[apostle];
+      return Array.isArray(track) ? track.find(entry => entry.cycle === cycle) : track;
+    };
     window.drawAibpRoomCard = (type, apostle, { preview = true } = {}) => {
       if (apostle !== currentApostle || type !== "AI") return null;
       const before = JSON.stringify(window.getAibpRoomBattleDeck());
@@ -10220,6 +10240,7 @@
 
     sidebarToggle.addEventListener("click", () => {
       const collapsed = document.body.classList.toggle("sidebar-collapsed");
+      sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
       sidebarToggle.textContent = collapsed ? "☰" : "×";
       sidebarToggle.setAttribute("aria-label", collapsed ? "展开左侧边栏" : "折叠左侧边栏");
       window.setTimeout(updateViewerScale, 80);

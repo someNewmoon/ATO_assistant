@@ -196,14 +196,12 @@
   ],
   };
   const roman = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10 };
-  function levelFor(record, target) {
-    if (Array.isArray(target)) return Math.max(0, ...target.map(track => levelFor(record, track)));
+  function stageMarks(record, target) {
     const marks = record?.enemies || {};
     const nemesis = ['pursuer', 'adversary', 'dahaka', 'titanX'].includes(target.key);
     const definition = tracks[target.cycle]?.find(item => item.key === target.key)
       || (nemesis && Object.values(tracks).flat().find(item => item.key === target.key));
-    if (!definition) return 0;
-    const active = definition.stages.flatMap((stage, index) => {
+    return (definition?.stages || []).map((stage, index) => {
       const legacyId = typeof stage === 'string' ? stage : stage.id;
       const id = typeof stage === 'string' ? stage + '-' + index : stage.id;
       const label = typeof stage === 'string' ? stage : stage.label;
@@ -213,10 +211,19 @@
         ? ['nemesis:' + target.key + ':' + id, ...Object.keys(tracks).map(cycle => cycle + ':' + scoped + ':' + id)]
         : [target.cycle + ':' + scoped + ':' + id];
       const match = candidates.find(key => Object.hasOwn(marks, key));
-      if (match ? !marks[match] : ![legacyId, id].includes(String(marks[target.key]))) return [];
-      return [roman[label] ?? (Number(label) || 0)];
+      return {
+        key: candidates[0], label, shared: Boolean(shared), marker: stage.marker,
+        active: match ? Boolean(marks[match]) : [legacyId, id].includes(String(marks[target.key])),
+      };
     });
+  }
+
+  function levelFor(record, target) {
+    if (Array.isArray(target)) return Math.max(0, ...target.map(track => levelFor(record, track)));
+    const stages = stageMarks(record, target);
+    if (!stages.length) return 0;
+    const active = stages.filter(stage => stage.active).map(stage => roman[stage.label] ?? (Number(stage.label) || 0));
     return active.length ? Math.max(...active) : null;
   }
-  window.ATO_ENEMY_EVOLUTION = { tracks, levelFor };
+  window.ATO_ENEMY_EVOLUTION = { tracks, levelFor, stageMarks };
 })();

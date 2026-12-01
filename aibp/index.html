@@ -2473,7 +2473,7 @@
   <script src="../assets/mobile/layout.js?v=20261028-apk-portrait1" defer></script>
   <script src="../assets/mobile/play.js?v=20261114-theatre-return" defer></script>
   <link rel="stylesheet" href="room-recap.css?v=20261125-critical">
-  <link rel="stylesheet" href="battle-room.css?v=20261127-combat-five">
+  <link rel="stylesheet" href="battle-room.css?v=20261201-squad-prep">
   <link rel="stylesheet" href="table-battle.css?v=20261129-remote-seat">
   <link rel="stylesheet" href="room-style.css?v=20261129-remote-seat">
   <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
@@ -2516,7 +2516,7 @@
       <header class="title-row apostle-header">
         <div class="apostle-title">
           <h2 id="title"></h2>
-          <select class="apostle-level-select" id="apostleLevelSelect" aria-label="始徒当前等级">
+          <select class="apostle-level-select" id="apostleLevelSelect" aria-label="骇物等级">
             <option value="">跟随记录表</option>
             <option value="0" hidden disabled>等级 0</option>
             <option value="1">等级 I</option>
@@ -3069,12 +3069,12 @@
   <script src="../assets/titan-panel-reference.js?v=20261125-power" defer></script>
   <script src="gear-roll-profiles.js?v=20261127-fitting" defer></script>
   <script src="squad-link.js?v=20261125-critical" defer></script>
-  <script src="../record/enemy-evolution.js?v=20261120"></script>
+  <script src="../record/enemy-evolution.js?v=20261201"></script>
   <script src="kratos-tables.js?v=20261127-titan-fitting" defer></script>
   <script src="../assets/titan-fitting.js?v=4" defer></script>
   <script src="ai-turn-guide.js?v=20261124-inserted-signature" defer></script>
   <script src="../technology/loadout-image.js?v=20261124" defer></script>
-  <script src="battle-room.js?v=20261129-remote-equipment" defer></script>
+  <script src="battle-room.js?v=20261201-squad-prep" defer></script>
   <script src="../technology/gear-inventory.js?v=20261124-trauma-preview"></script>
   <script src="../assets/campaign-notes.js?v=20261015-aibp-summary1"></script>
   <script src="../assets/cycle-symbols.js?v=20261115-module-logo"></script>
@@ -10139,6 +10139,10 @@
       }
     };
     window.refreshAibpRecordLevels = refreshRecordApostleLevels;
+    window.getAibpRecordEvolutionTrack = (apostle, cycle) => {
+      const track = apostleRecordTracks[apostle];
+      return Array.isArray(track) ? track.find(entry => entry.cycle === cycle) : track;
+    };
     window.drawAibpRoomCard = (type, apostle, { preview = true } = {}) => {
       if (apostle !== currentApostle || type !== "AI") return null;
       const before = JSON.stringify(window.getAibpRoomBattleDeck());

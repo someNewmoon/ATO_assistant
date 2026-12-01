@@ -460,10 +460,9 @@
   }
   body.art-module-shell .apostle-header .apostle-title {
     flex-wrap: wrap;
-    gap: 5px 14px;
-    padding: 14px 16px 20px;
-    background: url("./meander.svg") left bottom / 32px 7px repeat-x,
-      var(--engraving), #e8dcc3;
+    gap: 8px 14px;
+    padding: 13px 16px;
+    background: var(--engraving), #e8dcc3;
     border-bottom: 1px solid #b49a6e;
     white-space: normal;
   }
@@ -478,7 +477,7 @@
     font-size: clamp(21px, 2vw, 30px);
   }
   body.art-module-shell .apostle-header .map-faction-status {
-    flex: 1 0 100%;
+    flex: 1 1 22rem;
     flex-wrap: wrap;
     min-width: 0;
     white-space: normal;
@@ -515,6 +514,24 @@
   body.art-module-shell .apostle-header .title-actions :is(#newCampaignButton,#continueCampaignBattle,#battleRoomToggle,#cloudSquadHub):not(:disabled):hover {
     background: #e8cea0;
     border-color: #946c36;
+  }
+  body.art-module-shell .room-squad-preparation :is(.room-prep-boss,.room-prep-record) {
+    background: #f4e7ce;
+    border-color: #b49a6e;
+  }
+  body.art-module-shell #battleRoom .room-prep-record button[aria-pressed="true"] {
+    background: #694a2d;
+    color: #fff8eb;
+    border-color: #694a2d;
+  }
+  body.art-module-shell #battleRoom .room-prep-record button:focus-visible {
+    outline: 2px solid #694a2d;
+    outline-offset: 2px;
+  }
+  body.art-module-shell .room-squad-preparation .room-prep-actions button {
+    color: #37291a;
+    background: #f1dfba;
+    border-color: #ad8a55;
   }
   .apostle-header .apostle-display { position: relative; }
   .apostle-header .apostle-display summary { cursor: pointer; }

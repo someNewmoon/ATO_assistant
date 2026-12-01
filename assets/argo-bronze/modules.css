@@ -230,20 +230,74 @@
   .tech-canvas .tech-unlock-action { z-index: 2; }
 }
 
-/* The woodcut spans one board; the dependency graph pans over it. */
+/* Scenes share the node coordinate system, including the category boundary. */
 @media screen {
   [data-tree-cycle="cycle1"] .tech-board {
-    background: linear-gradient(#f1e6cdb0,#f1e6cdb0),
-      url("./cycle-i-argo-woodcut.webp") center / cover no-repeat, #e6d9bc;
+    background: var(--engraving), #ece1c9;
   }
   body[data-theme-module="technology"] [data-tree-cycle="cycle1"] .tech-board-paper {
-    background: transparent;
+    background: #f3ead8;
+  }
+  [data-tree-cycle="cycle1"] .tech-board-paper::before,
+  [data-tree-cycle="cycle1"] .tech-board-paper::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+  }
+  [data-tree-cycle="cycle1"] .tech-board-paper::before {
+    top: 0;
+    height: var(--structure-height);
+    background-image: url("./cycle-i-archive.webp");
+    opacity: .33;
+  }
+  [data-tree-cycle="cycle1"] .tech-board-paper::after {
+    top: var(--structure-height);
+    bottom: 0;
+    background-image: url("./cycle-i-armory.webp");
+    opacity: .32;
   }
   [data-tree-cycle="cycle1"] .tech-condition {
-    background: #f6eddbf2;
-    color: #403726;
+    box-sizing: border-box;
+    margin-inline: 1px;
+    padding: 3px 2px;
+    gap: 3px;
+    align-items: center;
+    font: 550 10px/13px system-ui, sans-serif;
+    color: #483c2c;
+    background: var(--engraving), #f2e7d0;
+    border: 1px solid #a08e6c;
+    border-top: 0;
+  }
+  [data-tree-cycle="cycle1"] .tech-condition:last-child { border-radius: 0 0 4px 4px; }
+  [data-tree-cycle="cycle1"] .tech-condition:has(input:checked) {
+    background: var(--engraving), #e1e7d8;
+    border-color: #879883;
+    color: #293e32;
+  }
+  [data-tree-cycle="cycle1"] .tech-condition input {
+    width: 12px;
+    height: 12px;
+    accent-color: #365743;
+  }
+  [data-tree-cycle="cycle1"] .tech-condition:focus-within {
+    outline: 2px solid #86561e;
+    outline-offset: -2px;
   }
   [data-tree-cycle="cycle1"] .tech-line-layer {
     filter: drop-shadow(0 1px 0 #fff1d6);
+  }
+}
+@media screen {
+  [data-tree-cycle="cycle1"] .tech-sheet-divider { background: none; }
+  [data-tree-cycle="cycle1"] .tech-sheet-divider::before {
+    content: "";
+    position: absolute;
+    inset-inline: -16px;
+    top: -5px;
+    height: 10px;
+    background: var(--engraving), url("./deck-seam.svg") left center / 384px 10px repeat-x;
   }
 }

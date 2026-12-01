@@ -5132,7 +5132,10 @@ function treeModuleSize(pageKey, node) {
   const conditionHeights = [];
   for (let index = 0; index < (conditionCells(pageKey, node)?.length || 0); index++) {
     const text = conditionCellDisplayText(pageKey, node, index);
-    conditionHeights.push(treeTextRows(text, 8.5, width - 15) * 10 + 3);
+    const rowHeight = pageKey === 'cycle1'
+      ? treeTextRows(text, 10, width - 28) * 13 + 8
+      : treeTextRows(text, 8.5, width - 15) * 10 + 3;
+    conditionHeights.push(rowHeight);
   }
   return { width, height, conditionHeights, totalHeight: height + conditionHeights.reduce((sum, value) => sum + value, 0) };
 }
@@ -5196,7 +5199,7 @@ function renderTree(options = {}) {
     </div>
     <div class="tech-board" id="techBoard" tabindex="0" aria-label="科技树，可缩放">
       <div class="tech-board-size" id="techBoardSize"><div class="tree-wrap tech-canvas" id="treeWrap" style="width:${layout.width}px;height:${layout.height}px">
-        <div class="tech-board-paper" aria-hidden="true" style="left:${treeViewState.bounds.left}px;top:${treeViewState.bounds.top}px;width:${treeViewState.bounds.width}px;height:${treeViewState.bounds.height}px"></div>
+        <div class="tech-board-paper" aria-hidden="true" style="--structure-height:${layout.splitY - treeViewState.bounds.top}px;left:${treeViewState.bounds.left}px;top:${treeViewState.bounds.top}px;width:${treeViewState.bounds.width}px;height:${treeViewState.bounds.height}px"></div>
         <div class="tech-sheet-divider" style="top:${layout.splitY}px;left:${treeViewState.bounds.left + 16}px;width:${treeViewState.bounds.width - 32}px"></div>
         ${layout.lanes.map(lane => `<div class="tech-lane" style="top:${lane.y}px;left:${treeViewState.bounds.left + 16}px">${categoryLabel(lane.category)}</div>`).join('')}
         <svg class="tech-links" width="${layout.width}" height="${layout.height}" aria-hidden="true"><defs>${arrowDefs}</defs><g class="tech-line-layer">${edgeHtml}</g><g class="tech-arrow-layer">${arrowHtml}</g></svg>
@@ -5258,6 +5261,7 @@ function renderTree(options = {}) {
 function fitCompactTreeText(root) {
   root.querySelectorAll('.node-label, .tech-condition span').forEach(label => {
     const parent = label.parentElement;
+    if (label.matches('.tech-condition span') && label.closest('[data-tree-cycle="cycle1"]')) return;
     let size = label.classList.contains('node-label') ? 10.5 : 8.5;
     const available = parent.clientHeight - (label.classList.contains('node-label') ? 6 : 3);
     while (label.scrollHeight > available + 1 && size > 8) {

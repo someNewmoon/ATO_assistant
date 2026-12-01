@@ -1,7 +1,4 @@
 /* A Cycle I skin over the existing application. Control behavior is owned by the app. */
-body:is([data-theme-cycle="c1"], :not([data-theme-cycle]):is([data-cycle="c1"], :not([data-cycle]))):not([data-theme-dark]) #appShell {
-  background-image: radial-gradient(ellipse at top, var(--folio-paper), transparent 690px);
-}
 body:not([data-theme-dark]) :is(.cycle-title, .panel-head h2, .record-header h1) {
   font-family: var(--folio-serif);
   letter-spacing: .06em;
@@ -227,7 +224,6 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell .dashboard-navigation {
   margin-bottom: 23px;
   border-top: 0;
   padding-block: 7px;
-  background: var(--folio-sheet);
 }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell .record-links {
   gap: 3px clamp(8px, 1vw, 16px);
@@ -276,20 +272,10 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell #flowList .flow-step.curr
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell #flowList .flow-step.locked { background: transparent; }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell .date-track-panel .panel-head {
   padding: 10px 12px;
-  background: var(--folio-inset);
   border-bottom: 3px double var(--folio-rule);
 }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList {
-  background: var(--folio-paper);
   scrollbar-color: var(--folio-rule) transparent;
-}
-body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList .date-track-item {
-  color: var(--folio-ink);
-}
-body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList .date-track-item.current {
-  background: var(--folio-inset);
-  border-color: var(--folio-rule);
-  border-top-color: var(--folio-action);
 }
 body[data-cycle="c1"]:not([data-theme-dark]) #appShell #dateTrackList .date-track-item.current .date-track-day {
   font-weight: 700;
@@ -685,5 +671,130 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
 @media screen {
   body.art-module-shell:has(> .art-sidebar) :is(.aibp-home-fallback, .story-navigation) {
     display: none;
+  }
+}
+
+/* Argo bridge: bronze navigation and instruments around the illustrated day sheet. */
+@media screen {
+  .art-sidebar {
+    background: #201d16;
+    border: 1px solid #62533a;
+    color: #e8d9b7;
+  }
+  .art-sidebar .art-sidebar-brand {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    min-height: 55px;
+    border-color: #62533a;
+    color: #eed697;
+  }
+  .art-monogram {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    transform: rotate(45deg);
+    border: 1px solid #ac8d53;
+  }
+  .art-monogram b {
+    transform: rotate(-45deg);
+    font: normal 18px Georgia, serif;
+  }
+  .art-wordmark { display: none; }
+  .art-sidebar :is(.art-sidebar-tab, .record-card-link) { color: #e5dac3; }
+  .art-sidebar :is(a:hover, a:focus-visible, a[aria-current="page"]) {
+    background: #393224;
+    color: #ffe2a1;
+    border-color: #897448;
+  }
+  .art-sidebar a[aria-current="page"] { box-shadow: inset 3px 0 #dcba68; }
+
+  body[data-theme-dashboard]:has(#appShell.art-dashboard-shell:not([hidden])) {
+    background: radial-gradient(ellipse at top right, #393124, #211e18 66%);
+  }
+  body[data-theme-dashboard] #appShell.art-dashboard-shell {
+    background: transparent;
+  }
+  #appShell.art-dashboard-shell .dashboard-navigation {
+    padding: 8px 0 12px;
+    border: 0;
+    border-bottom: 1px solid #756142;
+    background: transparent;
+    color: #ead8b4;
+  }
+  #appShell.art-dashboard-shell #campaignSaveStatus { color: #ebd09c; }
+  #appShell.art-dashboard-shell #campaignSaveStatus[data-state="saved"] { color: #b0dab7; }
+  #appShell.art-dashboard-shell #campaignSaveStatus[data-state="offline"] { color: #ffb8a2; }
+  #appShell.art-dashboard-shell .title-cycle-control { color: #ecdbb5; }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    min-height: clamp(210px, 20vw, 295px);
+    border: 1px solid #a28754;
+    background-image: linear-gradient(95deg, #241e15ef, #302619ab 43%, #41321d15 78%), var(--voyage-scene);
+    box-shadow: inset 0 0 0 4px #251f1629;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .voyage-journal-title {
+    font-size: clamp(34px, 4.2vw, 62px);
+    color: #ffedc2;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card {
+    background: #282219f2;
+    border: 1px solid #a4895a;
+    box-shadow: inset 0 0 0 3px #433927;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar #dayInput {
+    color: #f3d182;
+    font-family: Georgia, serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #appShell.art-dashboard-shell #nextDayButton:not(:disabled) {
+    background: #e7c478;
+    color: #292114;
+  }
+  #appShell.art-dashboard-shell .date-track-panel,
+  #appShell.art-dashboard-shell .date-track-panel > .panel-head {
+    background: #29251c;
+    color: #f2dfb7;
+    border-color: #786649;
+  }
+  #appShell.art-dashboard-shell .date-track-panel :is(.panel-head h2, .date-track-meta) { color: #e8d5aa; }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    border-color: #79674c;
+    border-radius: 2px;
+    background: #322c21;
+    color: #f0e2c4;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    border-color: #e2bd6b;
+    background: #49402b;
+    box-shadow: inset 0 -2px #d7b66d;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-day {
+    font: 600 20px/1.25 Georgia, "Songti SC", serif;
+    color: #f0d8a2;
+  }
+  #appShell.art-dashboard-shell #dateTrackList :is(.date-track-event, .date-track-note) { color: #f1ddb2; }
+  #appShell.art-dashboard-shell .art-dashboard-content { padding-bottom: 14px; }
+  #appShell.art-dashboard-shell > .voyage-chronicle { margin-bottom: 65px; }
+}
+@media screen and (min-width: 1100px) {
+  :is(#appShell.art-dashboard-shell, body.art-module-shell) { --art-sidebar-width: 165px; }
+  .art-sidebar { padding: 12px 8px; gap: 6px; }
+  .art-wordmark { display: block; text-align: start; letter-spacing: .15em; }
+  .art-wordmark small { display: block; font: 12px/1.6 system-ui, sans-serif; letter-spacing: .12em; }
+  .art-sidebar :is(.art-sidebar-tab, .record-card-link) {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding-inline: 13px;
+    gap: 12px;
+    font-size: 14px;
+  }
+}
+@media screen and (max-width: 780px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    min-height: 0;
+    padding: 15px 12px;
+    background-image: linear-gradient(110deg, #241e15ed, #30261996), var(--voyage-scene);
   }
 }

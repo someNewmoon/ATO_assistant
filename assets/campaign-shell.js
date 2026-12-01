@@ -5,7 +5,7 @@
   function createSidebar(links) {
     const sidebar = document.createElement('aside');
     sidebar.className = 'art-sidebar';
-    sidebar.innerHTML = '<div class="art-sidebar-brand">ATO</div>'
+    sidebar.innerHTML = '<div class="art-sidebar-brand"><span class="art-monogram" aria-hidden="true"><b>A</b></span><span class="art-wordmark">ARGO<small>阿尔戈号</small></span></div>'
       + '<a class="art-sidebar-tab art-sidebar-home" href="/#dashboard" data-page-router-ignore="true"><span aria-hidden="true">▦</span>主控台</a>'
       + '<a class="art-sidebar-tab art-sidebar-settings" href="/#settings" data-page-router-ignore="true"><span aria-hidden="true">⚙</span>设置</a>';
     sidebar.querySelector('.art-sidebar-settings').before(links);
@@ -180,6 +180,10 @@
   settingsLink.href = '#settings';
   shell.prepend(sidebar);
   grid.classList.add('art-dashboard-content');
+  const masthead = shell.querySelector('.topbar');
+  if (masthead) masthead.before(navigation);
+  const chronicle = shell.querySelector('.voyage-chronicle');
+  if (chronicle) grid.after(chronicle);
 
   const theatre = links.querySelector('#theatreLink');
   if (theatre) {

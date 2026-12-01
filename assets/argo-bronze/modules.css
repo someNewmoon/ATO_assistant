@@ -435,3 +435,85 @@
     font-size: .78em;
   }
 }
+
+@media screen {
+  body.art-module-shell main:has(> #tableBattleCards) {
+    background: var(--engraving), linear-gradient(155deg,#eee0c7,#f8f0df 52%);
+  }
+  body.art-module-shell main:has(> #tableBattleCards) > .title-row {
+    display: grid;
+    align-items: start;
+    gap: 8px;
+    padding: 12px 14px;
+    background: var(--bronze);
+    color: var(--bronze-letter);
+    border: 3px double var(--bronze-edge);
+  }
+  body.art-module-shell.sidebar-collapsed main:has(> #tableBattleCards) > .title-row { padding-inline-start: 54px; }
+  body.art-module-shell main:has(> #tableBattleCards) .apostle-title,
+  body.art-module-shell main:has(> #tableBattleCards) .title-actions {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row :is(#title,.map-faction-status,label) { color: var(--bronze-letter); }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row :is(button,select,.deck-order-toggle,.second-screen-mode-toggle) {
+    background: #f3e6ca;
+    color: #3d2b18;
+    border-color: #a88852;
+  }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row label { color: #3d2b18; }
+  body.art-module-shell main:has(> #tableBattleCards) > :is(#viewer,#heroBattleRoster,#tableBattleCards) {
+    border: 1px solid #aa8f64;
+    background: #f9f0df;
+  }
+  body.art-module-shell main:has(> #tableBattleCards) > #viewer {
+    box-shadow: inset 0 0 0 3px #e1ccaa;
+    padding: 8px;
+  }
+  body.art-module-shell #tableBattleCards .card-column-head,
+  body.art-module-shell #battleMapControl > .battle-map-head {
+    padding: 8px;
+    background: var(--bronze);
+    color: var(--bronze-letter);
+    border-bottom: 2px solid var(--bronze-edge);
+  }
+  body.art-module-shell :is(#tableBattleCards .card-column-title,#tableBattleCards .deck-info,#battleMapControl .battle-map-head h3) {
+    color: var(--bronze-letter);
+  }
+  body.art-module-shell #tableBattleCards .draw-actions button:not(:disabled) { border-color: #af9266; }
+  body.art-module-shell #tableBattleCards :is(#drawAiButton,#drawBpButton,.segmented button.active) {
+    background: var(--engraving), #314b40;
+    color: #fff2d4;
+    border-color: #866634;
+  }
+  body.art-module-shell #battleMapControl {
+    border: 1px solid #ae9162;
+    background: #faf1df;
+  }
+  body.art-module-shell :is(#tableBattleCards,#battleMapControl) button:focus-visible {
+    outline: 2px solid #986a28;
+    outline-offset: 2px;
+  }
+}
+
+@media screen {
+  body.art-module-shell main:has(> #tableBattleCards) .title-actions,
+  body.art-module-shell main:has(> #tableBattleCards) .title-actions .return-main-link {
+    margin-inline-start: 0;
+  }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row .map-faction-status {
+    color: #f0ddbc;
+  }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row .map-faction-status :is(span, small) { color: inherit; }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row .title-actions :is(.deck-order-toggle,.second-screen-mode-toggle) {
+    color: #3d2b18;
+  }
+  body.art-module-shell #tableBattleCards .card-column-head :is(#aiBackInfo,#bpBackInfo) { color: #fff2d4; }
+}
+
+@media screen and (max-width: 760px) {
+  body.art-module-shell:not(.sidebar-collapsed) #sidebarToggle {
+    inset-inline: auto 12px;
+    translate: none;
+  }
+}

@@ -1001,3 +1001,75 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
     background: url("./argo-bronze/grain.svg"), radial-gradient(ellipse at top right,#4b4232,#292721 68%,#363024);
   }
 }
+
+@media screen {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="passage"] {
+    --voyage-cover-art: url("./argo-bronze/cycle-i-misty-passage.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="dawn"] {
+    --voyage-cover-art: url("./voyage-watch/captains-desk-dawn.jpg");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="armory"] {
+    --voyage-cover-art: url("./argo-bronze/cycle-i-armory.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-cover="storm"] {
+    --voyage-cover-art: url("./voyage-watch/captains-desk-storm.jpg");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList {
+    --calendar-columns: 7;
+    display: grid;
+    grid-template-columns: repeat(var(--calendar-columns), minmax(0, 1fr));
+    align-content: start;
+    gap: 1px;
+    max-height: min(40vh, 390px);
+    padding: 0;
+    margin: 0 12px 14px;
+    overflow: hidden auto;
+    scrollbar-gutter: stable;
+    scroll-snap-type: y proximity;
+    overscroll-behavior: contain;
+    background: #bb9e66;
+    border: 1px solid #bb9e66;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    min-height: 82px;
+    scroll-snap-align: start;
+    padding: 7px;
+    border: 0;
+    border-radius: 0;
+    background: var(--bronze-grain), #f0e5cc;
+    box-shadow: none;
+    color: #3a2e1f;
+    font-size: 13px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    background: var(--bronze-grain), #f7e2a6;
+    box-shadow: inset 0 0 0 2px #a66f28;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item:focus-visible {
+    position: relative;
+    z-index: 1;
+    outline: 2px solid #35291d;
+    outline-offset: -2px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-day {
+    color: #553916;
+    font: 700 20px/1.15 var(--folio-serif);
+    border-bottom: 1px solid #b7996570;
+    padding-bottom: 4px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList :is(.date-track-tech-event,.date-track-event,.date-track-note) {
+    color: #34281b;
+    font: 500 13px/1.45 system-ui, sans-serif;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList :is(.date-track-tech-event,.date-track-note) {
+    padding: 5px;
+    background: #fff8e9;
+  }
+}
+@media screen and (max-width: 1100px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList { --calendar-columns: 5; }
+}
+@media screen and (max-width: 650px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList { --calendar-columns: 3; margin-inline: 6px; }
+}

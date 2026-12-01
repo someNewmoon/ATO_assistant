@@ -2881,7 +2881,7 @@
         <section class="panel date-track-panel">
           <div class="panel-head">
             <div>
-              <h2>日期轨</h2>
+              <h2>航行日历</h2>
               <span id="dateTrackMeta" class="date-track-meta"></span>
               <button id="addPharosEvent" class="secondary" type="button" hidden>添加航标梦境</button>
             </div>
@@ -10513,8 +10513,18 @@
       const pending = todaySettlementItems();
       const nemesisEncounter = todayNemesisEncounter();
       const encountersToday = todayEncounters(nemesisEncounter);
-      elements.appShell.toggleAttribute("data-voyage-battle-cover", currentCycleConfig().id === "c1"
-        && !state.completed?.encounter && encountersToday.some(item => !item.saved?.result));
+      const cycleOne = currentCycleConfig().id === "c1";
+      const battleCover = cycleOne && !state.completed?.encounter && encountersToday.some(item => !item.saved?.result);
+      elements.appShell.toggleAttribute("data-voyage-battle-cover", battleCover);
+      if (cycleOne) {
+        const day = String(state.day);
+        const ordinal = Number(/^T?(\d+)/.exec(day)?.[1]) || 0;
+        const covers = battleCover ? ["storm", "armory", "woodcut"] : ["passage", "mist", "dawn"];
+        const scheduledBattle = battleCover ? dateTrackData.c1.battleDays.indexOf(ordinal) : -1;
+        elements.appShell.dataset.voyageCover = covers[(scheduledBattle < 0 ? ordinal : scheduledBattle) % covers.length];
+      } else {
+        delete elements.appShell.dataset.voyageCover;
+      }
       if (reviewedFlowStep?.context !== adventureRollContext()
           || !flowSteps.slice(0, active).some(step => step.id === reviewedFlowStep?.id)) reviewedFlowStep = null;
       elements.nextDayButton.disabled = !canAdvanceFlowDay();

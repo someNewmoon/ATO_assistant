@@ -103,13 +103,30 @@
     panel.querySelector('.panel-head').append(controls);
     const [previous, today, next] = controls.querySelectorAll('button');
 
-    function centerCurrent(current, behavior = 'instant') {
-      const offset = current.getBoundingClientRect().left - list.getBoundingClientRect().left;
-      list.scrollTo({ left: list.scrollLeft + offset - (list.clientWidth - current.offsetWidth) / 2, behavior });
+    function verticalCalendar() {
+      return getComputedStyle(list).display === 'grid';
     }
 
-    previous.addEventListener('click', () => list.scrollBy({ left: -list.clientWidth * 0.8, behavior: 'auto' }));
-    next.addEventListener('click', () => list.scrollBy({ left: list.clientWidth * 0.8, behavior: 'auto' }));
+    function centerCurrent(current, behavior = 'instant') {
+      const currentBox = current.getBoundingClientRect();
+      const listBox = list.getBoundingClientRect();
+      if (verticalCalendar()) {
+        const top = list.scrollTop + currentBox.top - listBox.top - (list.clientHeight - currentBox.height) / 2;
+        list.scrollTo({ top, behavior });
+      } else {
+        const left = list.scrollLeft + currentBox.left - listBox.left - (list.clientWidth - currentBox.width) / 2;
+        list.scrollTo({ left, behavior });
+      }
+    }
+
+    function scrollDates(direction) {
+      const distance = direction * .8;
+      const position = verticalCalendar() ? { top: list.clientHeight * distance } : { left: list.clientWidth * distance };
+      list.scrollBy({ ...position, behavior: 'auto' });
+    }
+
+    previous.addEventListener('click', () => scrollDates(-1));
+    next.addEventListener('click', () => scrollDates(1));
     today.addEventListener('click', () => {
       const current = list.querySelector('[aria-current="date"]');
       if (current) centerCurrent(current, 'auto');

@@ -1588,7 +1588,7 @@
       // Recordings without timing data can highlight their covered text as a single passage.
       const passage = recording.excerpt || getSpeechEntryText(activeEntry);
       const highlight = narrationHighlight()?.(prepareSpeechText(recordingText(passage)));
-      await playEntryAudioChunks(recording.paths, token, highlight);
+      await playEntryAudioChunks(recording.paths, token, () => highlight?.());
       if (token === activeSpeechToken) {
         recordingNotice(recording.coverage === "full" ? "全文录音已播放完毕" : "片段试听结束 · 全文可用浏览器语音");
       }
@@ -1641,9 +1641,10 @@
       audio.onerror = () => settle(new Error("音频文件无法播放"));
       if (onPlayback) {
         audio.addEventListener("playing", () => {
-          if (token === activeSpeechToken) onPlayback();
+          if (token === activeSpeechToken) onPlayback(audio);
         }, { once: true });
       }
+      if (isSpeechPaused) return;
       pendingFileStart = audio;
       audio.play().then(() => {
         if (pendingFileStart === audio) pendingFileStart = null;
@@ -5187,9 +5188,6 @@
       }
       if (status === "done") recordingNotice("正在初始化本机语音模型…");
     };
-    const synthesize = chunk => device.synthesize(chunk.text, chunk.slot, showProgress)
-      .then(audio => ({ audio }), error => ({ error }));
-
     try {
       const segments = await parts;
       if (token !== activeSpeechToken) return false;
@@ -5200,54 +5198,46 @@
         recordingNotice("本段暂无可合成的正文");
         return false;
       }
+      const clips = [];
+      for (const { text, slot } of chunks) {
+        recordingNotice("本机合成 · 正在准备 " + clips.length + "/" + chunks.length);
+        const clip = await device.synthesize(text, slot, showProgress);
+        if (token !== activeSpeechToken || !clip) return false;
+        clips.push(clip);
+      }
+
+      const { audio, starts } = await device.joinAudio(clips);
+      if (token !== activeSpeechToken) return false;
       const match = narrationHighlight(source);
       let prefixLength = prepareSpeechText(source?.prefix || "").length;
-      const buffered = new Map();
-      let queued = 0;
-      const fill = index => {
-        // Keep the Worker fed while a clip is playing, without queuing the entire entry.
-        while (queued < Math.min(chunks.length, index + 3)) {
-          const clip = { ready: false };
-          clip.result = synthesize(chunks[queued]).then(result => {
-            clip.ready = Boolean(result.audio);
-            return result;
-          });
-          buffered.set(queued, clip);
-          queued += 1;
-        }
-      };
-      fill(0);
-      for (let index = 0; index < chunks.length; index += 1) {
-        const clip = buffered.get(index);
-        const needsBuffer = index > 0 && !clip.ready;
-        if (needsBuffer) recordingNotice("本机合成 · 正在缓冲下一段…");
-        const { audio, error } = await clip.result;
-        if (token !== activeSpeechToken) return false;
-        if (error) throw error;
-        if (!audio) return false;
-        const following = buffered.get(index + 1);
-        if (needsBuffer && following && !following.ready) {
-          recordingNotice("本机合成 · 正在缓冲下一段…");
-          await following.result;
-          if (token !== activeSpeechToken) return false;
-        }
-        buffered.delete(index);
-        fill(index + 1);
-        const { text } = chunks[index];
+      const highlights = chunks.map(({ text }) => {
         const highlight = match?.(text, prefixLength);
         prefixLength = Math.max(0, prefixLength - text.length);
-        const url = URL.createObjectURL(audio);
-        try {
-          await playAudioFile(url, token, index + 1 < chunks.length,
-            () => {
-              highlight?.();
-              recordingNotice("本机合成 · 朗读 " + (index + 1) + "/" + chunks.length);
-            });
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        if (token !== activeSpeechToken) return false;
+        return highlight;
+      });
+      let current = -1;
+      const url = URL.createObjectURL(audio);
+      try {
+        recordingNotice("本机合成 · 音频已备好");
+        await playAudioFile(url, token, false, player => {
+          const update = () => {
+            if (token !== activeSpeechToken) return;
+            const elapsed = player.currentTime;
+            let index = current >= 0 && elapsed >= starts[current] ? current : 0;
+            while (index + 1 < starts.length && elapsed >= starts[index + 1]) index += 1;
+            if (index === current) return;
+            current = index;
+            if (highlights[index]) highlights[index]();
+            else window.ATO_STORY_READING_HIGHLIGHT?.clear();
+            recordingNotice("本机合成 · 朗读 " + (index + 1) + "/" + chunks.length);
+          };
+          player.addEventListener("timeupdate", update);
+          update();
+        });
+      } finally {
+        URL.revokeObjectURL(url);
       }
+      if (token !== activeSpeechToken) return false;
       recordingNotice("本机合成朗读结束");
       return true;
     } catch (error) {

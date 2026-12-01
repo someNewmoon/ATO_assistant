@@ -93,5 +93,33 @@
     return result;
   }
 
-  root.ATO_STORY_DEVICE_TTS = { synthesize, cancel, guide, segments, hasCachedModel };
+  async function joinAudio(clips) {
+    // The Worker emits canonical 44-byte PCM16 mono WAV headers.
+    const headerSize = 44;
+    const headers = await Promise.all(clips.map(clip => clip.slice(0, headerSize).arrayBuffer()));
+    const starts = [];
+    let header, sampleRate, dataSize = 0;
+    for (const [index, bytes] of headers.entries()) {
+      if (bytes.byteLength !== headerSize) throw new Error('本机音频格式不完整');
+      const view = new DataView(bytes);
+      const rate = view.getUint32(24, true);
+      const length = clips[index].size - headerSize;
+      if (!rate || (sampleRate && sampleRate !== rate) || length <= 0 || length % 2
+          || view.getUint32(36) !== 0x64617461 || view.getUint32(40, true) !== length
+          || view.getUint16(20, true) !== 1 || view.getUint16(22, true) !== 1 || view.getUint16(34, true) !== 16) {
+        throw new Error('本机音频格式不一致');
+      }
+      header ||= view;
+      sampleRate ||= rate;
+      starts.push(dataSize / (sampleRate * 2));
+      dataSize += length;
+    }
+    if (!header || dataSize > 0xffffffff - 36) throw new Error('本机音轨长度无效');
+    header.setUint32(4, dataSize + 36, true);
+    header.setUint32(40, dataSize, true);
+    const audio = new Blob([header.buffer, ...clips.map(clip => clip.slice(headerSize))], { type: 'audio/wav' });
+    return { audio, starts };
+  }
+
+  root.ATO_STORY_DEVICE_TTS = { synthesize, cancel, guide, segments, hasCachedModel, joinAudio };
 })(window);

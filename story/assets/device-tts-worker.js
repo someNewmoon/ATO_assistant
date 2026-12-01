@@ -32,7 +32,9 @@ function loadModel() {
     env.localModelPath = pack.href;
     env.allowRemoteModels = false;
     env.useBrowserCache = false;
-    env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+    const cores = navigator.hardwareConcurrency || 1;
+    // Keep some CPU capacity available for the page and audio render thread.
+    env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? (cores >= 12 ? 8 : Math.min(4, cores)) : 1;
     env.backends.onnx.wasm.wasmPaths = {
       mjs: new URL('ort/ort-wasm-simd-threaded.jsep.mjs', pack).href,
       wasm: new URL('ort/ort-wasm-simd-threaded.jsep.wasm', pack).href,

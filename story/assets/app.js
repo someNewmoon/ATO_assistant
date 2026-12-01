@@ -257,6 +257,7 @@
   let serverRecording = null;
   let deviceRecording = null;
   let deviceGuideRequest;
+  let devicePlayback;
   let recordingOptionsRequest = 0;
   let serverPlayback;
   let cancelFilePlayback;
@@ -1378,7 +1379,10 @@
   function toggleSpeechPause() {
     if (!isSpeaking) return;
     isSpeechPaused = !isSpeechPaused;
-    if (activeAudio) {
+    if (devicePlayback) {
+      devicePlayback.setPaused(isSpeechPaused);
+      if (isSpeechPaused) recordingNotice("本机朗读已暂停");
+    } else if (activeAudio) {
       if (pendingFileStart !== activeAudio) {
         if (isSpeechPaused) activeAudio.pause();
         else activeAudio.play().catch((error) => {
@@ -1694,6 +1698,8 @@
     if (serverPlayback?.token === activeSpeechToken) recordingNotice("服务端录音已停止");
     if (isSpeaking && ttsConfig.activeEngine === "device") recordingNotice("本机朗读已停止");
     window.ATO_STORY_DEVICE_TTS?.cancel();
+    devicePlayback?.stop();
+    devicePlayback = null;
     activeSpeechToken += 1;
     if (activeNativeTts && window.ATOAndroid) window.ATOAndroid.stopStoryTts();
     activeNativeTts = false;
@@ -5188,56 +5194,60 @@
       }
       if (status === "done") recordingNotice("正在初始化本机语音模型…");
     };
+    let player;
+    let prepared = 0;
+    let total = 0;
+    let buffering = true;
+    let highlights = [];
+    const showBuffering = () => {
+      buffering = true;
+      if (!isSpeechPaused) recordingNotice("本机合成 · 正在缓冲 " + prepared + "/" + total);
+    };
     try {
+      player = device.createPlayback({
+        rate: currentTtsRate(),
+        onClip(index) {
+          if (token !== activeSpeechToken || isSpeechPaused) return;
+          buffering = false;
+          if (highlights[index]) highlights[index]();
+          else window.ATO_STORY_READING_HIGHLIGHT?.clear();
+          recordingNotice("本机合成 · 朗读 " + (index + 1) + "/" + total);
+        },
+        onState() {
+          if (token !== activeSpeechToken) return;
+          window.ATO_STORY_READING_HIGHLIGHT?.clear();
+          showBuffering();
+        },
+      });
+      devicePlayback = player;
       const segments = await parts;
       if (token !== activeSpeechToken) return false;
       const chunks = segments.filter(part => /[\p{L}\p{N}]/u.test(part.text))
         .flatMap(({ text, slot }) => createSpeechChunks(prepareSpeechText(text))
           .flatMap(chunk => splitLongSpeechPart(chunk, 78)).map(text => ({ text, slot })));
-      if (!chunks.length) {
+      total = chunks.length;
+      if (!total) {
         recordingNotice("本段暂无可合成的正文");
         return false;
       }
-      const clips = [];
-      for (const { text, slot } of chunks) {
-        recordingNotice("本机合成 · 正在准备 " + clips.length + "/" + chunks.length);
-        const clip = await device.synthesize(text, slot, showProgress);
-        if (token !== activeSpeechToken || !clip) return false;
-        clips.push(clip);
-      }
-
-      const { audio, starts } = await device.joinAudio(clips);
-      if (token !== activeSpeechToken) return false;
       const match = narrationHighlight(source);
       let prefixLength = prepareSpeechText(source?.prefix || "").length;
-      const highlights = chunks.map(({ text }) => {
+      highlights = chunks.map(({ text }) => {
         const highlight = match?.(text, prefixLength);
         prefixLength = Math.max(0, prefixLength - text.length);
         return highlight;
       });
-      let current = -1;
-      const url = URL.createObjectURL(audio);
-      try {
-        recordingNotice("本机合成 · 音频已备好");
-        await playAudioFile(url, token, false, player => {
-          const update = () => {
-            if (token !== activeSpeechToken) return;
-            const elapsed = player.currentTime;
-            let index = current >= 0 && elapsed >= starts[current] ? current : 0;
-            while (index + 1 < starts.length && elapsed >= starts[index + 1]) index += 1;
-            if (index === current) return;
-            current = index;
-            if (highlights[index]) highlights[index]();
-            else window.ATO_STORY_READING_HIGHLIGHT?.clear();
-            recordingNotice("本机合成 · 朗读 " + (index + 1) + "/" + chunks.length);
-          };
-          player.addEventListener("timeupdate", update);
-          update();
-        });
-      } finally {
-        URL.revokeObjectURL(url);
+      showBuffering();
+      for (const { text, slot } of chunks) {
+        const clip = await device.synthesize(text, slot, showProgress);
+        if (token !== activeSpeechToken || !clip) return false;
+        await player.append(clip);
+        if (token !== activeSpeechToken) return false;
+        prepared += 1;
+        if (buffering) showBuffering();
       }
-      if (token !== activeSpeechToken) return false;
+      player.end();
+      if (!await player.done || token !== activeSpeechToken) return false;
       recordingNotice("本机合成朗读结束");
       return true;
     } catch (error) {
@@ -5247,6 +5257,8 @@
       pushTtsStatus("本机合成失败：" + String(error?.message || error).slice(0, 120), "warn");
       return false;
     } finally {
+      player?.stop();
+      if (devicePlayback === player) devicePlayback = null;
       finishSpeech(token);
     }
   }
@@ -5582,6 +5594,10 @@
   ttsSpeed.addEventListener("change", () => {
     ttsConfig.rate = Number(ttsSpeed.value || 1);
     saveTtsConfig();
+    if (devicePlayback) {
+      devicePlayback.setRate(currentTtsRate());
+      return;
+    }
     if (activeAudio) {
       applyAudioPlaybackRate(activeAudio);
       return;

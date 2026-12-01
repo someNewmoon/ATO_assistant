@@ -5,40 +5,98 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 
 const source = readFileSync(path.join(__dirname, "../assets/device-tts.js"), "utf8");
-const window = { location: { href: "http://localhost/story/" } };
-vm.runInNewContext(source, { window, URL, Blob });
-const { joinAudio } = window.ATO_STORY_DEVICE_TTS;
 
-function pcm(samples, rate = 4) {
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + samples.length * 2, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(rate, 24);
-  header.writeUInt32LE(rate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(samples.length * 2, 40);
-  const payload = Buffer.alloc(samples.length * 2);
-  samples.forEach((sample, index) => payload.writeInt16LE(sample, index * 2));
-  return new Blob([header, payload], { type: "audio/wav" });
+function setup(rate = 1) {
+  const starts = [], active = new Set(), frames = new Map(), heard = [], states = [];
+  let context, id = 0;
+  class AudioContext {
+    constructor() {
+      context = this;
+      this.currentTime = 0;
+    }
+    async resume() {}
+    async close() {}
+    async decodeAudioData(duration) { return { duration }; }
+    createBufferSource() {
+      return {
+        playbackRate: { value: 1 },
+        connect() {},
+        disconnect() {},
+        stop() { active.delete(this); },
+        start(when, offset) {
+          active.add(this);
+          starts.push({ when, offset, duration: this.buffer.duration, rate: this.playbackRate.value });
+        },
+      };
+    }
+  }
+  const window = {
+    AudioContext, location: { href: "http://localhost/story/" },
+    requestAnimationFrame(callback) { frames.set(++id, callback); return id; },
+    cancelAnimationFrame(frame) { frames.delete(frame); },
+  };
+  vm.runInNewContext(source, { window, URL });
+  const player = window.ATO_STORY_DEVICE_TTS.createPlayback({ rate, onClip: i => heard.push(i), onState: state => states.push(state) });
+  return {
+    player, starts, active, heard, states,
+    append: duration => player.append({ async arrayBuffer() { return duration; } }),
+    advance(time) {
+      context.currentTime = time;
+      const scheduled = Array.from(frames.values());
+      frames.clear();
+      scheduled.forEach(callback => callback());
+    },
+  };
 }
 
-test("整段音轨保留音频顺序、连续采样和高亮起始时间", async () => {
-  const { audio, starts } = await joinAudio([pcm([-6, 3]), pcm([23]), pcm([4, 5])]);
-  assert.deepEqual(Array.from(starts), [0, 0.5, 0.75]);
-  const track = Buffer.from(await audio.arrayBuffer());
-  assert.equal(track.length, 54);
-  assert.equal(track.readUInt32LE(4), 46);
-  assert.equal(track.readUInt32LE(40), 10);
-  assert.deepEqual([44, 46, 48, 50, 52].map(offset => track.readInt16LE(offset)), [-6, 3, 23, 4, 5]);
+test("先缓冲多句，再按同一个音频时钟无缝接入后台合成的下一句", async () => {
+  const { player, append, starts, advance, heard, states } = setup();
+  await append(10);
+  await append(10);
+  assert.equal(starts.length, 0);
+  await append(10);
+  assert.deepEqual(starts.map(clip => clip.when), [0.04, 10.04, 20.04]);
+  advance(1);
+  assert.deepEqual(heard, [0]);
+  await append(3);
+  player.end();
+  assert.equal(starts[3].when, 30.04);
+  advance(11);
+  advance(21);
+  advance(31);
+  advance(34);
+  assert.deepEqual(heard, [0, 1, 2, 3]);
+  assert.deepEqual(states, []);
+  assert.equal(await player.done, true);
 });
 
-test("拒绝混合采样率与不完整音段", async () => {
-  await assert.rejects(joinAudio([pcm([2], 4), pcm([3], 5)]), /格式不一致/);
-  await assert.rejects(joinAudio([new Blob(["bad"])]), /格式不完整/);
+test("短音频只需缓冲到话语结束，缓冲见底后也能播放最后一句", async () => {
+  const { player, append, starts, advance, states } = setup();
+  for (let i = 0; i < 6; i += 1) await append(1);
+  advance(6.1);
+  assert.deepEqual(states, ["buffering"]);
+  await append(1);
+  assert.equal(starts.length, 6);
+  player.end();
+  assert.equal(starts.length, 7);
+  assert.equal(starts.at(-1).offset, 0);
+  advance(8);
+  assert.equal(await player.done, true);
+});
+
+test("暂停和切倍速保留已读位置，停止取消已经排程的音频", async () => {
+  const { player, append, starts, advance, active } = setup();
+  for (let i = 0; i < 3; i += 1) await append(10);
+  advance(2.04);
+  player.setPaused(true);
+  assert.equal(active.size, 0);
+  player.setRate(2);
+  advance(5);
+  assert.equal(starts.length, 3);
+  player.setPaused(false);
+  assert.deepEqual(starts[3], { when: 5.04, offset: 2, duration: 10, rate: 2 });
+  assert.equal(starts[4].when, 9.04);
+  player.stop();
+  assert.equal(active.size, 0);
+  assert.equal(await player.done, false);
 });

@@ -1,6 +1,6 @@
 (function (root) {
   const pack = new URL('./model-packs/kokoro-zh-int8-v1/', root.location.href);
-  const workerUrl = new URL('./assets/device-tts-worker.js?v=2', root.location.href);
+  const workerUrl = new URL('./assets/device-tts-worker.js?v=3', root.location.href);
   const requests = new Map();
   const guides = new Map();
   let worker;
@@ -93,33 +93,167 @@
     return result;
   }
 
-  async function joinAudio(clips) {
-    // The Worker emits canonical 44-byte PCM16 mono WAV headers.
-    const headerSize = 44;
-    const headers = await Promise.all(clips.map(clip => clip.slice(0, headerSize).arrayBuffer()));
-    const starts = [];
-    let header, sampleRate, dataSize = 0;
-    for (const [index, bytes] of headers.entries()) {
-      if (bytes.byteLength !== headerSize) throw new Error('本机音频格式不完整');
-      const view = new DataView(bytes);
-      const rate = view.getUint32(24, true);
-      const length = clips[index].size - headerSize;
-      if (!rate || (sampleRate && sampleRate !== rate) || length <= 0 || length % 2
-          || view.getUint32(36) !== 0x64617461 || view.getUint32(40, true) !== length
-          || view.getUint16(20, true) !== 1 || view.getUint16(22, true) !== 1 || view.getUint16(34, true) !== 16) {
-        throw new Error('本机音频格式不一致');
+  function createPlayback({ rate: initialRate, onClip, onState }) {
+    const Context = root.AudioContext || root.webkitAudioContext;
+    if (!Context) throw new Error('此浏览器不支持连续音频播放');
+    const context = new Context();
+    // Unlock audio during the Read gesture, before waiting for any synthesis.
+    const unlocked = context.resume();
+    void unlocked.catch(() => {});
+    const clips = [];
+    const scheduled = new Set();
+    let duration = 0;
+    let offset = 0;
+    let clock = null;
+    let rate = initialRate;
+    let playingClip = 0;
+    let highlighted = -1;
+    let nextToSchedule = 0;
+    let needsReserve = true;
+    let hasPlayed = false;
+    let paused = false;
+    let complete = false;
+    let closed = false;
+    let frame = 0;
+    let finish;
+    const done = new Promise(resolve => { finish = resolve; });
+
+    const position = () => clock === null ? offset : offset + Math.max(0, context.currentTime - clock) * rate;
+
+    function halt(at) {
+      offset = at;
+      clock = null;
+      root.cancelAnimationFrame(frame);
+      frame = 0;
+      for (const node of scheduled) {
+        node.onended = null;
+        node.stop();
+        node.disconnect();
       }
-      header ||= view;
-      sampleRate ||= rate;
-      starts.push(dataSize / (sampleRate * 2));
-      dataSize += length;
+      scheduled.clear();
+      nextToSchedule = playingClip;
     }
-    if (!header || dataSize > 0xffffffff - 36) throw new Error('本机音轨长度无效');
-    header.setUint32(4, dataSize + 36, true);
-    header.setUint32(40, dataSize, true);
-    const audio = new Blob([header.buffer, ...clips.map(clip => clip.slice(headerSize))], { type: 'audio/wav' });
-    return { audio, starts };
+
+    function stop(played = false) {
+      if (closed) return;
+      closed = true;
+      halt(0);
+      clips.length = 0;
+      void context.close().catch(() => {});
+      finish(played);
+    }
+
+    function update() {
+      if (closed || clock === null || context.currentTime < clock) return;
+      const current = position();
+      while (playingClip < clips.length && current >= clips[playingClip].end) {
+        clips[playingClip].buffer = null;
+        playingClip += 1;
+      }
+      if (playingClip === clips.length) {
+        if (complete) return stop(true);
+        halt(duration);
+        needsReserve = true;
+        onState('buffering');
+        return;
+      }
+      if (highlighted !== playingClip) {
+        highlighted = playingClip;
+        onClip(playingClip);
+      }
+    }
+
+    function tick() {
+      frame = 0;
+      update();
+      if (clock !== null) frame = root.requestAnimationFrame(tick);
+    }
+
+    function schedule() {
+      for (; nextToSchedule < clips.length; nextToSchedule += 1) {
+        const clip = clips[nextToSchedule];
+        const node = context.createBufferSource();
+        node.buffer = clip.buffer;
+        node.playbackRate.value = rate;
+        node.connect(context.destination);
+        scheduled.add(node);
+        node.onended = () => {
+          scheduled.delete(node);
+          node.disconnect();
+          update();
+        };
+        node.start(clock + Math.max(0, clip.start - offset) / rate, Math.max(0, offset - clip.start));
+      }
+    }
+
+    function play() {
+      if (paused || closed) return;
+      if (clock === null) {
+        const remaining = duration - offset;
+        if (remaining <= 0) {
+          if (complete) stop(true);
+          return;
+        }
+        const bufferedClips = clips.length - playingClip;
+        // Accumulate a lead at first; after an underrun, refill just enough to resume promptly.
+        const maxClips = hasPlayed ? 3 : 6;
+        const minClips = hasPlayed ? 2 : 3;
+        const reserve = hasPlayed ? 10 : 30;
+        if (needsReserve && !complete && bufferedClips < maxClips
+            && (bufferedClips < minClips || remaining / rate < reserve)) return;
+        needsReserve = false;
+        hasPlayed = true;
+        clock = context.currentTime + 0.04;
+        schedule();
+        frame = root.requestAnimationFrame(tick);
+      } else {
+        schedule();
+      }
+    }
+
+    async function append(blob) {
+      await unlocked;
+      if (closed) return;
+      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+      if (closed) return;
+      // Check the old end before increasing duration so a real underrun can rebuffer.
+      update();
+      const start = duration;
+      duration += buffer.duration;
+      clips.push({ buffer, start, end: duration });
+      play();
+    }
+
+    function end() {
+      complete = true;
+      update();
+      play();
+    }
+
+    function setPaused(value) {
+      paused = value;
+      if (value) {
+        update();
+        if (clock !== null) halt(Math.min(position(), duration));
+      } else {
+        play();
+        if (clock === null) {
+          if (!closed) onState('buffering');
+        } else if (highlighted === playingClip) {
+          onClip(playingClip);
+        }
+      }
+    }
+
+    function setRate(value) {
+      update();
+      if (clock !== null) halt(Math.min(position(), duration));
+      rate = value;
+      play();
+    }
+
+    return { append, end, setPaused, setRate, stop, done };
   }
 
-  root.ATO_STORY_DEVICE_TTS = { synthesize, cancel, guide, segments, hasCachedModel, joinAudio };
+  root.ATO_STORY_DEVICE_TTS = { synthesize, cancel, guide, segments, hasCachedModel, createPlayback };
 })(window);

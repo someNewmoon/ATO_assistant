@@ -391,8 +391,8 @@
     background: var(--engraving), #e5d3af;
   }
   body.art-module-shell #bossLibrary .boss-cycle[open]:not([data-locked]) > summary {
-    background: var(--engraving), #35453a;
-    color: #fff1ce;
+    background: var(--engraving), #d4dfd1;
+    color: #273e34;
   }
   body.art-module-shell #bossLibrary .boss-cycle-choices { padding: 6px; }
   body.art-module-shell #bossLibrary :is(.boss-cycle-choices,.boss-search-results) button:not([hidden]) {
@@ -411,9 +411,9 @@
     outline-offset: 2px;
   }
   body.art-module-shell #bossLibrary .boss-cycle-choices button[aria-current] {
-    background: var(--engraving), #3c3226;
-    color: #fff2d2;
-    box-shadow: inset 3px 0 #d6a757;
+    background: var(--engraving), #f1dfb8;
+    color: #3d2b18;
+    box-shadow: inset 3px 0 #a4712c;
   }
   body.art-module-shell #bossLibrary .boss-identity-art {
     flex: 0 0 26px;
@@ -445,8 +445,8 @@
     align-items: start;
     gap: 8px;
     padding: 12px 14px;
-    background: var(--bronze);
-    color: var(--bronze-letter);
+    background: var(--engraving), linear-gradient(110deg,#e9dcc2,#d9c4a0);
+    color: #3d2b18;
     border: 3px double var(--bronze-edge);
   }
   body.art-module-shell.sidebar-collapsed main:has(> #tableBattleCards) > .title-row { padding-inline-start: 54px; }
@@ -455,7 +455,7 @@
     flex-wrap: wrap;
     white-space: normal;
   }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row :is(#title,.map-faction-status,label) { color: var(--bronze-letter); }
+  body.art-module-shell main:has(> #tableBattleCards) .title-row #title { color: #432d18; }
   body.art-module-shell main:has(> #tableBattleCards) .title-row :is(button,select,.deck-order-toggle,.second-screen-mode-toggle) {
     background: #f3e6ca;
     color: #3d2b18;
@@ -473,18 +473,23 @@
   body.art-module-shell #tableBattleCards .card-column-head,
   body.art-module-shell #battleMapControl > .battle-map-head {
     padding: 8px;
-    background: var(--bronze);
-    color: var(--bronze-letter);
+    background: var(--engraving), #e8d9bb;
+    color: #3d2b18;
     border-bottom: 2px solid var(--bronze-edge);
   }
   body.art-module-shell :is(#tableBattleCards .card-column-title,#tableBattleCards .deck-info,#battleMapControl .battle-map-head h3) {
-    color: var(--bronze-letter);
+    color: #3d2b18;
   }
   body.art-module-shell #tableBattleCards .draw-actions button:not(:disabled) { border-color: #af9266; }
   body.art-module-shell #tableBattleCards :is(#drawAiButton,#drawBpButton,.segmented button.active) {
-    background: var(--engraving), #314b40;
-    color: #fff2d4;
-    border-color: #866634;
+    background: var(--engraving), #cddbcf;
+    color: #223b30;
+    border-color: #758979;
+  }
+  body.art-module-shell #tableBattleCards .draw-preview img {
+    outline: 1px solid #a88d64;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px #f9f0df, 0 5px 12px #57412330;
   }
   body.art-module-shell #battleMapControl {
     border: 1px solid #ae9162;
@@ -502,13 +507,13 @@
     margin-inline-start: 0;
   }
   body.art-module-shell main:has(> #tableBattleCards) .title-row .map-faction-status {
-    color: #f0ddbc;
+    color: #56442f;
   }
   body.art-module-shell main:has(> #tableBattleCards) .title-row .map-faction-status :is(span, small) { color: inherit; }
   body.art-module-shell main:has(> #tableBattleCards) .title-row .title-actions :is(.deck-order-toggle,.second-screen-mode-toggle) {
     color: #3d2b18;
   }
-  body.art-module-shell #tableBattleCards .card-column-head :is(#aiBackInfo,#bpBackInfo) { color: #fff2d4; }
+  body.art-module-shell #tableBattleCards .card-column-head :is(#aiBackInfo,#bpBackInfo) { color: #493721; }
 }
 
 @media screen and (max-width: 760px) {

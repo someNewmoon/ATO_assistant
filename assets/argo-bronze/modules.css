@@ -1,0 +1,113 @@
+/* Bronze outside the instrument, quiet paper beneath the writing. */
+@media screen {
+  :root {
+    --engraving: url("./grain.svg");
+    --bronze: var(--engraving), repeating-linear-gradient(124deg, transparent 0 7px, #efc98109 7px 8px), linear-gradient(115deg,#383126,#191815 78%,#30291d);
+    --bronze-letter: #fff1d5;
+    --bronze-edge: #a78c57;
+    --bronze-selected: #efc36a;
+  }
+  body:not(.second-screen-map) .art-sidebar,
+  .room-tool-dock.room-style-dock,
+  .room-style-dock .room-turn-action-tags > span,
+  .loadout-folio > .arsenal-player-identity,
+  .table-battle-bar {
+    background-image: var(--bronze);
+    color: var(--bronze-letter);
+    border-color: var(--bronze-edge);
+  }
+  body.art-module-shell:not(.second-screen-map) :is(.app > header.topbar, .page-heading),
+  .room-style-preview [data-room-summary] > .battle-room-head,
+  .hero-column .panel-heading.hero-title-drag,
+  .arsenal-loadout-card .arsenal-player-identity {
+    background: url("./meander.svg") 9px bottom / 32px 9px repeat-x, var(--bronze);
+    color: var(--bronze-letter);
+    padding-bottom: 16px;
+    border: 1px solid var(--bronze-edge);
+    box-shadow: inset 0 0 0 3px #8c77502e;
+  }
+  body.art-module-shell:not(.second-screen-map) :is(.app > header.topbar,.page-heading) :is(h1,.save-status,.campaign-save-status,[role="status"]),
+  .room-style-preview .battle-room-head :is(h2,p,small),
+  .hero-column .hero-title-drag h2,
+  .arsenal-loadout-card .arsenal-player-identity :is(h3,small) { color: var(--bronze-letter); }
+  body.art-module-shell:not(.second-screen-map) .art-sidebar a[aria-current="page"],
+  body[data-theme-module="technology"] .topbar .tab.active,
+  body:not(.second-screen-map) :is(.token-tool.active,.cycle-tabs button.active),
+  .room-style-preview #room-movement [data-board-tactics] button[aria-pressed="true"] {
+    background: var(--engraving), linear-gradient(110deg,#544324,#2f281c);
+    color: #fff2ca;
+    border-color: var(--bronze-selected);
+    box-shadow: inset 0 -3px var(--bronze-selected);
+  }
+
+  /* The chart surface is separate from the tile art, fog and markers. */
+  body:not(.second-screen-map) :is(.tile-grid,.tile-grid-viewport) {
+    background: var(--engraving), repeating-linear-gradient(132deg,transparent 0 14px,#c9bd9a0a 14px 15px), radial-gradient(ellipse at 45% 45%,#35382f,#1c211f);
+  }
+  body:not(.second-screen-map) .tile-grid-viewport { border: 3px double #997d4b; }
+  body:not(.second-screen-map) .tile-card.current .tile-image { outline: 2px solid var(--bronze-selected); outline-offset: -2px; }
+  body:not(.second-screen-map) .sticky-actions :is(.control-panel,.token-panel),
+  body[data-theme-module="technology"] :is(.tech-board-toolbar,.tech-board-paper,.arsenal-loadout-card),
+  .hero-column .panel-body, .loadout-folio .folio-panel,
+  .room-style-preview :is(.battle-room-hero,.room-ai-step,.room-ai-defense) {
+    background-image: var(--engraving);
+  }
+  .sticky-actions :is(.toolbar-label,.control-panel label,.map-status) { font-size: .89rem; line-height: 1.45; }
+
+  /* Retain printed node geometry and the distinction between available and learned. */
+  .tech-board { background-image: var(--engraving); }
+  .tech-canvas .tech-module.active .node {
+    outline: 2px solid #9b681e;
+    box-shadow: inset 0 -2px #a5752b;
+  }
+  .tech-canvas .tech-module.unlocked .node { background-image: var(--engraving); }
+  .tech-canvas .node-label { font-family: system-ui,sans-serif; font-weight: 650; }
+  .tech-board-toolbar :is(.tech-progress,.tech-zoom-value) { font-size: .875rem; }
+  .hero-column .panel-heading:not(.hero-title-drag), .arsenal-loadout-heading, .loadout-folio .folio-title {
+    border-bottom: 3px double var(--folio-rule);
+  }
+  .arsenal-loadout-card .arsenal-assigned-cards figcaption,
+  .loadout-folio label { font-size: .875rem; line-height: 1.5; }
+  .arsenal-loadout-card { border: 1px solid var(--bronze-edge); }
+  .titan-fitting-stage { background-image: var(--engraving),radial-gradient(ellipse,var(--folio-inset),var(--folio-paper)); }
+  .room-style-preview .room-turn-roster > li[aria-current="true"],
+  .room-style-preview .room-turn-window li[aria-current="true"] {
+    border-color: var(--bronze-selected);
+    box-shadow: inset 3px 0 var(--bronze-selected);
+  }
+  body:not(.second-screen-map) :is(.tile-image,.tile-back-fallback) { background-image: var(--engraving); }
+  .hero-column :is(.mnemos-item.active,.skill-card.basic-active) {
+    background-image: var(--engraving);
+    box-shadow: inset 3px 0 #997130;
+  }
+  .hero-column .track-cell.filled { background-image: var(--engraving); }
+  .room-style-preview :is(.room-ai-step p,.room-ai-defense,.room-turn-assignment-hint) { line-height: 1.55; }
+}
+@media screen {
+  .room-style-preview [data-room-summary] > .battle-room-head { padding: .6rem .9rem 1rem; }
+  #battleRoom .battle-room-head :is(h2,p) { color: var(--bronze-letter); opacity: 1; }
+  #battleRoom #room-movement [data-board-tactics] button[aria-pressed="true"],
+  .loadout-folio .folio-category[aria-pressed="true"] {
+    background: var(--bronze);
+    color: var(--bronze-letter);
+    box-shadow: inset 0 -3px var(--bronze-selected);
+  }
+  .titan-fitting-card[aria-pressed="true"] {
+    background-image: var(--engraving);
+    outline: 2px solid #a47629;
+    outline-offset: -2px;
+  }
+  .tech-board-paper {
+    background-image: var(--engraving),repeating-linear-gradient(0deg,transparent 0 23px,#a0845312 23px 24px);
+  }
+  .tech-board-controls button { white-space: nowrap; }
+  .tech-board-controls { flex-wrap: wrap; }
+  body[data-theme-module="technology"] .tech-canvas .tech-module.unlocked .node {
+    background: var(--bronze);
+    border-color: var(--bronze-edge);
+    color: var(--bronze-letter);
+  }
+  body[data-theme-module="technology"] .tech-canvas .tech-module.active .node {
+    box-shadow: inset 0 -2px var(--bronze-selected);
+  }
+}

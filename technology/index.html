@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-    <script src="../assets/campaign-toolbox.js?v=20261124-hero-status" defer></script>
+    <script src="../assets/campaign-toolbox.js?v=20261124-hero-status" data-start-collapsed defer></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATO 科技树</title>
@@ -5176,7 +5176,7 @@ function renderTree(options = {}) {
   const newIds = new Set(options.announce && samePage && hideUnknownTech && treeViewState.hideUnknown
     ? discovered.filter(node => !treeViewState.visibleIds.has(node.id)).map(node => node.id) : []);
   const segments = window.ATO_TECH_TREE.linkSegments(graph.edges, layout);
-  treeViewState = { pageKey: page.key, zoom: samePage ? treeViewState.zoom : 1, autoFit: samePage ? treeViewState.autoFit : true, visibleIds: new Set(discovered.map(node => node.id)), hideUnknown: hideUnknownTech, layout, layoutKey, bounds: treeContentBounds(layout) };
+  treeViewState = { pageKey: page.key, zoom: samePage ? treeViewState.zoom : 1.35, autoFit: samePage && treeViewState.autoFit, visibleIds: new Set(discovered.map(node => node.id)), hideUnknown: hideUnknownTech, layout, layoutKey, bounds: treeContentBounds(layout) };
   const unlockedCount = page.nodes.filter(node => isUnlockedNode(page.key, node)).length;
   const readyCount = graph.nodes.filter(node => isUnlockableNode(page.key, node)).length;
   const renderSegment = (segment, arrows = false) => {

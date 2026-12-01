@@ -229,3 +229,21 @@
   }
   .tech-canvas .tech-unlock-action { z-index: 2; }
 }
+
+/* The woodcut spans one board; the dependency graph pans over it. */
+@media screen {
+  [data-tree-cycle="cycle1"] .tech-board {
+    background: linear-gradient(#f1e6cdb0,#f1e6cdb0),
+      url("./cycle-i-argo-woodcut.webp") center / cover no-repeat, #e6d9bc;
+  }
+  body[data-theme-module="technology"] [data-tree-cycle="cycle1"] .tech-board-paper {
+    background: transparent;
+  }
+  [data-tree-cycle="cycle1"] .tech-condition {
+    background: #f6eddbf2;
+    color: #403726;
+  }
+  [data-tree-cycle="cycle1"] .tech-line-layer {
+    filter: drop-shadow(0 1px 0 #fff1d6);
+  }
+}

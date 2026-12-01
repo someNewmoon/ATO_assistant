@@ -814,7 +814,7 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
     position: relative;
     align-items: center;
     padding: clamp(22px, 3vw, 48px);
-    background: linear-gradient(90deg,#19160e50,transparent 68%), url("./argo-bronze/labyrinth-archive.webp") center / cover;
+    background: linear-gradient(90deg,#19160ef2,#201c15ac 30%,transparent 64%), url("./argo-bronze/cycle-i-argo-woodcut.webp") center / cover;
     border: 1px solid #b39761;
     outline: 1px solid #5b4930;
     outline-offset: 3px;
@@ -930,7 +930,7 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
 @media screen and (max-width: 780px) {
   body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
     background-position: 60% center;
-    background-image: linear-gradient(90deg,#18140fe0,#221a1240),url("./argo-bronze/labyrinth-archive.webp");
+    background-image: linear-gradient(90deg,#18140fe8,#221a128c),url("./argo-bronze/cycle-i-argo-woodcut.webp");
     align-items: stretch;
     padding: 24px 14px;
   }
@@ -1003,5 +1003,12 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
   body.art-module-shell:not(.second-screen-map) > main.app {
     margin-inline-start: 0;
     padding-inline-start: 0;
+  }
+}
+
+@media screen {
+  body[data-cycle="c1"][data-theme-dashboard]:has(#appShell.art-dashboard-shell:not([hidden])),
+  body[data-cycle="c1"].art-module-shell:not(.second-screen-map)::before {
+    background: url("./argo-bronze/grain.svg"), radial-gradient(ellipse at top right,#4b4232,#292721 68%,#363024);
   }
 }

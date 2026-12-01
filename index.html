@@ -10512,6 +10512,9 @@
       const active = activeFlowStepIndex();
       const pending = todaySettlementItems();
       const nemesisEncounter = todayNemesisEncounter();
+      const encountersToday = todayEncounters(nemesisEncounter);
+      elements.appShell.toggleAttribute("data-voyage-battle-cover", currentCycleConfig().id === "c1"
+        && !state.completed?.encounter && encountersToday.some(item => !item.saved?.result));
       if (reviewedFlowStep?.context !== adventureRollContext()
           || !flowSteps.slice(0, active).some(step => step.id === reviewedFlowStep?.id)) reviewedFlowStep = null;
       elements.nextDayButton.disabled = !canAdvanceFlowDay();
@@ -10582,7 +10585,7 @@
               event.entry ? "继续阅读航标梦境" : "航标梦境 · 掷 1d10", () => rollPharosDream(id)));
           }
         }
-        const encounters = step.id === "encounter" ? todayEncounters(encounter) : [];
+        const encounters = step.id === "encounter" ? encountersToday : [];
         if (encounters.length) text.append(encounterControls(encounters));
         const links = encounters.some(item => !item.saved?.result) ? [] : getStepLinks(step);
         links.forEach((link) => {

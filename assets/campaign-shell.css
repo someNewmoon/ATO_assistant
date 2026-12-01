@@ -691,19 +691,12 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
     border-color: #62533a;
     color: #eed697;
   }
-  .art-monogram {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    transform: rotate(45deg);
-    border: 1px solid #ac8d53;
+  .art-sidebar-crest {
+    display: block;
+    width: min(100%, 76px);
+    height: 38px;
+    object-fit: contain;
   }
-  .art-monogram b {
-    transform: rotate(-45deg);
-    font: normal 18px Georgia, serif;
-  }
-  .art-wordmark { display: none; }
   .art-sidebar :is(.art-sidebar-tab, .record-card-link) { color: #e5dac3; }
   .art-sidebar :is(a:hover, a:focus-visible, a[aria-current="page"]) {
     background: #393224;
@@ -783,8 +776,6 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
   #appShell.art-dashboard-shell { margin-inline-start: 0; }
   :is(#appShell.art-dashboard-shell, body.art-module-shell) { --art-sidebar-width: 165px; }
   .art-sidebar { padding: 12px 8px; gap: 6px; }
-  .art-wordmark { display: block; text-align: start; letter-spacing: .15em; }
-  .art-wordmark small { display: block; font: 12px/1.6 system-ui, sans-serif; letter-spacing: .12em; }
   .art-sidebar :is(.art-sidebar-tab, .record-card-link) {
     flex-direction: row;
     justify-content: flex-start;
@@ -809,12 +800,22 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
   body[data-cycle="c1"] #appShell.art-dashboard-shell {
     --bronze-grain: url("./argo-bronze/grain.svg");
     --bronze-rule: #887247;
+    --voyage-cover-art: url("./argo-bronze/cycle-i-mist.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell[data-voyage-battle-cover] {
+    --voyage-cover-art: url("./argo-bronze/cycle-i-argo-woodcut.webp");
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .voyage-flow > .panel-body {
+    background:
+      linear-gradient(150deg,#f6ecd9f5 12%,#f1e5cdce 68%,#e7dcc6b8),
+      url("./argo-bronze/cycle-i-argo-woodcut.webp") 68% bottom / cover;
+    box-shadow: inset 0 0 0 1px #976d3660, inset 0 0 30px #9874443b;
   }
   body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
     position: relative;
     align-items: center;
     padding: clamp(22px, 3vw, 48px);
-    background: linear-gradient(90deg,#292820f7,#36362ce8 38%,#484a4038 78%), url("./argo-bronze/cycle-i-misty-passage.webp") center / cover;
+    background: linear-gradient(90deg,#292820f7,#36362ce8 38%,#484a4038 78%), var(--voyage-cover-art) center / cover;
     border: 1px solid #b39761;
     outline: 1px solid #5b4930;
     outline-offset: 3px;
@@ -915,22 +916,10 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
     opacity: .74;
   }
 }
-@media screen and (min-width: 1100px) and (min-height: 740px) {
-  body[data-cycle="c1"] #appShell .art-sidebar-settings::before {
-    content: "";
-    position: absolute;
-    bottom: 58px;
-    left: 12%;
-    width: 76%;
-    height: 74px;
-    background: url("./argo-bronze/engraved-ship.svg") center / contain no-repeat;
-    pointer-events: none;
-  }
-}
 @media screen and (max-width: 780px) {
   body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
     background-position: 60% center;
-    background-image: linear-gradient(90deg,#18140fe8,#221a128c),url("./argo-bronze/cycle-i-misty-passage.webp");
+    background-image: linear-gradient(90deg,#18140fe8,#221a128c),var(--voyage-cover-art);
     align-items: stretch;
     padding: 24px 14px;
   }

@@ -375,3 +375,63 @@
     padding: 4px 10px;
   }
 }
+
+@media screen {
+  body.art-module-shell #bossLibrary {
+    background: var(--engraving), #ece1cd;
+    border-inline-end: 3px double #9b835e;
+  }
+  body.art-module-shell #bossLibrary .boss-cycle {
+    border: 1px solid #a68d65;
+    border-radius: 2px;
+    background: #f9efdb;
+  }
+  body.art-module-shell #bossLibrary .boss-cycle > summary {
+    color: #442d1d;
+    background: var(--engraving), #e5d3af;
+  }
+  body.art-module-shell #bossLibrary .boss-cycle[open]:not([data-locked]) > summary {
+    background: var(--engraving), #35453a;
+    color: #fff1ce;
+  }
+  body.art-module-shell #bossLibrary .boss-cycle-choices { padding: 6px; }
+  body.art-module-shell #bossLibrary :is(.boss-cycle-choices,.boss-search-results) button:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: .45em;
+    padding: 7px 8px;
+    border: 1px solid #baa17a;
+    border-radius: 3px;
+    min-height: 40px;
+    background: #fff8e9;
+    color: #402a19;
+  }
+  body.art-module-shell #bossLibrary :is(.boss-cycle-choices,.boss-search-results) button:focus-visible {
+    outline: 2px solid #805525;
+    outline-offset: 2px;
+  }
+  body.art-module-shell #bossLibrary .boss-cycle-choices button[aria-current] {
+    background: var(--engraving), #3c3226;
+    color: #fff2d2;
+    box-shadow: inset 3px 0 #d6a757;
+  }
+  body.art-module-shell #bossLibrary .boss-identity-art {
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid #b2976a;
+    border-radius: 50%;
+    background: #eadbbf;
+    object-fit: contain;
+  }
+  body.art-module-shell #bossLibrary .boss-cycle-level {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    padding: 0 4px;
+    border: 1px solid currentColor;
+    border-radius: 2px;
+    font-size: .78em;
+  }
+}

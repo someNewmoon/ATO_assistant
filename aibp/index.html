@@ -5262,12 +5262,19 @@
     function renderBossNavLabels() {
       nav.querySelectorAll("button[data-name]").forEach((button) => {
         const name = button.dataset.name;
-        button.classList.toggle("active", name === currentApostle);
+        const active = name === currentApostle;
+        button.classList.toggle("active", active);
+        if (active) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
         const navLevel = apostleLevelFor(name);
         const specialMode = name === "HELIOS" ? heliosMode() : "normal";
-        window.AIBP_BOSS_SEARCH.renderLabel(button, name, name === "HELIOS" && specialMode !== "normal"
-          ? ` · ${window.HeliosConfig.modes[specialMode]?.label || specialMode.toUpperCase()}`
-          : ` · ${levelRoman[navLevel] || navLevel}`);
+        window.AIBP_BOSS_SEARCH.renderLabel(button, name);
+        const badge = document.createElement("span");
+        badge.className = "boss-cycle-level";
+        badge.textContent = name === "HELIOS" && specialMode !== "normal"
+          ? window.HeliosConfig.modes[specialMode]?.label || specialMode.toUpperCase()
+          : levelRoman[navLevel] || navLevel;
+        button.append(badge);
       });
     }
 

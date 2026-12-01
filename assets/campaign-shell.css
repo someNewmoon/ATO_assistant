@@ -934,3 +934,53 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
   }
   body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card { width: 100%; }
 }
+
+/* Keep the records legible when the campaign is open in a second window. */
+@media screen {
+  body.dashboard-readonly #appShell.art-dashboard-shell :is([role="button"], input, textarea, select, button):not([data-dashboard-readonly-allowed]) {
+    opacity: 1;
+  }
+  body.dashboard-readonly #appShell.art-dashboard-shell :is(button, select, textarea, input):not([data-dashboard-readonly-allowed]) {
+    border-style: dashed;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item:is(.noted, .tech-scheduled, .event) {
+    flex-basis: clamp(12rem, 18vw, 16rem);
+    row-gap: 7px;
+    padding: 10px;
+  }
+  #appShell.art-dashboard-shell #dateTrackList :is(.date-track-note, .date-track-tech-event) {
+    min-width: 0;
+    padding: 7px 9px;
+    background: #eee2c9;
+    border: 0;
+    border-inline-start: 3px solid #a38144;
+    color: #33291d;
+    font: 500 15px/1.55 system-ui, sans-serif;
+    white-space: pre-line;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-event {
+    color: #ffe6af;
+    font: 600 15px/1.5 system-ui, sans-serif;
+  }
+  #appShell #dateTrackList .date-track-icon { font-size: 13px; }
+  #appShell.art-dashboard-shell .date-track-meta { font-size: 14px; }
+  #appShell.art-dashboard-shell :is(.step-desc, #todayPreviewItems) {
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .voyage-journal-title {
+    text-wrap: balance;
+  }
+}
+@media screen and (min-width: 900px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    grid-template-columns: minmax(0, 1fr) 242px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar > div:first-child {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+}

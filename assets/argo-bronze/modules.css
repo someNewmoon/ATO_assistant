@@ -508,9 +508,13 @@
     margin-inline-start: 0;
   }
   body.art-module-shell .apostle-header .title-actions :is(#newCampaignButton,#continueCampaignBattle,#battleRoomToggle,#cloudSquadHub):not(:disabled) {
-    color: #273d32;
-    background: #dbe5d8;
-    border-color: #819582;
+    color: #50361e;
+    background: #f1dfba;
+    border-color: #ad8a55;
+  }
+  body.art-module-shell .apostle-header .title-actions :is(#newCampaignButton,#continueCampaignBattle,#battleRoomToggle,#cloudSquadHub):not(:disabled):hover {
+    background: #e8cea0;
+    border-color: #946c36;
   }
   .apostle-header .apostle-display { position: relative; }
   .apostle-header .apostle-display summary { cursor: pointer; }

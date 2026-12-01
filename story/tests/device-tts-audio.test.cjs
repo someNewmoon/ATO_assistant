@@ -6,9 +6,15 @@ const vm = require("node:vm");
 
 const source = readFileSync(path.join(__dirname, "../assets/device-tts.js"), "utf8");
 
-function setup(rate = 1) {
+function setup(rate = 1, lengths = [10, 10, 10, 10]) {
   const starts = [], active = new Set(), frames = new Map(), heard = [], states = [];
   let context, id = 0;
+  let worker;
+  let request;
+  class Worker {
+    constructor() { worker = this; }
+    postMessage(message) { request = message; }
+  }
   class AudioContext {
     constructor() {
       context = this;
@@ -32,14 +38,21 @@ function setup(rate = 1) {
   }
   const window = {
     ATO_STORY_DEVICE_DSP: { stretchBuffer: (_context, buffer, speed) => ({ duration: buffer.duration / speed }) },
-    AudioContext, location: { href: "http://localhost/story/" },
+    AudioContext, Worker, WebAssembly, location: { href: "http://localhost/story/" },
     requestAnimationFrame(callback) { frames.set(++id, callback); return id; },
     cancelAnimationFrame(frame) { frames.delete(frame); },
   };
-  vm.runInNewContext(source, { window, URL });
-  const player = window.ATO_STORY_DEVICE_TTS.createPlayback({ rate, onClip: i => heard.push(i), onState: state => states.push(state) });
+  vm.runInNewContext(source, { window, URL, Worker });
+  const device = window.ATO_STORY_DEVICE_TTS;
+  const player = device.createPlayback({ rate, onClip: i => heard.push(i), onState: state => states.push(state) });
+  player.setPlan(lengths.map(length => ({ text: "字".repeat(length), slot: 0 })));
   return {
     player, starts, active, heard, states,
+    async measure(synthesisSeconds, audioSeconds) {
+      const result = device.synthesize("字".repeat(10), 0);
+      worker.onmessage({ data: { id: request.id, synthesisSeconds, audioSeconds } });
+      await result;
+    },
     append: duration => player.append({ async arrayBuffer() { return duration; } }),
     advance(time) {
       context.currentTime = time;
@@ -71,19 +84,66 @@ test("先缓冲多句，再按同一个音频时钟无缝接入后台合成的�
   assert.equal(await player.done, true);
 });
 
-test("短音频只需缓冲到话语结束，缓冲见底后也能播放最后一句", async () => {
-  const { player, append, starts, advance, states } = setup(2);
-  for (let i = 0; i < 3; i += 1) await append(1);
-  assert.equal(starts.length, 3);
-  advance(1.6);
+test("缓冲见底后，最后一小段合成完成即可播完", async () => {
+  const { player, append, starts, advance, states } = setup(2, [8, 15]);
+  await append(11);
+  assert.equal(starts.length, 1);
+  advance(6);
   assert.deepEqual(states, ["buffering"]);
   await append(1);
-  assert.equal(starts.length, 3);
+  assert.equal(starts.length, 2);
   player.end();
-  assert.equal(starts.length, 4);
   assert.equal(starts.at(-1).offset, 0);
-  advance(3);
+  advance(7);
   assert.equal(await player.done, true);
+});
+
+test("实测合成跟得上时一段即播，长文合成偏慢时会多缓冲", async () => {
+  const fast = setup(1, Array(8).fill(10));
+  await fast.measure(0.5, 3);
+  await fast.append(3);
+  assert.equal(fast.starts.length, 1);
+  fast.player.stop();
+
+  const slow = setup(1.25, Array(8).fill(10));
+  await slow.measure(4, 3);
+  for (let i = 0; i < 4; i++) await slow.append(3);
+  assert.equal(slow.starts.length, 0);
+  await slow.append(3);
+  assert.equal(slow.starts.length, 5);
+  slow.player.stop();
+});
+
+test("合成持续慢于播放时，缓冲有上限并保留后台续合成", async () => {
+  const slow = setup(1, Array(40).fill(10));
+  await slow.measure(8, 3);
+  for (let i = 0; i < 9; i++) await slow.append(3);
+  assert.equal(slow.starts.length, 0);
+  await slow.append(3);
+  assert.equal(slow.starts.length, 10);
+  slow.player.stop();
+});
+
+test("剩余文字与播放倍速都影响起播所需的音频时长", async () => {
+  const long = setup(1, [10, 40]);
+  const short = setup(1, [10, 4]);
+  await long.measure(1.6, 3);
+  await short.measure(1.6, 3);
+  await long.append(3);
+  await short.append(3);
+  assert.equal(long.starts.length, 0);
+  assert.equal(short.starts.length, 1);
+  long.player.stop();
+  short.player.stop();
+
+  const fast = setup(2, Array(5).fill(10));
+  await fast.measure(2, 3);
+  await fast.append(3);
+  await fast.append(3);
+  assert.equal(fast.starts.length, 0);
+  fast.player.setRate(1);
+  assert.equal(fast.starts.length, 2);
+  fast.player.stop();
 });
 
 test("暂停和切倍速保留已读位置，停止取消已经排程的音频", async () => {

@@ -1,11 +1,12 @@
 (function (root) {
   const pack = new URL('./model-packs/kokoro-zh-int8-v1/', root.location.href);
-  const workerUrl = new URL('./assets/device-tts-worker.js?v=3', root.location.href);
+  const workerUrl = new URL('./assets/device-tts-worker.js?v=4', root.location.href);
   const requests = new Map();
   const guides = new Map();
   const clipCache = new Map();
   const pendingClips = new Map();
-  const startBufferClips = 3;
+  const recentClips = [];
+  const fixedSynthesisSeconds = 0.2;
   let worker;
   let generation = 0;
   let counter = 0;
@@ -27,6 +28,10 @@
       if (data.error) request.reject(new Error(data.error));
       else {
         packUsed = true;
+        if (data.synthesisSeconds > 0 && data.audioSeconds > 0) {
+          recentClips.push({ units: request.units, synthesis: data.synthesisSeconds, audio: data.audioSeconds });
+          if (recentClips.length > 10) recentClips.shift();
+        }
         request.resolve(data.audio);
       }
     };
@@ -43,7 +48,7 @@
     return new Promise((resolve, reject) => {
       const target = getWorker();
       const id = ++counter;
-      requests.set(id, { resolve, reject });
+      requests.set(id, { resolve, reject, units: speechUnits(text) });
       progress = onProgress;
       target.postMessage({ type: 'synthesize', text, slot, generation, id });
     });
@@ -51,6 +56,42 @@
 
   function speechClipKey(text, slot) {
     return JSON.stringify([slot, text]);
+  }
+
+  function hasCachedClip(text, slot) {
+    return clipCache.has(speechClipKey(text, slot));
+  }
+
+  function speechUnits(text) {
+    const ideographs = text.match(/[\p{Script=Han}]/gu)?.length || 0;
+    const letters = text.match(/[\p{L}\p{N}]/gu)?.length || 0;
+    const pauses = text.match(/[，。！？；：、,.!?;:…]/gu)?.length || 0;
+    return Math.max(1, ideographs + (letters - ideographs) * 0.55 + pauses * 1.2);
+  }
+
+  function reserveSeconds(plan, next, rate, rebuffered) {
+    const observed = recentClips.reduce((sum, clip) => ({
+      units: sum.units + clip.units,
+      synthesis: sum.synthesis + Math.max(0.01, clip.synthesis - fixedSynthesisSeconds),
+      audio: sum.audio + clip.audio,
+    }), { units: 0, synthesis: 0, audio: 0 });
+    const secondsPerUnit = observed.units ? observed.synthesis / observed.units : 0.24;
+    const audioPerUnit = observed.units ? observed.audio / observed.units : 0.23;
+    let synthTime = 0;
+    let playTime = 0;
+    let lead = 0;
+    for (let index = next; index < plan.length; index++) {
+      const { text, slot, units } = plan[index];
+      if (!hasCachedClip(text, slot)) {
+        synthTime += (fixedSynthesisSeconds + units * secondsPerUnit) * 1.05;
+        // Each future clip must be ready before the end of the one before it.
+        lead = Math.max(lead, synthTime - playTime);
+      }
+      playTime += units * audioPerUnit / rate;
+    }
+    if (!synthTime) return 0;
+    // If the device is far below real time, use a bounded lead and refill as needed.
+    return Math.min(lead + (rebuffered ? 3 : 1), rebuffered ? 40 : 30);
   }
 
   function synthesizeCached(text, slot, onProgress) {
@@ -147,7 +188,8 @@
     let highlighted = -1;
     let nextToSchedule = 0;
     let needsReserve = true;
-    let hasPlayed = false;
+    let rebuffered = false;
+    let plan = [];
     let paused = false;
     let complete = false;
     let closed = false;
@@ -192,6 +234,7 @@
         if (complete) return stop(true);
         halt(duration);
         needsReserve = true;
+        rebuffered = true;
         onState('buffering');
         return;
       }
@@ -240,12 +283,8 @@
           if (complete) stop(true);
           return;
         }
-        const bufferedClips = clips.length - playingClip;
-        // Three clips are enough to start. A long two-clip lead can resume after an underrun.
-        const enoughToResume = hasPlayed && bufferedClips >= 2 && remaining / rate >= 10;
-        if (needsReserve && !complete && bufferedClips < startBufferClips && !enoughToResume) return;
+        if (needsReserve && !complete && remaining / rate < reserveSeconds(plan, clips.length, rate, rebuffered)) return;
         needsReserve = false;
-        hasPlayed = true;
         renderPending();
         clock = context.currentTime + 0.04;
         schedule();
@@ -254,6 +293,10 @@
         renderPending();
         schedule();
       }
+    }
+
+    function setPlan(chunks) {
+      plan = chunks.map(({ text, slot }) => ({ text, slot, units: speechUnits(text) }));
     }
 
     async function append(blob) {
@@ -297,10 +340,9 @@
       play();
     }
 
-    return { append, end, setPaused, setRate, stop, done };
+    return { append, end, setPlan, setPaused, setRate, stop, done };
   }
 
   root.ATO_STORY_DEVICE_TTS = { synthesize, synthesizeCached, cancel, guide, segments, hasCachedModel,
-    isWarm: () => packUsed, hasCachedClip: (text, slot) => clipCache.has(speechClipKey(text, slot)),
-    startBufferClips, createPlayback };
+    isWarm: () => packUsed, hasCachedClip, createPlayback };
 })(window);

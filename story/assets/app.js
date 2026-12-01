@@ -3375,7 +3375,7 @@
         prewarmedDeviceEntries.set(entry, { version, guide });
         const parts = deviceNarrationParts({ text: getSpeechEntryText(entry) }, guide);
         const chunks = deviceSpeechChunks(parts)
-          .slice(0, device.startBufferClips + (entry === preferred ? 1 : 0));
+          .slice(0, entry === preferred ? 4 : 3);
         for (const { text, slot } of chunks) {
           if (!canPrewarm() || pendingDeviceJump) return;
           if (!await device.synthesizeCached(text, slot)) return;
@@ -5266,8 +5266,8 @@
     if (narration.plan?.some(Array.isArray)) return;
     const device = window.ATO_STORY_DEVICE_TTS;
     const parts = deviceNarrationParts(narration, cached.guide);
-    const opening = deviceSpeechChunks(parts).slice(0, device.startBufferClips);
-    if (opening.length && opening.every(({ text, slot }) => device.hasCachedClip(text, slot))) {
+    const opening = deviceSpeechChunks(parts)[0];
+    if (opening && device.hasCachedClip(opening.text, opening.slot)) {
       void speakDeviceSegments(parts);
     }
   }
@@ -5337,6 +5337,7 @@
         prefixLength = Math.max(0, prefixLength - text.length);
         return highlight;
       });
+      player.setPlan(chunks);
       showBuffering();
       for (const { text, slot } of chunks) {
         const clip = await device.synthesizeCached(text, slot, showProgress);

@@ -100,8 +100,14 @@ self.addEventListener('message', ({ data }) => {
       const synth = await loadModel();
       if (data.generation !== generation) return;
       const voice = voices[data.slot] || voices[0];
+      // Exclude model download, initialization and time waiting behind a canceled request.
+      const started = performance.now();
       const audio = await synth.generate(data.text, { voice });
-      if (data.generation === generation) self.postMessage({ id: data.id, audio: pcm16Wave(audio), voice });
+      const synthesisSeconds = (performance.now() - started) / 1000;
+      if (data.generation === generation) self.postMessage({
+        id: data.id, audio: pcm16Wave(audio), voice, synthesisSeconds,
+        audioSeconds: audio.audio.length / audio.sampling_rate,
+      });
     } catch (error) {
       if (data.generation === generation) self.postMessage({ id: data.id, error: String(error?.message || error) });
     }

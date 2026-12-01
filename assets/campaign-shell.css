@@ -318,14 +318,15 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell #nextDayButton:disabled {
 /* Campaign navigation */
 :is(#appShell.art-dashboard-shell, body.art-module-shell) {
   --art-sidebar-width: 86px;
+  --art-content-gap: 14px;
+  --art-module-inset: calc(var(--art-sidebar-width) + var(--art-sidebar-edge) + var(--art-content-gap));
 }
 #appShell.art-dashboard-shell {
   --art-sidebar-edge: 14px;
-  padding-inline-start: calc(var(--art-sidebar-width) + 28px);
+  padding-inline-start: var(--art-module-inset);
 }
 body.art-module-shell {
   --art-sidebar-edge: 14px;
-  --art-module-inset: calc(var(--art-sidebar-width) + var(--art-sidebar-edge) + 12px);
   box-sizing: border-box;
   padding-inline-start: var(--art-module-inset);
 }
@@ -573,10 +574,11 @@ body.art-module-shell .campaign-toolbox { inset-inline-start: var(--art-module-i
 @media (max-width: 640px) {
   :is(#appShell.art-dashboard-shell, body.art-module-shell) {
     --art-sidebar-width: 57px;
+    --art-content-gap: 7px;
     --art-sidebar-edge: 4px;
   }
   #appShell.art-dashboard-shell {
-    padding-inline: calc(var(--art-sidebar-width) + 11px) 8px;
+    padding-inline: var(--art-module-inset) 8px;
   }
   #appShell.art-dashboard-shell .campaign-toolbox {
     position: static;
@@ -594,7 +596,6 @@ body.art-module-shell .campaign-toolbox { inset-inline-start: var(--art-module-i
     width: auto;
     max-width: none;
   }
-  body.art-module-shell { --art-module-inset: calc(var(--art-sidebar-width) + 8px); }
   .art-sidebar { inset-block: 6px; padding-inline: 2px; }
   .art-sidebar .art-sidebar-brand { font-size: 15px; }
   .art-sidebar :is(.art-sidebar-tab, .record-card-link) { font-size: 10px; }
@@ -983,5 +984,24 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
     min-width: 0;
     width: 100%;
     max-width: none;
+  }
+}
+
+@media screen {
+  body[data-theme-dashboard]:has(#appShell.art-dashboard-shell:not([hidden])),
+  body.art-module-shell:not(.second-screen-map)::before {
+    background: url("./argo-bronze/grain.svg"), url("./argo-bronze/survey.svg") right top / 360px 280px repeat,
+      radial-gradient(ellipse at top right,#4b4232,#292721 68%,#363024);
+  }
+  body.art-module-shell:not(.second-screen-map)::before {
+    content: "";
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--art-module-inset);
+    pointer-events: none;
+  }
+  body.art-module-shell:not(.second-screen-map) > main.app {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
   }
 }

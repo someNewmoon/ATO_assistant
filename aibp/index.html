@@ -2497,9 +2497,9 @@
     <p id="theatreBattleStatus" role="status">正在读取剧场战斗…</p>
     <a href="../theatre/index.html"><span data-term-variant="fan" data-language-ignore>返回忆识剧场</span><span data-term-variant="official" data-language-ignore hidden>返回幻忆剧场</span><span data-term-variant="en" data-language-ignore hidden>Return to Mnestis Theatre</span></a>
   </section>
-  <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="折叠左侧边栏" title="展开/折叠左侧边栏">×</button>
+  <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-expanded="true" aria-controls="bossLibrary" aria-label="折叠左侧边栏" title="展开/折叠左侧边栏">×</button>
   <div class="app">
-    <aside>
+    <aside id="bossLibrary">
       <h1 id="aibpTitle">始徒</h1>
       <div class="sidebar-boss-search">
         <label for="bossSearchInput">搜索 BOSS</label>
@@ -10220,6 +10220,7 @@
 
     sidebarToggle.addEventListener("click", () => {
       const collapsed = document.body.classList.toggle("sidebar-collapsed");
+      sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
       sidebarToggle.textContent = collapsed ? "☰" : "×";
       sidebarToggle.setAttribute("aria-label", collapsed ? "展开左侧边栏" : "折叠左侧边栏");
       window.setTimeout(updateViewerScale, 80);

@@ -174,7 +174,12 @@
     state = data.room;
     actor = data.actor;
     window.ATO_BATTLE_ASSETS?.refreshZoomMarkers();
-    document.body.classList.toggle('aibp-active-online-battle', !state.closed && (!state.squad || state.squad.phase === 'battle'));
+    const activeBattle = !state.closed && (!state.squad || state.squad.phase === 'battle');
+    const phaseChanged = document.body.classList.contains('aibp-active-online-battle') !== activeBattle;
+    document.body.classList.toggle('aibp-active-online-battle', activeBattle);
+    if (phaseChanged && document.body.classList.contains('sidebar-collapsed') !== activeBattle) {
+      document.getElementById('sidebarToggle')?.click();
+    }
     if (first && actor.role === 'host') equipmentSeat = rollSeat = personalSeat() ?? 0;
     const language = state.squad?.language || state.language;
     if (language && language !== roomLanguage) { roomLanguage = language; squadLink?.language(language); }

@@ -440,28 +440,94 @@
   body.art-module-shell main:has(> #tableBattleCards) {
     background: var(--engraving), linear-gradient(155deg,#eee0c7,#f8f0df 52%);
   }
-  body.art-module-shell main:has(> #tableBattleCards) > .title-row {
-    display: grid;
-    align-items: start;
-    gap: 8px;
-    padding: 12px 14px;
-    background: var(--engraving), linear-gradient(110deg,#e9dcc2,#d9c4a0);
-    color: #3d2b18;
-    border: 3px double var(--bronze-edge);
+  body.art-module-shell.sidebar-collapsed:not(.aibp-active-online-battle) main:has(> .apostle-header) {
+    padding-inline-start: 22px;
   }
-  body.art-module-shell.sidebar-collapsed main:has(> #tableBattleCards) > .title-row { padding-inline-start: 54px; }
-  body.art-module-shell main:has(> #tableBattleCards) .apostle-title,
-  body.art-module-shell main:has(> #tableBattleCards) .title-actions {
+  body.art-module-shell.sidebar-collapsed:not(.aibp-active-online-battle) main:has(> .apostle-header) > #viewer {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+  body.art-module-shell .apostle-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    overflow: visible;
+    padding: 0;
+    color: #372d20;
+    background: #f8f1e2;
+    border: 1px solid #a5895e;
+  }
+  body.art-module-shell .apostle-header .apostle-title {
     flex-wrap: wrap;
+    gap: 5px 14px;
+    padding: 14px 16px 20px;
+    background: url("./meander.svg") left bottom / 32px 7px repeat-x,
+      var(--engraving), #e8dcc3;
+    border-bottom: 1px solid #b49a6e;
     white-space: normal;
   }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row #title { color: #432d18; }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row :is(button,select,.deck-order-toggle,.second-screen-mode-toggle) {
-    background: #f3e6ca;
-    color: #3d2b18;
-    border-color: #a88852;
+  body.art-module-shell.sidebar-collapsed .apostle-header .apostle-title { padding-inline-start: 53px; }
+  body.art-module-shell .apostle-header #title {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35em;
+    margin: 0;
+    color: #46341e;
+    font-size: clamp(21px, 2vw, 30px);
   }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row label { color: #3d2b18; }
+  body.art-module-shell .apostle-header .map-faction-status {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+    white-space: normal;
+    color: #544432;
+  }
+  body.art-module-shell .apostle-header .map-faction-status:empty { display: none; }
+  body.art-module-shell .apostle-header .map-faction-chip { color: inherit; padding: 0; min-height: 0; }
+  body.art-module-shell .apostle-header .title-actions {
+    margin: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 8px 12px;
+    white-space: normal;
+  }
+  .apostle-header .apostle-action-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  body.art-module-shell .apostle-header .title-actions :is(button,a,summary),
+  body.art-module-shell .apostle-header .apostle-level-select {
+    min-height: 31px;
+    box-sizing: border-box;
+    padding: 4px 8px;
+    background: #fffaf0;
+    color: #413322;
+    border: 1px solid #af9973;
+    border-radius: 2px;
+    font: 600 13px/1.5 system-ui,sans-serif;
+    margin-inline-start: 0;
+  }
+  body.art-module-shell .apostle-header .title-actions :is(#newCampaignButton,#continueCampaignBattle,#battleRoomToggle,#cloudSquadHub):not(:disabled) {
+    color: #273d32;
+    background: #dbe5d8;
+    border-color: #819582;
+  }
+  .apostle-header .apostle-display { position: relative; }
+  .apostle-header .apostle-display summary { cursor: pointer; }
+  .apostle-header .apostle-display-choices {
+    position: absolute;
+    z-index: 12;
+    inset: calc(100% + 4px) 0 auto auto;
+    min-width: max-content;
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    color: #413322;
+    background: #fffaef;
+    border: 1px solid #af9973;
+    box-shadow: 0 4px 12px #48341f2c;
+  }
+  .apostle-header :is(#campaignBattleStatus,.second-screen-sync-status):empty { display: none; }
   body.art-module-shell main:has(> #tableBattleCards) > :is(#viewer,#heroBattleRoster,#tableBattleCards) {
     border: 1px solid #aa8f64;
     background: #f9f0df;
@@ -502,21 +568,50 @@
 }
 
 @media screen {
-  body.art-module-shell main:has(> #tableBattleCards) .title-actions,
-  body.art-module-shell main:has(> #tableBattleCards) .title-actions .return-main-link {
-    margin-inline-start: 0;
+  body.art-module-shell #heroBattleRoster > summary {
+    padding: 8px 12px;
+    color: #46341e;
+    border-bottom: 1px solid #b49a6e;
+    background: var(--engraving), #eee2c9;
   }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row .map-faction-status {
-    color: #56442f;
-  }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row .map-faction-status :is(span, small) { color: inherit; }
-  body.art-module-shell main:has(> #tableBattleCards) .title-row .title-actions :is(.deck-order-toggle,.second-screen-mode-toggle) {
-    color: #3d2b18;
+  body.art-module-shell :is(#tableBattleCards,#viewer) :is(.card-grid,.extra-grid) > .missing:only-child {
+    grid-column: 1 / -1;
+    min-height: 0;
+    width: auto;
+    padding: 8px 10px;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    color: #6b5a45;
   }
   body.art-module-shell #tableBattleCards .card-column-head :is(#aiBackInfo,#bpBackInfo) { color: #493721; }
+  body.art-module-shell #battleMapControl [data-board-tactics] {
+    color: #403121;
+    background: #f4ead6;
+    border: 1px solid #b19b76;
+    border-radius: 2px;
+  }
+  body.art-module-shell #battleMapControl [data-board-tactics] :is(button,input,select) {
+    background: #fffaf0;
+    color: #403121;
+    border-color: #b19b76;
+  }
+  body.art-module-shell #battleMapControl [data-board-tactics] button[aria-pressed="true"] {
+    color: #293f34;
+    background: #dbe5d8;
+    border-color: #849784;
+  }
+  body.art-module-shell #battleMapControl [data-board-tactics] .battle-tactics-info { color: #544432; }
 }
 
 @media screen and (max-width: 760px) {
+  .apostle-header .apostle-display[open] { flex-basis: 100%; }
+  .apostle-header .apostle-display-choices {
+    position: static;
+    min-width: 0;
+    margin-top: 4px;
+    box-shadow: none;
+  }
   body.art-module-shell:not(.sidebar-collapsed) #sidebarToggle {
     inset-inline: auto 12px;
     translate: none;

@@ -52,36 +52,37 @@ function setup(rate = 1) {
 
 test("先缓冲多句，再按同一个音频时钟无缝接入后台合成的下一句", async () => {
   const { player, append, starts, advance, heard, states } = setup();
-  await append(10);
-  await append(10);
+  await append(2);
+  await append(2);
   assert.equal(starts.length, 0);
-  await append(10);
-  assert.deepEqual(starts.map(clip => clip.when), [0.04, 10.04, 20.04]);
+  await append(2);
+  assert.deepEqual(starts.map(clip => clip.when), [0.04, 2.04, 4.04]);
   advance(1);
   assert.deepEqual(heard, [0]);
   await append(3);
   player.end();
-  assert.equal(starts[3].when, 30.04);
-  advance(11);
-  advance(21);
-  advance(31);
-  advance(34);
+  assert.equal(starts[3].when, 6.04);
+  advance(3);
+  advance(5);
+  advance(7);
+  advance(10);
   assert.deepEqual(heard, [0, 1, 2, 3]);
   assert.deepEqual(states, []);
   assert.equal(await player.done, true);
 });
 
 test("短音频只需缓冲到话语结束，缓冲见底后也能播放最后一句", async () => {
-  const { player, append, starts, advance, states } = setup();
-  for (let i = 0; i < 6; i += 1) await append(1);
-  advance(6.1);
+  const { player, append, starts, advance, states } = setup(2);
+  for (let i = 0; i < 3; i += 1) await append(1);
+  assert.equal(starts.length, 3);
+  advance(1.6);
   assert.deepEqual(states, ["buffering"]);
   await append(1);
-  assert.equal(starts.length, 6);
+  assert.equal(starts.length, 3);
   player.end();
-  assert.equal(starts.length, 7);
+  assert.equal(starts.length, 4);
   assert.equal(starts.at(-1).offset, 0);
-  advance(8);
+  advance(3);
   assert.equal(await player.done, true);
 });
 
@@ -144,6 +145,8 @@ test("预热与朗读共享音频，同文不同声区分，跳转取消后仍�
   const firstClip = {};
   jobs[0].resolve(firstClip);
   assert.equal(await warm, firstClip);
+  assert.equal(device.hasCachedClip("甲", 1), true);
+  assert.equal(device.hasCachedClip("甲", 2), false);
   const abandoned = device.synthesizeCached("甲", 2);
   device.cancel();
   const fresh = device.synthesizeCached("甲", 2);

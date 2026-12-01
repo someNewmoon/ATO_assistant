@@ -261,6 +261,7 @@
   let devicePrewarmTimer;
   let devicePrewarming = false;
   let pendingDeviceJump;
+  const prewarmedDeviceEntries = new WeakMap();
   let devicePlayback;
   let recordingOptionsRequest = 0;
   let serverPlayback;
@@ -3370,8 +3371,11 @@
       for (const entry of targets.values()) {
         if (!canPrewarm() || pendingDeviceJump) break;
         const guide = await matchDeviceGuide(entry);
-        const parts = guide ? device.segments(guide.text, guide.spans) : [{ text: getSpeechEntryText(entry), slot: 0 }];
-        const chunks = deviceSpeechChunks(parts).slice(0, entry.key === preferred?.key ? 4 : 3);
+        if (!canPrewarm()) return;
+        prewarmedDeviceEntries.set(entry, { version, guide });
+        const parts = deviceNarrationParts({ text: getSpeechEntryText(entry) }, guide);
+        const chunks = deviceSpeechChunks(parts)
+          .slice(0, device.startBufferClips + (entry === preferred ? 1 : 0));
         for (const { text, slot } of chunks) {
           if (!canPrewarm() || pendingDeviceJump) return;
           if (!await device.synthesizeCached(text, slot)) return;
@@ -4527,8 +4531,10 @@
       renderResults(searchEntries(id));
       return;
     }
+    const sameStory = sameDeviceStory(activeEntry, entry);
     searchInput.value = id;
     showEntry(entry, true);
+    if (sameStory && ttsConfig.activeEngine === "device") playPrewarmedDeviceJump(entry);
   }
 
   function navigateToStoryTarget(target = {}) {
@@ -5248,6 +5254,24 @@
     return window.ATO_STORY_READING_HIGHLIGHT?.matchChunks(source?.nodes || [storyText]);
   }
 
+  function deviceNarrationParts({ text, plan }, guide) {
+    if (guide && text) return window.ATO_STORY_DEVICE_TTS.segments(guide.text, guide.spans);
+    return [{ text: plan?.map(source => source.speech).join("\n") || text, slot: 0 }];
+  }
+
+  function playPrewarmedDeviceJump(entry) {
+    const cached = prewarmedDeviceEntries.get(entry);
+    if (cached?.version !== storyVersion) return;
+    const narration = entryNarration(entry);
+    if (narration.plan?.some(Array.isArray)) return;
+    const device = window.ATO_STORY_DEVICE_TTS;
+    const parts = deviceNarrationParts(narration, cached.guide);
+    const opening = deviceSpeechChunks(parts).slice(0, device.startBufferClips);
+    if (opening.length && opening.every(({ text, slot }) => device.hasCachedClip(text, slot))) {
+      void speakDeviceSegments(parts);
+    }
+  }
+
   function deviceSpeechChunks(parts) {
     return parts.filter(part => /[\p{L}\p{N}]/u.test(part.text))
       .flatMap(({ text, slot }) => createSpeechChunks(prepareSpeechText(text))
@@ -5343,17 +5367,15 @@
   }
 
   async function speakEntry(entry) {
-    const { sourceText, text, plan, plain } = entryNarration(entry);
+    const narration = entryNarration(entry);
+    const { sourceText, text, plan, plain } = narration;
     if (ttsConfig.activeEngine === "device") {
-      const device = window.ATO_STORY_DEVICE_TTS;
       if (plan?.some(Array.isArray)) {
         return window.ATO_STORY_RULE_HIGHLIGHTS.playNarration(plan,
           source => speakDeviceSegments([{ text: source.speech, slot: 0 }], source));
       }
       const guide = deviceRecording || deviceGuideRequest;
-      return speakDeviceSegments(Promise.resolve(guide).then(record => record && text
-        ? device.segments(record.text, record.spans)
-        : [{ text: plan?.map(source => source.speech).join("\n") || text, slot: 0 }]));
+      return speakDeviceSegments(Promise.resolve(guide).then(record => deviceNarrationParts(narration, record)));
     }
     const dialogue = dialogueReading();
     if (ttsConfig.activeEngine === "server" && text) {

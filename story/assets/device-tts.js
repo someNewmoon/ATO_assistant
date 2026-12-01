@@ -5,6 +5,7 @@
   const guides = new Map();
   const clipCache = new Map();
   const pendingClips = new Map();
+  const startBufferClips = 3;
   let worker;
   let generation = 0;
   let counter = 0;
@@ -48,8 +49,12 @@
     });
   }
 
+  function speechClipKey(text, slot) {
+    return JSON.stringify([slot, text]);
+  }
+
   function synthesizeCached(text, slot, onProgress) {
-    const key = JSON.stringify([slot, text]);
+    const key = speechClipKey(text, slot);
     if (clipCache.has(key)) {
       const clip = clipCache.get(key);
       clipCache.delete(key);
@@ -236,12 +241,9 @@
           return;
         }
         const bufferedClips = clips.length - playingClip;
-        // Accumulate a lead at first; after an underrun, refill just enough to resume promptly.
-        const maxClips = hasPlayed ? 3 : 6;
-        const minClips = hasPlayed ? 2 : 3;
-        const reserve = hasPlayed ? 10 : 30;
-        if (needsReserve && !complete && bufferedClips < maxClips
-            && (bufferedClips < minClips || remaining / rate < reserve)) return;
+        // Three clips are enough to start. A long two-clip lead can resume after an underrun.
+        const enoughToResume = hasPlayed && bufferedClips >= 2 && remaining / rate >= 10;
+        if (needsReserve && !complete && bufferedClips < startBufferClips && !enoughToResume) return;
         needsReserve = false;
         hasPlayed = true;
         renderPending();
@@ -299,5 +301,6 @@
   }
 
   root.ATO_STORY_DEVICE_TTS = { synthesize, synthesizeCached, cancel, guide, segments, hasCachedModel,
-    isWarm: () => packUsed, createPlayback };
+    isWarm: () => packUsed, hasCachedClip: (text, slot) => clipCache.has(speechClipKey(text, slot)),
+    startBufferClips, createPlayback };
 })(window);

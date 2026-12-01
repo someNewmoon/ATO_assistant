@@ -544,7 +544,7 @@ h2 {
 
 
 ::highlight(story-narration-current) {
-  background-color: rgb(196 152 87 / 30%);
+  background-color: rgb(196 152 87 / 46%);
 }
 
 .story-version-toggle {
@@ -1250,64 +1250,17 @@ button.battle-aibp-button {
   cursor: pointer;
 }
 
-.tts-config-btn {
-  min-height: 28px;
-  padding: 0 10px;
-  background: var(--cycle-sidebar-button);
-  font-size: 12px;
-  white-space: nowrap;
+.tts-diagnostics {
+  flex-basis: 100%;
+  font-size: .85rem;
 }
 
-.tts-status {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 20;
-  width: min(360px, calc(100vw - 36px));
-  overflow: hidden;
-  border: 1px solid rgba(36, 33, 29, 0.18);
-  border-radius: 8px;
-  background: var(--cycle-sidebar);
-  color: var(--cycle-sidebar-text);
-  box-shadow: 0 18px 50px rgba(24, 20, 14, 0.24);
-}
-
-.tts-status-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.tts-status-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.tts-status-head strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--cycle-sidebar-accent);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tts-status-actions button {
-  min-height: 28px;
-  padding: 0 10px;
-  background: var(--cycle-sidebar-button);
-  font-size: 12px;
-}
+.tts-diagnostics > summary { cursor: pointer; }
 
 .tts-status-body {
-  max-height: 220px;
+  max-height: 12rem;
   overflow: auto;
-  padding: 6px 12px 10px;
+  padding: .25rem 0;
 }
 
 .tts-quick-config {
@@ -1344,77 +1297,31 @@ button.battle-aibp-button {
   color: var(--ink);
 }
 
-/* 收起后整块只剩一个按钮：标题和「引擎配置」都藏起来 */
-.tts-status.collapsed {
-  width: auto;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: none;
-}
-
-.tts-status.collapsed .tts-status-head {
-  justify-content: flex-end;
-  padding: 0;
-  border-bottom: 0;
-}
-
-.tts-status.collapsed .tts-status-head strong,
-.tts-status.collapsed .tts-config-btn {
-  display: none;
-}
-
-.tts-status.collapsed .tts-status-actions {
-  gap: 0;
-}
-
-.tts-status.collapsed .tts-status-actions button {
-  min-height: 34px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--cycle-sidebar);
-  box-shadow: 0 10px 28px rgba(24, 20, 14, 0.3);
-}
-
-.tts-status.collapsed .tts-status-actions button:hover {
-  background: #3a3227;
-}
-
 .tts-status-row {
   display: grid;
   grid-template-columns: 62px 1fr;
   gap: 8px;
   padding: 6px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
 
 .tts-status-row span {
-  color: var(--cycle-sidebar-muted);
+  color: var(--muted, var(--ink));
 }
 
 .tts-status-row p {
-  color: var(--cycle-sidebar-text);
+  color: var(--ink);
   line-height: 1.45;
   word-break: break-word;
 }
 
-.tts-status-row.success span {
-  color: #6cc08b;
-}
-
 .tts-status-row.warn span,
-.tts-status-row.pending span {
-  color: var(--cycle-sidebar-hover-line);
-}
-
-.tts-status-row.error span {
-  color: #e77c6f;
-}
+.tts-status-row.error span { color: var(--accent-strong); }
 
 .tts-status-empty {
   padding: 8px 0;
-  color: var(--cycle-sidebar-muted);
+  color: var(--muted, var(--ink));
   font-size: 12px;
   line-height: 1.5;
 }
@@ -2008,13 +1915,7 @@ button.battle-aibp-button {
     width: max-content;
   }
 
-  html:has(.reader-foot .reader-voyage-return:not([hidden])) {
-    scroll-padding-block-end: var(--story-tts-clearance, 0px);
-  }
 
-  .reader-foot:has(.reader-voyage-return:not([hidden])) {
-    margin-bottom: var(--story-tts-clearance, 0px);
-  }
 }
 
 .reader-actions {

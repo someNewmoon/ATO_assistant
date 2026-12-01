@@ -275,7 +275,6 @@
     dialogueVoiceB: "",
     rate: 1,
     volume: 1,
-    statusCollapsed: false,
     offlineAudioPack: "audio",
     cloud: {
       provider: "mimo",
@@ -1239,25 +1238,7 @@
       <option value="cloud">云端 API</option>
     `;
 
-    const configButton = document.createElement("button");
-    configButton.id = "ttsConfigButton";
-    configButton.type = "button";
-    configButton.className = "tts-config-btn";
-    configButton.textContent = "引擎配置";
-
-    const statusBox = document.createElement("section");
-    statusBox.id = "ttsStatusBox";
-    statusBox.className = "tts-status";
-    statusBox.innerHTML = `
-      <div class="tts-status-head">
-        <strong id="ttsStatusTitle">TTS 状态</strong>
-        <div class="tts-status-actions">
-          <button id="ttsStatusToggle" type="button">收起</button>
-        </div>
-      </div>
-      <div id="ttsStatusBody" class="tts-status-body"></div>
-    `;
-    statusBox.querySelector(".tts-status-actions").prepend(configButton);
+    const configButton = document.querySelector("#ttsConfigButton");
 
     const overlay = document.createElement("div");
     overlay.id = "ttsConfigOverlay";
@@ -1293,15 +1274,8 @@
       field.hidden = true;
       quickConfig.append(field);
     }
-    document.body.append(statusBox, overlay, cloneInput, importInput);
-    if (window.ATO_VOYAGE?.current() && window.ResizeObserver) {
-      new ResizeObserver(() => {
-        const clearance = statusBox.getBoundingClientRect().height + 24;
-        document.documentElement.style.setProperty("--story-tts-clearance", clearance + "px");
-      }).observe(statusBox);
-    }
-
-    return { engineSelect, configButton, statusBox, overlay, cloneInput, importInput };
+    document.body.append(overlay, cloneInput, importInput);
+    return { engineSelect, configButton, overlay, cloneInput, importInput };
   }
 
   function getEngineStatusLabel() {
@@ -1329,21 +1303,8 @@
   }
 
   function renderTtsStatus() {
-    const title = document.querySelector("#ttsStatusTitle");
-    const toggle = document.querySelector("#ttsStatusToggle");
     const body = document.querySelector("#ttsStatusBody");
-    const box = document.querySelector("#ttsStatusBox");
-    if (!title || !toggle || !body) return;
-
-    const collapsed = Boolean(ttsConfig.statusCollapsed);
-    // 收起后整块缩到只剩这一个按钮：标题和「引擎配置」一起藏起来。
-    if (box) box.classList.toggle("collapsed", collapsed);
-    title.textContent = `TTS 状态 | ${getEngineStatusLabel()}`;
-    toggle.textContent = collapsed ? "展开" : "收起";
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    body.hidden = collapsed;
-    if (collapsed) return;
-
+    if (!body?.closest("details")?.open) return;
     body.innerHTML = statusEntries.length
       ? statusEntries.map((item) => `
           <div class="tts-status-row ${item.level}">
@@ -1351,7 +1312,7 @@
             <p>${escapeHtml(item.message)}</p>
           </div>
         `).join("")
-      : '<div class="tts-status-empty">暂无状态。外部引擎请求、报错和回退会显示在这里。</div>';
+      : '<div class="tts-status-empty">暂无朗读记录。</div>';
   }
 
   function pushTtsStatus(message, level = "info") {
@@ -1624,7 +1585,10 @@
     serverPlayback = { token, label };
     recordingNotice(isSpeechPaused ? "服务端录音已暂停" : label);
     try {
-      await playEntryAudioChunks(recording.paths, token);
+      // Recordings without timing data can highlight their covered text as a single passage.
+      const passage = recording.excerpt || getSpeechEntryText(activeEntry);
+      const highlight = narrationHighlight()?.(prepareSpeechText(recordingText(passage)));
+      await playEntryAudioChunks(recording.paths, token, highlight);
       if (token === activeSpeechToken) {
         recordingNotice(recording.coverage === "full" ? "全文录音已播放完毕" : "片段试听结束 · 全文可用浏览器语音");
       }
@@ -1688,9 +1652,9 @@
     });
   }
 
-  async function playEntryAudioChunks(paths, token) {
+  async function playEntryAudioChunks(paths, token, onPlayback) {
     for (let index = 0; index < paths.length && token === activeSpeechToken; index += 1) {
-      await playAudioFile(paths[index], token, index < paths.length - 1);
+      await playAudioFile(paths[index], token, index < paths.length - 1, onPlayback);
     }
     finishSpeech(token);
   }
@@ -3521,7 +3485,7 @@
     const chunks = dialogueChunks(cleanText, source, dialogue);
     if (!chunks.length) return;
     beginSpeech();
-    const match = source && window.ATO_STORY_READING_HIGHLIGHT?.matchChunks(source.nodes);
+    const match = narrationHighlight(source);
     let prefixLength = prepareSpeechText(source?.prefix || "").length;
 
     try {
@@ -5202,7 +5166,11 @@
     return { sourceText, text, plan, plain };
   }
 
-  async function speakDeviceSegments(parts) {
+  function narrationHighlight(source) {
+    return window.ATO_STORY_READING_HIGHLIGHT?.matchChunks(source?.nodes || [storyText]);
+  }
+
+  async function speakDeviceSegments(parts, source) {
     const device = window.ATO_STORY_DEVICE_TTS;
     const token = ++activeSpeechToken;
     beginSpeech();
@@ -5232,17 +5200,49 @@
         recordingNotice("本段暂无可合成的正文");
         return false;
       }
-      let next = synthesize(chunks[0]);
+      const match = narrationHighlight(source);
+      let prefixLength = prepareSpeechText(source?.prefix || "").length;
+      const buffered = new Map();
+      let queued = 0;
+      const fill = index => {
+        // Keep the Worker fed while a clip is playing, without queuing the entire entry.
+        while (queued < Math.min(chunks.length, index + 3)) {
+          const clip = { ready: false };
+          clip.result = synthesize(chunks[queued]).then(result => {
+            clip.ready = Boolean(result.audio);
+            return result;
+          });
+          buffered.set(queued, clip);
+          queued += 1;
+        }
+      };
+      fill(0);
       for (let index = 0; index < chunks.length; index += 1) {
-        const { audio, error } = await next;
+        const clip = buffered.get(index);
+        const needsBuffer = index > 0 && !clip.ready;
+        if (needsBuffer) recordingNotice("本机合成 · 正在缓冲下一段…");
+        const { audio, error } = await clip.result;
         if (token !== activeSpeechToken) return false;
         if (error) throw error;
         if (!audio) return false;
-        if (index + 1 < chunks.length) next = synthesize(chunks[index + 1]);
+        const following = buffered.get(index + 1);
+        if (needsBuffer && following && !following.ready) {
+          recordingNotice("本机合成 · 正在缓冲下一段…");
+          await following.result;
+          if (token !== activeSpeechToken) return false;
+        }
+        buffered.delete(index);
+        fill(index + 1);
+        const { text } = chunks[index];
+        const highlight = match?.(text, prefixLength);
+        prefixLength = Math.max(0, prefixLength - text.length);
         const url = URL.createObjectURL(audio);
         try {
           await playAudioFile(url, token, index + 1 < chunks.length,
-            () => recordingNotice("本机合成 · 朗读 " + (index + 1) + "/" + chunks.length));
+            () => {
+              highlight?.();
+              recordingNotice("本机合成 · 朗读 " + (index + 1) + "/" + chunks.length);
+            });
         } finally {
           URL.revokeObjectURL(url);
         }
@@ -5267,7 +5267,7 @@
       const device = window.ATO_STORY_DEVICE_TTS;
       if (plan?.some(Array.isArray)) {
         return window.ATO_STORY_RULE_HIGHLIGHTS.playNarration(plan,
-          source => speakDeviceSegments([{ text: source.speech, slot: 0 }]));
+          source => speakDeviceSegments([{ text: source.speech, slot: 0 }], source));
       }
       const guide = deviceRecording || deviceGuideRequest;
       return speakDeviceSegments(Promise.resolve(guide).then(record => record && text
@@ -5538,6 +5538,7 @@
     if (event.data?.language || typeof event.data?.official === "boolean") applyStoryLanguage(event.data.language || event.data.official);
   });
   ttsUi.configButton.addEventListener("click", openTtsConfigModal);
+  document.querySelector(".tts-diagnostics").addEventListener("toggle", renderTtsStatus);
   ttsUi.engineSelect.addEventListener("change", (event) => {
     if (isSpeaking) stopSpeech();
     ttsConfig.activeEngine = event.target.value;
@@ -5548,11 +5549,6 @@
     saveTtsConfig();
     renderTtsStatus();
     pushTtsStatus(`已切换至 ${getEngineStatusLabel()}。`, "info");
-  });
-  document.querySelector("#ttsStatusToggle").addEventListener("click", () => {
-    ttsConfig.statusCollapsed = !ttsConfig.statusCollapsed;
-    saveTtsConfig();
-    renderTtsStatus();
   });
   ttsUi.cloneInput.addEventListener("change", () => {
     const file = ttsUi.cloneInput.files && ttsUi.cloneInput.files[0];

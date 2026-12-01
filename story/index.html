@@ -6,7 +6,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ATO 故事书跳转器</title>
-    <link rel="stylesheet" href="./assets/styles.css?v=20261130-server-audio" />
+    <link rel="stylesheet" href="./assets/styles.css?v=20261201-reading-playback" />
     <link rel="stylesheet" href="../api/cycle-theme.css" />
   <script src="../story/data/english-source-data.js?v=20261011-english4"></script>
   <script src="../assets/theme.js?v=20261114-light-sidebar1" defer></script>
@@ -16,9 +16,9 @@
   <link rel="stylesheet" href="./assets/rule-highlights.css?v=20261123-result-branches">
   <!-- Mobile composition is enabled only by the installed APK in portrait. -->
   <link rel="stylesheet" href="../assets/mobile/common.css?v=20261028-apk-portrait1">
-  <link rel="stylesheet" href="../assets/mobile/play.css?v=20261028-apk-portrait1">
+  <link rel="stylesheet" href="../assets/mobile/play.css?v=20261201-reading-playback">
   <script src="../assets/mobile/layout.js?v=20261028-apk-portrait1" defer></script>
-  <script src="../assets/mobile/play.js?v=20261028-apk-portrait1" defer></script>
+  <script src="../assets/mobile/play.js?v=20261201-reading-playback" defer></script>
   <style>
 .squad-story-status{position:sticky;top:0;z-index:20;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.5rem 1rem;background:var(--card,#fbf4e9);color:#372f25;border-bottom:1px solid #c1af95;font-size:.85rem}
 .squad-story-status a{color:inherit}
@@ -137,6 +137,11 @@
               <div id="ttsQuickConfig" class="tts-quick-config" aria-label="朗读设置"></div>
               <button id="storyRulesToggle" type="button" class="tts-btn" aria-pressed="true">规则高亮</button>
               <button id="entityBioToggle" type="button" class="entity-bio-toggle" aria-pressed="false" title="显示或隐藏人物小传">人物小传：关</button>
+              <button id="ttsConfigButton" type="button" class="tts-btn">引擎配置</button>
+              <details class="tts-diagnostics">
+                <summary>朗读记录</summary>
+                <div id="ttsStatusBody" class="tts-status-body"></div>
+              </details>
             </div>
           </details>
           <div hidden>
@@ -212,7 +217,7 @@
     <script src="./assets/main-record.js?v=1"></script>
     <script src="./assets/chapter-covers/runtime.js?v=2"></script>
     <script src="./assets/device-tts.js?v=2"></script>
-    <script src="./assets/app.js?v=20261130-device-tts"></script>
+    <script src="./assets/app.js?v=20261201-reading-playback"></script>
     <script src="./assets/centimanes.js?v=20261127-mapping-array"></script>
     <script src="./assets/cryptic/glyph-catalog.js?v=20261004-manual1"></script>
     <script src="./assets/cryptic/vendor/text-format.js?v=20261004-manual1"></script>

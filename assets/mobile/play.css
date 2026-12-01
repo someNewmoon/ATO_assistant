@@ -139,14 +139,6 @@
 :where(html.ato-apk-portrait) .source-story-reader-options .second-screen-mode-toggle input{width:20px;flex:0 0 20px}
 :where(html.ato-apk-portrait) .source-story-reader-options .entity-bio-toggle{min-height:44px}
 :where(html.ato-apk-portrait) .source-story-reader-options #ttsSpeed{width:100%;min-height:44px}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox{position:static;inset:auto;z-index:auto;width:100%;max-width:100%;margin:18px 0 0;box-shadow:none;background:var(--panel);color:var(--ink);border-color:var(--line)}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-status-head{flex-wrap:wrap;gap:7px;border-color:var(--line)}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-status-head strong{color:var(--accent-strong)}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-status-actions{flex-wrap:wrap;min-width:0}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-status-actions button{min-height:44px;background:var(--panel);color:var(--accent-strong);border:1px solid var(--line)}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-quick-config{grid-template-columns:minmax(0,1fr);min-width:0}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-quick-field{min-width:0}
-:where(html.ato-apk-portrait) .source-story-tools #ttsStatusBox .tts-quick-field select{max-width:100%;width:100%}
 :where(html.ato-apk-portrait) .source-story-tools .cryptic-module,
 :where(html.ato-apk-portrait) .source-story-tools .cryptic-body,
 :where(html.ato-apk-portrait) .source-story-tools .cent-fields{min-width:0;max-width:100%}

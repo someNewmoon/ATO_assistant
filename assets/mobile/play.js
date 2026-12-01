@@ -103,7 +103,7 @@
       ctx.move(readerActions, header);
     }
     const sheet = tools(ctx, 'story', '故事书跳转器 · 工具', line,
-      [sidebar, options, $('#ttsStatusBox')]);
+      [sidebar, options]);
     closeBeforeOverlay(ctx, sheet, '#ttsConfigButton');
     ctx.class(sidebar, 'source-story-sidebar');
     const text = $('#storyText');

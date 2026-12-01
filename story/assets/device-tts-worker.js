@@ -1,4 +1,6 @@
 const pack = new URL('../model-packs/kokoro-zh-int8-v1/', self.location.href);
+const splitModel = new URL(self.location.href).searchParams.get('pack') === 'parts';
+const model = new URL('model/onnx/model_int8.onnx', pack);
 const voices = ['zm_009', 'zf_001', 'zm_029', 'zm_010'];
 const fetchResource = self.fetch.bind(self);
 const cacheStorage = self.caches?.open('ato-story-kokoro-zh-int8-v1').catch(() => null);
@@ -20,10 +22,58 @@ self.fetch = async (input, options) => {
     if (request.url.endsWith('.onnx')) self.postMessage({ type: 'progress', status: 'cached' });
     return saved;
   }
-  const response = await fetchResource(request, { redirect: 'error' });
+  const response = splitModel && request.url === model.href
+    ? await fetchModelParts(request.signal)
+    : await fetchResource(request, { redirect: 'error' });
   if (response.ok && cache) void cache.put(request, response.clone()).catch(() => {});
   return response;
 };
+
+async function fetchModelParts(signal) {
+  const options = { redirect: 'error', signal };
+  const manifest = await fetchResource(model.href + '.json', options);
+  if (!manifest.ok) throw new Error('音色包索引无法下载');
+  const { parts, bytes } = await manifest.json();
+  const partSize = 20 * 1024 * 1024;
+  if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > 256 * 1024 * 1024
+      || parts !== Math.ceil(bytes / partSize)) {
+    throw new Error('音色包索引无效');
+  }
+
+  let index = 0;
+  let reader;
+  let read = 0;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      while (index < parts) {
+        if (!reader) {
+          const part = await fetchResource(model.href + '.' + index + '.bin', options);
+          if (!part.ok || !part.body) throw new Error('音色包分片无法下载');
+          reader = part.body.getReader();
+          read = 0;
+        }
+        const { value, done } = await reader.read();
+        if (!done) {
+          read += value.byteLength;
+          controller.enqueue(value);
+          return;
+        }
+        if (read !== Math.min(partSize, bytes - index * partSize)) throw new Error('音色包分片大小有误');
+        reader.releaseLock();
+        reader = null;
+        index += 1;
+      }
+      controller.close();
+    },
+    cancel(reason) {
+      return reader?.cancel(reason);
+    },
+  });
+  return new Response(stream, { headers: {
+    'Content-Type': 'application/octet-stream',
+    'Content-Length': String(bytes),
+  } });
+}
 
 function loadModel() {
   engine ||= (async () => {

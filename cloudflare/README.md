@@ -60,6 +60,8 @@ ATO_CARD_ART_DIR="/path/to/图片" ATO_STORY_SCAN_DIR="/path/to/官方扫描图�
 
 构建默认查找「线上故事加密库」同级的「官方扫描图库」。房主可用登录账号打开原书页，投屏凭证只能读取当前共享的扫描图。
 
+要在网页故事书提供本机朗读，构建时也需设置 `ATO_STORY_VOICE_DIR`，指向已验证的 Kokoro 普通话 INT8 音色包。Pages 构建只复制模型运行所需文件、声线对应和许可证，并将 ONNX 权重分成 20 MiB 静态分片。浏览器首次朗读时下载，随后本机缓存。该目录无需进入 Git，网页故事正文继续由现有加密库与授权接口提供。
+
 首次发布创建 Pages 项目，更新时跳过创建命令。先通过 `*.pages.dev` 地址验证页面和 `/api/health`、注册、登录及配装保存。确认准备切换域名后，在 Pages 添加 `moon.xuzizi.cn`，再在新网将 `moon` 的 CNAME 改到该 Pages 项目的默认地址。
 
 [Pages Service Binding](https://developers.cloudflare.com/pages/functions/bindings/#service-bindings) · [SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) · [Pages 子域名](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-subdomain)

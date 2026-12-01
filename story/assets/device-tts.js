@@ -1,6 +1,7 @@
 (function (root) {
   const pack = new URL('./model-packs/kokoro-zh-int8-v1/', root.location.href);
-  const workerUrl = new URL('./assets/device-tts-worker.js?v=4', root.location.href);
+  const workerUrl = new URL('./assets/device-tts-worker.js?v=5', root.location.href);
+  if (root.ATO_STORY_PARTS?.deviceVoice) workerUrl.searchParams.set('pack', 'parts');
   const requests = new Map();
   const guides = new Map();
   const clipCache = new Map();

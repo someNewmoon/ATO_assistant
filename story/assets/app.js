@@ -192,6 +192,9 @@
   const externalAudioCache = new Map();
   const externalAudioCacheMax = 90;
   const ttsStorageKey = "ato-story-tts-config-v1";
+  const hostedVoicePack = Boolean(window.ATO_STORY_PARTS?.deviceVoice);
+  const localVoicePreview = !hostedVoicePack && new URLSearchParams(location.search).get("localVoice") === "1";
+  const configureHostedVoice = document.documentElement.hasAttribute("data-hosted-story") && !localVoicePreview;
   const legacyDefaultTtsPrompts = [
     "用沉稳、清晰、略带史诗感的中文旁白朗读。",
     "用沧桑、带有史诗感的沉稳男声朗读。",
@@ -331,6 +334,7 @@
     },
   };
   let ttsConfig = loadTtsConfig();
+  if (openIsolatedVoiceReader()) return;
   const ttsUi = buildTtsUi();
 
   const moduleNames = [
@@ -1207,6 +1211,9 @@
         },
         local: { ...defaultTtsConfig.local, ...(saved.local || {}) },
       };
+      if (configureHostedVoice && (config.activeEngine === "server" || (config.activeEngine === "device" && !hostedVoicePack))) {
+        config.activeEngine = "browser";
+      }
       if (!config.cloud.baseUrl || /api\.mimo-v2\.com/i.test(config.cloud.baseUrl) || /127\.0\.0\.1:8788|localhost:8788/i.test(config.cloud.baseUrl)) {
         config.cloud.baseUrl = defaultTtsConfig.cloud.baseUrl;
       }
@@ -1231,14 +1238,23 @@
     localStorage.setItem(ttsStorageKey, JSON.stringify(ttsConfig));
   }
 
+  function openIsolatedVoiceReader() {
+    if (!hostedVoicePack || ttsConfig.activeEngine !== "device" || window.crossOriginIsolated) return false;
+    const url = new URL(location.href);
+    if (url.searchParams.get("localVoice") === "1") return false;
+    url.searchParams.set("localVoice", "1");
+    location.replace(url.href);
+    return true;
+  }
+
   function buildTtsUi() {
     const engineSelect = document.createElement("select");
     engineSelect.id = "ttsEngine";
     engineSelect.className = "tts-select";
     engineSelect.innerHTML = `
       <option value="browser">浏览器语音</option>
-      <option value="server">服务端录音</option>
-      <option value="device">下载音色包 · 本机合成</option>
+      ${configureHostedVoice ? "" : '<option value="server">服务端录音</option>'}
+      ${!configureHostedVoice || hostedVoicePack ? '<option value="device">下载音色包 · 本机合成</option>' : ""}
       <option value="offline">离线保存音频</option>
       <option value="local">本地部署</option>
       <option value="cloud">云端 API</option>
@@ -5356,7 +5372,8 @@
     } catch (error) {
       if (token !== activeSpeechToken) return false;
       device.cancel();
-      recordingNotice("本机合成不可用 · 可切换浏览器语音或服务端录音");
+      recordingNotice(configureHostedVoice ? "本机合成不可用 · 可切换浏览器语音"
+        : "本机合成不可用 · 可切换浏览器语音或服务端录音");
       pushTtsStatus("本机合成失败：" + String(error?.message || error).slice(0, 120), "warn");
       return false;
     } finally {
@@ -5646,12 +5663,13 @@
   ttsUi.engineSelect.addEventListener("change", (event) => {
     if (isSpeaking) stopSpeech();
     ttsConfig.activeEngine = event.target.value;
+    saveTtsConfig();
+    if (openIsolatedVoiceReader()) return;
     void refreshRecordingOptions();
     scheduleDevicePrewarm();
     ttsButton.disabled = ttsConfig.activeEngine === "browser" && !window.speechSynthesis
       && !(window.ATOAndroid && typeof window.ATOAndroid.speakStoryText === "function");
     syncVoiceSelect();
-    saveTtsConfig();
     renderTtsStatus();
     pushTtsStatus(`已切换至 ${getEngineStatusLabel()}。`, "info");
   });

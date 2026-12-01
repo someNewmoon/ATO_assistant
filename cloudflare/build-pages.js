@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { aibpImageIndex, collectHostedArt, roomCardArt } from './hosted-card-art.js';
 import { buildBattleRoom } from './build-battle-room.js';
 import { buildHostedStory } from './build-hosted-story.js';
+import { buildStoryVoice } from './build-story-voice.js';
 import { storyScanFilename } from './worker/story-scans.js';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -60,6 +61,7 @@ const roomIcons = new Set([
   'aibp/room-dice-art/dodge.webp',
 ]);
 
+const voiceRoot = process.env.ATO_STORY_VOICE_DIR;
 const staging = await mkdtemp(join(directory, '.pages-'));
 try {
   for (const [file, source] of sourceFiles) {
@@ -77,17 +79,29 @@ try {
   const paths = [...sourceFiles.keys()].sort();
   const { images: gearCards } = JSON.parse(await readFile(join(repo, 'technology/gear_card_images.json'), 'utf8'));
   await writeFile(join(staging, 'aibp/room-card-art.json'), JSON.stringify(roomCardArt(paths, gearCards)));
+  const headers = [];
   if (hosted.length) {
     await writeFile(join(staging, 'api/aibp-image-index.php'), JSON.stringify(aibpImageIndex(paths)));
-    await writeFile(join(staging, '_headers'), [
+    headers.push(
       '/*.svg',
       "  Content-Security-Policy: sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
       '  X-Content-Type-Options: nosniff',
       '/api/aibp-image-index.php',
       '  Content-Type: application/json; charset=utf-8',
       '',
-    ].join('\n'));
+    );
   }
+  const voiceFiles = voiceRoot ? await buildStoryVoice(staging, resolve(voiceRoot)) : 0;
+  if (voiceFiles) {
+    headers.push(
+      '/story/assets/device-tts-worker.js',
+      '  Cross-Origin-Embedder-Policy: require-corp',
+      '/story/model-packs/kokoro-zh-int8-v1/*',
+      '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+    );
+  }
+  if (headers.length) await writeFile(join(staging, '_headers'), headers.join('\n'));
   // The source directory may contain a secret. Copy only the five encrypted books.
   const storyRoot = process.env.ATO_STORY_LIBRARY_DIR
     || (imageRoot && join(dirname(imageRoot), '线上故事加密库'));
@@ -130,12 +144,13 @@ try {
         await writeFile(join(scanDest, 'index.json'), scanIndex);
         console.log('官方扫描图 · ' + scans.size);
       }
-      if (sourceFiles.size + 10 + scans.size + Object.values(parts).reduce((sum, count) => sum + count, 0) > 20000) {
+      if (sourceFiles.size + 10 + voiceFiles + scans.size + Object.values(parts).reduce((sum, count) => sum + count, 0) > 20000) {
         throw new Error('Pages 免费版文件数上限为 20,000。');
       }
-      await buildHostedStory(staging, { version, parts, scanIndex: Boolean(scanIndex) });
+      await buildHostedStory(staging, { version, parts, scanIndex: Boolean(scanIndex), deviceVoice: Boolean(voiceFiles) });
     }
   }
+  if (sourceFiles.size + 9 + voiceFiles > 20000) throw new Error('Pages 免费版文件数上限为 20,000。');
   await buildBattleRoom(staging, repo);
   await addCampaignShell(staging);
   const gitVersion = execFileSync('git', ['describe', '--abbrev=0', '--match', 'v[0-9]*'], {
@@ -143,7 +158,7 @@ try {
   }).trim().replace(/^v/, '');
   await writeFile(join(staging, 'assets/update/app-version.js'), `window.ATO_APP_VERSION = ${JSON.stringify(gitVersion)};\n`);
   await writeFile(join(staging, '_routes.json'), JSON.stringify({
-    version: 1, include: ['/api/health', '/api/campaign-state.php', '/api/battle-room/*', '/api/app-update.php', '/briefing/api.php'], exclude: [],
+    version: 1, include: ['/api/health', '/api/campaign-state.php', '/api/battle-room/*', '/api/app-update.php', '/briefing/api.php', ...(voiceFiles ? ['/story/', '/story/index.html'] : [])], exclude: [],
   }));
   // Pages uses 404.html to distinguish multi-page sites from SPA fallback.
   await writeFile(join(staging, '404.html'), '<!doctype html><meta charset=utf-8><title>找不到页面</title><p>找不到页面</p><a href="/">返回主控台</a>');

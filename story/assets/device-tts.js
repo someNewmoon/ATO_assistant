@@ -3,6 +3,8 @@
   const workerUrl = new URL('./assets/device-tts-worker.js?v=3', root.location.href);
   const requests = new Map();
   const guides = new Map();
+  const clipCache = new Map();
+  const pendingClips = new Map();
   let worker;
   let generation = 0;
   let counter = 0;
@@ -46,11 +48,41 @@
     });
   }
 
+  function synthesizeCached(text, slot, onProgress) {
+    const key = JSON.stringify([slot, text]);
+    if (clipCache.has(key)) {
+      const clip = clipCache.get(key);
+      clipCache.delete(key);
+      clipCache.set(key, clip);
+      return Promise.resolve(clip);
+    }
+    const pending = pendingClips.get(key);
+    if (pending) {
+      if (onProgress) pending.onProgress = onProgress;
+      return pending.promise;
+    }
+
+    const requestedGeneration = generation;
+    const job = { onProgress };
+    job.promise = root.ATO_STORY_DEVICE_TTS.synthesize(text, slot, data => job.onProgress?.(data))
+      .then(clip => {
+        if (!clip || requestedGeneration !== generation) return null;
+        clipCache.set(key, clip);
+        if (clipCache.size > 36) clipCache.delete(clipCache.keys().next().value);
+        return clip;
+      }).finally(() => {
+        if (pendingClips.get(key) === job) pendingClips.delete(key);
+      });
+    pendingClips.set(key, job);
+    return job.promise;
+  }
+
   function cancel() {
     generation += 1;
     worker?.postMessage({ type: 'cancel', generation });
     for (const request of requests.values()) request.resolve(null);
     requests.clear();
+    pendingClips.clear();
     progress = null;
   }
 
@@ -148,6 +180,7 @@
       const current = position();
       while (playingClip < clips.length && current >= clips[playingClip].end) {
         clips[playingClip].buffer = null;
+        clips[playingClip].rendered = null;
         playingClip += 1;
       }
       if (playingClip === clips.length) {
@@ -169,12 +202,20 @@
       if (clock !== null) frame = root.requestAnimationFrame(tick);
     }
 
+    function renderPending() {
+      for (let index = nextToSchedule; index < clips.length; index++) {
+        const clip = clips[index];
+        if (clip.rendered?.rate !== rate) {
+          clip.rendered = { rate, buffer: root.ATO_STORY_DEVICE_DSP.stretchBuffer(context, clip.buffer, rate) };
+        }
+      }
+    }
+
     function schedule() {
       for (; nextToSchedule < clips.length; nextToSchedule += 1) {
         const clip = clips[nextToSchedule];
         const node = context.createBufferSource();
-        node.buffer = clip.buffer;
-        node.playbackRate.value = rate;
+        node.buffer = clip.rendered.buffer;
         node.connect(context.destination);
         scheduled.add(node);
         node.onended = () => {
@@ -182,7 +223,7 @@
           node.disconnect();
           update();
         };
-        node.start(clock + Math.max(0, clip.start - offset) / rate, Math.max(0, offset - clip.start));
+        node.start(clock + Math.max(0, clip.start - offset) / rate, Math.max(0, offset - clip.start) / rate);
       }
     }
 
@@ -203,10 +244,12 @@
             && (bufferedClips < minClips || remaining / rate < reserve)) return;
         needsReserve = false;
         hasPlayed = true;
+        renderPending();
         clock = context.currentTime + 0.04;
         schedule();
         frame = root.requestAnimationFrame(tick);
       } else {
+        renderPending();
         schedule();
       }
     }
@@ -255,5 +298,6 @@
     return { append, end, setPaused, setRate, stop, done };
   }
 
-  root.ATO_STORY_DEVICE_TTS = { synthesize, cancel, guide, segments, hasCachedModel, createPlayback };
+  root.ATO_STORY_DEVICE_TTS = { synthesize, synthesizeCached, cancel, guide, segments, hasCachedModel,
+    isWarm: () => packUsed, createPlayback };
 })(window);

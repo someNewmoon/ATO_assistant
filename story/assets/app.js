@@ -257,6 +257,10 @@
   let serverRecording = null;
   let deviceRecording = null;
   let deviceGuideRequest;
+  let deviceSynthesisToken = null;
+  let devicePrewarmTimer;
+  let devicePrewarming = false;
+  let pendingDeviceJump;
   let devicePlayback;
   let recordingOptionsRequest = 0;
   let serverPlayback;
@@ -1538,6 +1542,15 @@
     notice.hidden = !message;
   }
 
+  async function matchDeviceGuide(entry) {
+    if (storyVersion !== "官方版") return null;
+    const text = recordingText(getSpeechEntryText(entry));
+    if (!text) return null;
+    const roles = await window.ATO_STORY_DEVICE_TTS.guide(entryBookId(entry));
+    const annotation = roles?.[entry.key];
+    return annotation?.hash === recordingHash(text) ? { text, ...annotation } : null;
+  }
+
   async function refreshRecordingOptions() {
     const revision = ++recordingOptionsRequest;
     serverRecording = null;
@@ -1551,12 +1564,7 @@
       button.textContent = "本机合成片段";
       const device = window.ATO_STORY_DEVICE_TTS;
       recordingNotice("正在检查本机音色包…");
-      const text = recordingText(getSpeechEntryText(entry));
-      deviceGuideRequest = storyVersion === "官方版" && text
-        ? device.guide(entryBookId(entry)).then(roles => {
-          const annotation = roles?.[entry.key];
-          return annotation?.hash === recordingHash(text) ? { text, ...annotation } : null;
-        }) : Promise.resolve(null);
+      deviceGuideRequest = matchDeviceGuide(entry);
       const [cached, annotation] = await Promise.all([device.hasCachedModel(), deviceGuideRequest]);
       if (revision !== recordingOptionsRequest || activeEntry !== entry || ttsConfig.activeEngine !== "device") return;
       const prefix = cached ? "本机模型已缓存" : "首次朗读下载约 160 MB";
@@ -1697,6 +1705,7 @@
     window.ATO_STORY_READING_HIGHLIGHT?.clear();
     if (serverPlayback?.token === activeSpeechToken) recordingNotice("服务端录音已停止");
     if (isSpeaking && ttsConfig.activeEngine === "device") recordingNotice("本机朗读已停止");
+    deviceSynthesisToken = null;
     window.ATO_STORY_DEVICE_TTS?.cancel();
     devicePlayback?.stop();
     devicePlayback = null;
@@ -3313,7 +3322,67 @@
   function prewarmJumpTarget(id, options = {}) {
     const entry = preferredEntry(currentBook(), id, options);
     if (!entry) return;
-    prewarmEntryStart(entry);
+    if (ttsConfig.activeEngine === "device") {
+      if (sameDeviceStory(activeEntry, entry)) scheduleDevicePrewarm(entry);
+    } else {
+      prewarmEntryStart(entry);
+    }
+  }
+
+  function sameDeviceStory(source, target) {
+    return source && target && source.key !== target.key
+      && entryBookId(source) === entryBookId(target)
+      && source.chapterKey === target.chapterKey
+      && (!source.encounterKey || !target.encounterKey || source.encounterKey === target.encounterKey);
+  }
+
+  function scheduleDevicePrewarm(target) {
+    if (ttsConfig.activeEngine !== "device" || !window.ATO_STORY_DEVICE_TTS?.isWarm()) return;
+    if (target) pendingDeviceJump = { source: activeEntry, target };
+    window.clearTimeout(devicePrewarmTimer);
+    devicePrewarmTimer = window.setTimeout(() => void prewarmDeviceLinks(), target ? 120 : 500);
+  }
+
+  async function prewarmDeviceLinks() {
+    const device = window.ATO_STORY_DEVICE_TTS;
+    const source = activeEntry;
+    const version = storyVersion;
+    const canPrewarm = () => source === activeEntry && version === storyVersion
+      && ttsConfig.activeEngine === "device" && deviceSynthesisToken === null && !document.hidden;
+    if (!source || devicePrewarming || !canPrewarm()) return;
+
+    const preferred = pendingDeviceJump?.source === source ? pendingDeviceJump.target : null;
+    pendingDeviceJump = null;
+    const automatic = Array.from(storyText.querySelectorAll(".jump-link[data-id]"))
+      .filter(button => !button.closest(".story-outcome"))
+      .map(button => preferredEntry(currentBook(), button.dataset.id, { chapterHint: button.dataset.chapterHint }));
+    for (const id of Array.isArray(source.links) ? source.links : []) {
+      automatic.push(preferredEntry(currentBook(), id, { chapterKey: source.chapterKey, encounterKey: source.encounterKey }));
+    }
+    const targets = new Map();
+    for (const entry of [preferred, ...automatic]) {
+      if (sameDeviceStory(source, entry)) targets.set(entry.key, entry);
+      if (targets.size === 2) break;
+    }
+
+    devicePrewarming = true;
+    try {
+      for (const entry of targets.values()) {
+        if (!canPrewarm() || pendingDeviceJump) break;
+        const guide = await matchDeviceGuide(entry);
+        const parts = guide ? device.segments(guide.text, guide.spans) : [{ text: getSpeechEntryText(entry), slot: 0 }];
+        const chunks = deviceSpeechChunks(parts).slice(0, entry.key === preferred?.key ? 4 : 3);
+        for (const { text, slot } of chunks) {
+          if (!canPrewarm() || pendingDeviceJump) return;
+          if (!await device.synthesizeCached(text, slot)) return;
+        }
+      }
+    } catch {
+      // The regular reader can retry if the player follows this link.
+    } finally {
+      devicePrewarming = false;
+      if (pendingDeviceJump || activeEntry !== source) scheduleDevicePrewarm();
+    }
   }
 
   async function previewCloudVoices() {
@@ -4437,6 +4506,8 @@
     renderLinkPanel(entry);
     renderResults(searchEntries(searchInput.value));
     syncUrlToEntry(entry);
+    if (pendingDeviceJump?.source !== entry) pendingDeviceJump = null;
+    scheduleDevicePrewarm();
     if (["offline", "cloud", "local"].includes(ttsConfig.activeEngine)) {
       window.setTimeout(() => {
         ensureStoryAudioManifest().then(() => prewarmLinkedEntries(entry));
@@ -5177,9 +5248,16 @@
     return window.ATO_STORY_READING_HIGHLIGHT?.matchChunks(source?.nodes || [storyText]);
   }
 
+  function deviceSpeechChunks(parts) {
+    return parts.filter(part => /[\p{L}\p{N}]/u.test(part.text))
+      .flatMap(({ text, slot }) => createSpeechChunks(prepareSpeechText(text))
+        .flatMap(chunk => splitLongSpeechPart(chunk, 78)).map(text => ({ text, slot })));
+  }
+
   async function speakDeviceSegments(parts, source) {
     const device = window.ATO_STORY_DEVICE_TTS;
     const token = ++activeSpeechToken;
+    deviceSynthesisToken = token;
     beginSpeech();
     recordingNotice("正在准备本机合成…");
     let modelFromCache = false;
@@ -5222,9 +5300,7 @@
       devicePlayback = player;
       const segments = await parts;
       if (token !== activeSpeechToken) return false;
-      const chunks = segments.filter(part => /[\p{L}\p{N}]/u.test(part.text))
-        .flatMap(({ text, slot }) => createSpeechChunks(prepareSpeechText(text))
-          .flatMap(chunk => splitLongSpeechPart(chunk, 78)).map(text => ({ text, slot })));
+      const chunks = deviceSpeechChunks(segments);
       total = chunks.length;
       if (!total) {
         recordingNotice("本段暂无可合成的正文");
@@ -5239,13 +5315,15 @@
       });
       showBuffering();
       for (const { text, slot } of chunks) {
-        const clip = await device.synthesize(text, slot, showProgress);
+        const clip = await device.synthesizeCached(text, slot, showProgress);
         if (token !== activeSpeechToken || !clip) return false;
         await player.append(clip);
         if (token !== activeSpeechToken) return false;
         prepared += 1;
         if (buffering) showBuffering();
       }
+      deviceSynthesisToken = null;
+      scheduleDevicePrewarm();
       player.end();
       if (!await player.done || token !== activeSpeechToken) return false;
       recordingNotice("本机合成朗读结束");
@@ -5257,6 +5335,7 @@
       pushTtsStatus("本机合成失败：" + String(error?.message || error).slice(0, 120), "warn");
       return false;
     } finally {
+      if (deviceSynthesisToken === token) deviceSynthesisToken = null;
       player?.stop();
       if (devicePlayback === player) devicePlayback = null;
       finishSpeech(token);
@@ -5545,6 +5624,7 @@
     if (isSpeaking) stopSpeech();
     ttsConfig.activeEngine = event.target.value;
     void refreshRecordingOptions();
+    scheduleDevicePrewarm();
     ttsButton.disabled = ttsConfig.activeEngine === "browser" && !window.speechSynthesis
       && !(window.ATOAndroid && typeof window.ATOAndroid.speakStoryText === "function");
     syncVoiceSelect();

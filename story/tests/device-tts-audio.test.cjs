@@ -31,6 +31,7 @@ function setup(rate = 1) {
     }
   }
   const window = {
+    ATO_STORY_DEVICE_DSP: { stretchBuffer: (_context, buffer, speed) => ({ duration: buffer.duration / speed }) },
     AudioContext, location: { href: "http://localhost/story/" },
     requestAnimationFrame(callback) { frames.set(++id, callback); return id; },
     cancelAnimationFrame(frame) { frames.delete(frame); },
@@ -94,9 +95,65 @@ test("暂停和切倍速保留已读位置，停止取消已经排程的音频",
   advance(5);
   assert.equal(starts.length, 3);
   player.setPaused(false);
-  assert.deepEqual(starts[3], { when: 5.04, offset: 2, duration: 10, rate: 2 });
+  assert.deepEqual(starts[3], { when: 5.04, offset: 1, duration: 5, rate: 1 });
   assert.equal(starts[4].when, 9.04);
   player.stop();
   assert.equal(active.size, 0);
   assert.equal(await player.done, false);
+});
+
+test("所有倍速缩短 PCM 时间，同时保持原始声波基频", () => {
+  const window = {};
+  vm.runInNewContext(readFileSync(path.join(__dirname, "../assets/device-tts-dsp.js"), "utf8"), { window });
+  const sampleRate = 48000;
+  const frequency = 196;
+  const input = {
+    numberOfChannels: 1, length: sampleRate * 3, sampleRate,
+    getChannelData: () => Float32Array.from({ length: sampleRate * 3 }, (_, index) =>
+      Math.sin(2 * Math.PI * frequency * index / sampleRate)),
+  };
+  const context = {
+    createBuffer: (_channels, length) => ({
+      length,
+      copyToChannel(samples) { this.samples = samples; },
+    }),
+  };
+  const { stretchBuffer } = window.ATO_STORY_DEVICE_DSP;
+  assert.equal(stretchBuffer(context, input, 1), input);
+  for (const rate of [1.25, 1.5, 1.75, 2]) {
+    const output = stretchBuffer(context, input, rate);
+    assert.equal(output.length, Math.round(input.length / rate));
+    const from = Math.round(0.15 * sampleRate);
+    const to = output.length - from;
+    let periods = 0;
+    for (let index = from; index < to; index++) {
+      if (output.samples[index - 1] < 0 && output.samples[index] >= 0) periods++;
+    }
+    assert.ok(Math.abs(periods * sampleRate / (to - from) - frequency) < 2);
+  }
+});
+
+test("预热与朗读共享音频，同文不同声区分，跳转取消后仍可用已完成音频", async () => {
+  const window = { location: { href: "http://localhost/story/" } };
+  vm.runInNewContext(source, { window, URL });
+  const device = window.ATO_STORY_DEVICE_TTS;
+  const jobs = [];
+  device.synthesize = (text, slot) => new Promise(resolve => jobs.push({ text, slot, resolve }));
+  const warm = device.synthesizeCached("甲", 1);
+  assert.equal(device.synthesizeCached("甲", 1), warm);
+  const firstClip = {};
+  jobs[0].resolve(firstClip);
+  assert.equal(await warm, firstClip);
+  const abandoned = device.synthesizeCached("甲", 2);
+  device.cancel();
+  const fresh = device.synthesizeCached("甲", 2);
+  assert.notEqual(abandoned, fresh);
+  jobs[1].resolve({});
+  const secondClip = {};
+  jobs[2].resolve(secondClip);
+  assert.equal(await abandoned, null);
+  assert.equal(await fresh, secondClip);
+  assert.equal(await device.synthesizeCached("甲", 1), firstClip);
+  assert.equal(await device.synthesizeCached("甲", 2), secondClip);
+  assert.equal(jobs.length, 3);
 });

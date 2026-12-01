@@ -320,7 +320,7 @@ body[data-cycle="c1"]:not([data-theme-dark]) #appShell #nextDayButton:disabled {
   --art-sidebar-width: 86px;
 }
 #appShell.art-dashboard-shell {
-  --art-sidebar-edge: max(10px, calc((100vw - 1440px) / 2 + 14px));
+  --art-sidebar-edge: 14px;
   padding-inline-start: calc(var(--art-sidebar-width) + 28px);
 }
 body.art-module-shell {
@@ -779,6 +779,7 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
   #appShell.art-dashboard-shell > .voyage-chronicle { margin-bottom: 65px; }
 }
 @media screen and (min-width: 1100px) {
+  #appShell.art-dashboard-shell { margin-inline-start: 0; }
   :is(#appShell.art-dashboard-shell, body.art-module-shell) { --art-sidebar-width: 165px; }
   .art-sidebar { padding: 12px 8px; gap: 6px; }
   .art-wordmark { display: block; text-align: start; letter-spacing: .15em; }

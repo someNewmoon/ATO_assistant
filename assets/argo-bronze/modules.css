@@ -111,3 +111,67 @@
     box-shadow: inset 0 -2px var(--bronze-selected);
   }
 }
+
+/* Turn, target and command use different silhouettes as well as different colours. */
+@media screen {
+  #battleRoom .room-turn-window {
+    background: var(--engraving), #f2e6cd;
+    color: #34291f;
+    border: 1px solid #9c7f46;
+    box-shadow: 0 0 0 3px #29241c,0 0 0 4px #958151,0 12px 32px #15120e66;
+  }
+  #battleRoom .room-turn-window > summary {
+    background: url("./meander.svg") left bottom / 34px 10px repeat-x,var(--bronze);
+    color: #ffebb8;
+    padding: .75rem 1rem 1.1rem;
+    font-size: 1.12rem;
+  }
+  .room-style-dock .room-turn-caption {
+    padding: .35rem .75rem;
+    border-inline-start: 4px double #e5bc68;
+    background: var(--engraving),linear-gradient(95deg,#56452e,#27221b);
+  }
+  #battleRoom .room-style-ai-progress { gap: .35rem; padding-block: .4rem; }
+  #battleRoom .room-style-ai-progress > li { font: 600 .8rem/1.5 system-ui,sans-serif; color: #534634; border-color: #b1a081; }
+  #battleRoom .room-style-ai-progress > [aria-current="step"] {
+    color: #ffedbc;
+    background: var(--bronze);
+    border-color: #957236;
+    box-shadow: inset 0 -3px #e5b65c;
+  }
+  #battleRoom .room-selected-target,
+  #battleRoom [data-priority-seat][aria-pressed="true"] {
+    border: 1px solid #a45332;
+    border-inline: 4px double #ad6245;
+    color: #482515;
+    background: var(--engraving),linear-gradient(100deg,#e8c4a6,#f3e6d2);
+  }
+  #battleRoom .room-selected-target {
+    display: flex;
+    gap: .65rem;
+    align-items: center;
+    margin: .6rem 0;
+    padding: .45rem .65rem;
+  }
+  #battleRoom .room-selected-target img { width: 2.35rem; height: 2.35rem; object-fit: cover; border: 1px solid #925438; }
+  #battleRoom .room-selected-target span { display: block; font: 650 .8rem/1.4 system-ui,sans-serif; }
+  #battleRoom .room-selected-target strong { display: block; font: 700 1.1rem/1.45 var(--folio-serif); }
+  #battleRoom .room-ai-step { color: #33291f; background: var(--engraving),#f7efdd; padding: .65rem; }
+  #battleRoom .room-ai-step > strong { color: #503820; font-size: 1.05rem; }
+  #battleRoom .room-ai-step p { font-size: .94rem; line-height: 1.55; }
+  #battleRoom .room-turn-window :is(.room-ai-move-actions,.room-ai-defense,.room-turn-controls) > button:not(:disabled,[data-turn-action="turn-undo"],[data-turn-action="ai-face"]) {
+    background: var(--engraving),linear-gradient(115deg,#244b42,#20362e);
+    border: 1px solid #657e66;
+    box-shadow: inset 0 0 0 2px #2f483f,inset 0 0 0 3px #c5bc8f;
+    color: #fff5df;
+    font-weight: 700;
+    padding: .5rem .8rem;
+  }
+  #battleRoom .room-turn-window .room-ai-route-options button[aria-pressed="true"] {
+    background: var(--engraving),#ecdfbd;
+    color: #372c1a;
+    border-color: #87652d;
+    box-shadow: inset 3px 0 #8d692d;
+  }
+  #battleRoom .room-turn-window button:focus-visible { outline: 3px solid #936019; outline-offset: 2px; }
+}

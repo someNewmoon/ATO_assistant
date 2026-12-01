@@ -1136,7 +1136,8 @@
             + '>结算击退／推斥／拖拽</button>';
         }
         if (resolving && Number.isInteger(turn.aiTarget)) {
-          guidance += '<p>本次目标：<b>' + escape(state.heroes[turn.aiTarget]?.name || '') + '</b></p>';
+          guidance += '<div class="room-selected-target">' + rollAvatar(turn.aiTarget)
+            + '<div><span>本次目标</span><strong>' + escape(state.heroes[turn.aiTarget]?.name || '') + '</strong></div></div>';
           if (turn.aiMovement) {
             guidance += aiMovementResult(turn.aiMovement, host, action);
           } else if (turn.aiManualMovementEnded) {

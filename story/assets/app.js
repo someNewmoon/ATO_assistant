@@ -1259,6 +1259,7 @@
       <option value="local">本地部署</option>
       <option value="cloud">云端 API</option>
     `;
+    engineSelect.value = ttsConfig.activeEngine;
 
     const configButton = document.querySelector("#ttsConfigButton");
 

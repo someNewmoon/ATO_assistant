@@ -61,7 +61,14 @@ const roomIcons = new Set([
   'aibp/room-dice-art/dodge.webp',
 ]);
 
-const voiceRoot = process.env.ATO_STORY_VOICE_DIR;
+const voiceRoot = process.env.ATO_STORY_VOICE_DIR
+  || (imageRoot && await lstat(join(dirname(imageRoot), '故事音色包')).then(
+    info => info.isDirectory() ? join(dirname(imageRoot), '故事音色包') : '',
+    error => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    },
+  ));
 const staging = await mkdtemp(join(directory, '.pages-'));
 try {
   for (const [file, source] of sourceFiles) {

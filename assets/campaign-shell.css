@@ -798,3 +798,139 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
     background-image: linear-gradient(110deg, #241e15ed, #30261996), var(--voyage-scene);
   }
 }
+
+/* Cycle I archive plate. Keep scene-dependent voyage art on the daily folio. */
+@media screen {
+  body[data-cycle="c1"]:has(#appShell:not([hidden])) {
+    background: url("./argo-bronze/grain.svg"), radial-gradient(ellipse at 80% 0%, #453b28, #1e1b15 68%);
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell {
+    --bronze-grain: url("./argo-bronze/grain.svg");
+    --bronze-rule: #887247;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    position: relative;
+    align-items: center;
+    padding: clamp(22px, 3vw, 48px);
+    background: linear-gradient(90deg,#19160e50,transparent 68%), url("./argo-bronze/labyrinth-archive.webp") center / cover;
+    border: 1px solid #b39761;
+    outline: 1px solid #5b4930;
+    outline-offset: 3px;
+    box-shadow: 0 10px 24px #100d086b, inset 0 0 0 4px #241e1852;
+    margin-block: 20px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal)::before {
+    content: "";
+    position: absolute;
+    inset: 5px 7px;
+    background: url("./argo-bronze/meander.svg") left top / 36px 10px repeat-x,
+                url("./argo-bronze/meander.svg") left bottom / 36px 10px repeat-x;
+    opacity: .78;
+    pointer-events: none;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card {
+    display: grid;
+    align-self: center;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px;
+    background: var(--bronze-grain), linear-gradient(135deg,#3e3526,#211d16 68%);
+    box-shadow: inset 0 0 0 3px #211b14,inset 0 0 0 4px #837048,3px 4px 0 #211b1599;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-jump-form {
+    display: grid;
+    grid-template-columns: minmax(3em, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar #dayInput {
+    width: 100%;
+    font-size: clamp(36px, 4vw, 62px);
+    line-height: 1;
+    text-align: center;
+    border-bottom: 1px solid #8f784a;
+    color: #f7d989;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card { width: min(100%, 242px); }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-actions {
+    grid-column: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell :is(.topbar,.art-date-controls,.date-track-panel .panel-head) button.secondary {
+    border: 1px solid #8a734b;
+    background: var(--bronze-grain), linear-gradient(#403729,#29231a);
+    color: #f2dfb2;
+    border-radius: 1px;
+    box-shadow: inset 0 1px #ad925839;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .day-actions button {
+    padding-inline: 5px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .topbar button:disabled {
+    color: #c0b59f;
+    background: #36322b;
+    border-color: #655b4a;
+  }
+  body[data-cycle="c1"] #appShell .art-sidebar {
+    background: var(--bronze-grain), linear-gradient(155deg,#353025,#1d1a14 40%,#272219);
+    box-shadow: inset -3px 0 #17150f,inset -4px 0 #665538;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell .title-cycle-control select {
+    background: #322a1e;
+    color: #f4dfad;
+    border: 1px solid #857047;
+    padding: 7px;
+  }
+  body[data-cycle="c1"] #appShell .date-track-panel {
+    background: var(--bronze-grain), linear-gradient(115deg,#302a1e,#211f18);
+    box-shadow: inset 0 0 0 3px #201b14,0 5px 12px #100f0b55;
+  }
+  body[data-cycle="c1"] #appShell .date-track-panel > .panel-head { background: transparent; }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    background: var(--bronze-grain), linear-gradient(145deg,#393122,#272219);
+    box-shadow: inset 0 1px #a5906333,1px 2px #120f0a;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    background: var(--bronze-grain), linear-gradient(145deg,#5a492c,#392e1c);
+    box-shadow: inset 0 -3px #d9b770;
+  }
+  body[data-cycle="c1"] #appShell #dateTrackList .current .date-track-day::before {
+    content: "◇";
+    margin-inline-end: .35em;
+    font-size: .72em;
+  }
+  body[data-cycle="c1"] #appShell .date-track-panel h2::after {
+    content: "";
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 12px;
+    width: 60px;
+    height: 10px;
+    background: url("./argo-bronze/meander.svg") repeat-x;
+    opacity: .74;
+  }
+}
+@media screen and (min-width: 1100px) and (min-height: 740px) {
+  body[data-cycle="c1"] #appShell .art-sidebar-settings::before {
+    content: "";
+    position: absolute;
+    bottom: 58px;
+    left: 12%;
+    width: 76%;
+    height: 74px;
+    background: url("./argo-bronze/engraved-ship.svg") center / contain no-repeat;
+    pointer-events: none;
+  }
+}
+@media screen and (max-width: 780px) {
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar:has(.voyage-journal) {
+    background-position: 60% center;
+    background-image: linear-gradient(90deg,#18140fe0,#221a1240),url("./argo-bronze/labyrinth-archive.webp");
+    align-items: stretch;
+    padding: 24px 14px;
+  }
+  body[data-cycle="c1"] #appShell.art-dashboard-shell > header.topbar .day-card { width: 100%; }
+}

@@ -17,7 +17,7 @@ import forced from '../aibp/forced-movement.js';
 // Exercise the real Worker reducers; only the Cloudflare base class is replaced.
 // Run: cd cloudflare && node --test battle-rules.test.mjs
 const bundled = await build({
-  stdin: { contents: `export { BattleRoom } from './worker/battle-room.js';
+  stdin: { contents: `export { BattleRoom, createBattleRoom } from './worker/battle-room.js';
     export { createTrauma, applyTrauma, traumaView } from './worker/room-trauma.js';
     export { applySquad, syncCampaignStock } from './worker/room-squad.js';
     export { setupRoomBoard } from './worker/board.js';
@@ -53,6 +53,24 @@ function resolve(r, operation = 'bottom') {
   applyTrauma(r, player, { type: 'trauma-resolve', seat: 0, draw: r.trauma.drawn.at(-1).id, operation }, random);
 }
 const reducer = Object.create(BattleRoom.prototype);
+
+test('桌战新开远程席位取所选英雄当前存档的初始三曲盘', async () => {
+  const campaign = { sections: {
+    dashboard: { activeProfileId: 'current', profiles: { current: { activeCycleId: 'c1' } } },
+    heroes: { users: {
+      current: { heroes: [{ id: 'h1', triskelion: { fury: '4', fate: 2, danger: 6 } }, { id: 'h2' }] },
+      other: { heroes: [{ id: 'h1', triskelion: { rage: 9, fate: 9, danger: 9 } }] },
+    } },
+  } };
+  const env = { BATTLE_ROOMS: { getByName: () => ({ fetch: (_, options) => JSON.parse(options.body) }) } };
+  const table = { tableRemote: true, projection: { apostle: 'HEKATON' } };
+  const open = (hero, config) => api.createBattleRoom(env, campaign, { heroIds: [hero], ...config });
+  assert.deepEqual((await open('h1', table)).heroes[0].stats, { rage: 4, fate: 2, danger: 6 });
+  assert.deepEqual((await open('h2', table)).heroes[0].stats, { rage: 0, fate: 0, danger: 0 });
+  const squad = await open('h1', { squad: true });
+  assert.deepEqual(squad.heroes[0].stats, { rage: 0, fate: 0, danger: 0 });
+  assert.deepEqual(squad.heroes[0].storyStats, { rage: 4, fate: 2, danger: 6 });
+});
 
 test('实体桌战远程席位由队员掷骰和改状态，房主只能同步牌面及关闭', () => {
   const r = room();

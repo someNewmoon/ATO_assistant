@@ -120,7 +120,10 @@ export async function createBattleRoom(env, campaign, payload, owner) {
         patternIds: inventory.loadoutPatterns(titan, kit, activeCycle(campaign)).map(pattern => pattern.id),
       } : null,
       gear: Object.entries(kit.gear).map(([id, count]) => ({ id, name: equipmentName(id), count, used: 0 })),
-      mnemos, stats: { danger: 0, rage: 0, fate: 0 }, ...(payload.squad === true && { storyStats: squadStats(hero.triskelion) }), condition: 'standing', player: '',
+      mnemos,
+      stats: tableBoss ? squadStats(hero.triskelion) : { danger: 0, rage: 0, fate: 0 },
+      ...(payload.squad === true && { storyStats: squadStats(hero.triskelion) }),
+      condition: 'standing', player: '',
     };
   });
   const board = payload.board ? setupRoomBoard(payload.board, heroes.length) : null;

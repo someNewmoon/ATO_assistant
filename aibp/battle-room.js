@@ -481,7 +481,25 @@
     if (!toolsDialog.open && !turnWindow.open) return;
     const { bottom, right } = dock.getBoundingClientRect();
     const top = Math.ceil(bottom) + 'px';
-    if (turnWindow.open) turnBar.style.setProperty('--room-turn-top', top);
+    if (turnWindow.open) {
+      let anchor = bottom;
+      const finish = window.matchMedia('(min-width: 601px)').matches
+        && summary.querySelector('[data-action="end"]');
+      if (finish) {
+        const button = finish.getBoundingClientRect();
+        const panel = turnBar.getBoundingClientRect();
+        // Test the original dock anchor, independent of the previous clearance.
+        const baseHeight = Math.min(turnWindow.scrollHeight, window.innerHeight * .64);
+        const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+        const roomBelow = window.innerHeight - button.bottom - 2 * gap;
+        if (button.left < panel.right && button.right > panel.left
+            && button.bottom > bottom && button.top < bottom + gap + baseHeight
+            && roomBelow >= turnWindow.firstElementChild.offsetHeight + 44) {
+          anchor = button.bottom;
+        }
+      }
+      turnBar.style.setProperty('--room-turn-top', Math.ceil(anchor) + 'px');
+    }
     if (toolsDialog.open) {
       toolsDialog.style.setProperty('--room-tools-top', top);
       toolsDialog.style.setProperty('--room-tools-right', Math.max(8, document.documentElement.clientWidth - right) + 'px');
@@ -885,7 +903,7 @@
 
   const turnWindow = document.createElement('details');
   turnWindow.className = 'room-turn-window';
-  turnWindow.innerHTML = '<summary><span data-round-heading></span><span data-card-cue hidden></span></summary><div data-turn-body></div><small data-turn-status role="status"></small>';
+  turnWindow.innerHTML = '<summary><span class="room-round-collapse">收起</span><span data-round-heading></span><span data-card-cue hidden></span></summary><div data-turn-body></div><small data-turn-status role="status"></small>';
   const turnBar = document.createElement('div');
   turnBar.className = 'room-turn-bar';
   turnBar.hidden = true;
@@ -920,10 +938,13 @@
   dock.classList.add('room-style-dock');
   root.before(dock);
   const dockContainer = dock.parentElement;
-  new ResizeObserver(() => {
+  const toolsLayout = new ResizeObserver(() => {
     dockContainer.style.setProperty('--round-nav-height', dock.offsetHeight + 'px');
     positionTools();
-  }).observe(dock);
+  });
+  toolsLayout.observe(dock);
+  toolsLayout.observe(summary);
+  toolsLayout.observe(turnWindow);
   window.addEventListener('scroll', positionTools, { passive: true });
   window.addEventListener('resize', positionTools);
   if (params.has('battle')) window.addEventListener('load', () => {

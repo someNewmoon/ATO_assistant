@@ -132,6 +132,16 @@ main:has(> .room-style-dock:not([hidden])) > #viewer { scroll-margin-top: max(4.
   color: var(--folio-label);
   font: 700 1rem/1.4 var(--folio-serif);
 }
+.room-round-collapse { display: none; }
+.room-turn-window[open] > summary .room-round-collapse {
+  display: block;
+  float: inline-end;
+  margin-inline-start: .75rem;
+  color: inherit;
+  font: 650 .82rem/1.6 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
 .room-style-preview .room-turn-window [data-turn-body] {
   padding: .45rem .7rem .65rem;
   border-top: 3px double var(--folio-edge);

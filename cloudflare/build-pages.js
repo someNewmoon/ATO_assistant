@@ -86,6 +86,11 @@ try {
       .webp({ quality: 88, effort: 6 }).toFile(dest);
   }
   const paths = [...sourceFiles.keys()].sort();
+  const mapAssets = paths.filter(path => /^map\/images\/hd1024\/(base|overlay)\//.test(path))
+    .map(path => path.replace(/^map\/images\/hd1024\//, ''));
+  const artworkData = join(staging, 'map/tile-artwork-data.js');
+  await writeFile(artworkData, (await readFile(artworkData, 'utf8'))
+    + `\nwindow.ATO_MAP_PUBLISHED_ART = ${JSON.stringify(mapAssets)};\n`);
   const { images: gearCards } = JSON.parse(await readFile(join(repo, 'technology/gear_card_images.json'), 'utf8'));
   await writeFile(join(staging, 'aibp/room-card-art.json'), JSON.stringify(roomCardArt(paths, gearCards)));
   const headers = [];

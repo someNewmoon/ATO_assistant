@@ -332,3 +332,34 @@ test('available routes and preview faces follow the saved tile variants', () => 
   const tile = c5.tiles.find(tile => tile.id === '001');
   assert.equal(nav.revealedFace(c5, face, tile), tile.back);
 });
+
+test('C1 parallel entries distinguish α and β and a split face only offers exits from the current lane', () => {
+  const ctx = nearbyHarness();
+  const cycle = cycles.find(item => item.id === 'c1');
+  const nav = ctx.window.ATO_MAP_NAVIGATION;
+  const state = savedCycle('009');
+  const choices = direction => clone(nav.nearbyTiles(cycle, state).find(cell => cell.direction === direction).routes);
+
+  assert.deepEqual(choices('right'), [{ id: '010', lane: 'α' }, { id: '010', lane: 'β' }]);
+  assert.throws(() => ctx.mapDirectionalTarget(cycle, state, 'right:009:010'), /请选择/);
+  assert.equal(ctx.mapDirectionalTarget(cycle, state, 'right:009:010:β'), '010');
+
+  state.tileVariants['009'] = 'alternate';
+  assert.deepEqual(choices('right'), [], 'older saves must establish which part of the split face the ship is in');
+  state.argoRoute = 'β';
+  assert.deepEqual(choices('right'), [{ id: '010', lane: 'β' }]);
+  assert.deepEqual(choices('up'), []);
+  assert.throws(() => ctx.mapDirectionalTarget(cycle, state, 'right:009:010:α'), /请选择/);
+  assert.deepEqual(choices('down'), [{ id: '014', lane: '' }]);
+
+  state.currentTile = '013';
+  state.tileVariants['018'] = 'alternate';
+  assert.deepEqual(choices('down'), [], 'the alternate 018 has no connected north entry');
+  state.currentTile = '034';
+  state.tileVariants['035'] = 'alternate';
+  assert.deepEqual(choices('right'), [{ id: '035', lane: 'α' }]);
+  state.currentTile = '035';
+  state.argoRoute = 'α';
+  assert.deepEqual(choices('down'), [{ id: '040', lane: '' }]);
+  assert.deepEqual(choices('right'), []);
+});

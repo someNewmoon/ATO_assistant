@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-    <script src="../assets/campaign-toolbox.js?v=20261124-hero-status" data-start-collapsed defer></script>
+    <script src="../assets/campaign-toolbox.js?v=20261202-roll-result" data-start-collapsed defer></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>英雄记录表</title>
@@ -1039,7 +1039,7 @@
 <!-- PLACEHOLDER_SCRIPT -->
   <script src="../assets/cycle-symbols.js?v=20261115-module-logo"></script>
   <script src="../assets/campaign-notes.js?v=20261015"></script>
-  <script src="hero-catalog.js?v=20261117-battle-polish"></script>
+  <script src="hero-catalog.js?v=20261202-skills"></script>
   <script>
     const fetch = window.ATO_CAMPAIGN_NOTES.createFetch(window.fetch.bind(window), {
       source: "英雄",
@@ -1047,7 +1047,7 @@
         ? heroDisplayName(value) : ARGONAUTS.find(item => item.id === key)?.zh
           || [...Object.values(MNEMOS).flat(), ...Object.values(FATED_MNEMOS).flat()].find(item => item.id === key)?.zh,
     });
-    const { ARGONAUTS, MNEMOS, FATED_MNEMOS, heroDisplayName } = window.ATO_HERO_CATALOG;
+    const { ARGONAUTS, MNEMOS, FATED_MNEMOS, SKILLS, heroDisplayName, fatedSkills, getHeroSkills } = window.ATO_HERO_CATALOG;
     const storageKey = "ato-hero-record-v1";
     const serverStorageUrl = "../api/campaign-state.php";
     const serverStorageSection = "heroes";
@@ -1057,15 +1057,6 @@
       + '<circle cx="5.5" cy="4" r="1.5"/><circle cx="10.5" cy="4" r="1.5"/>'
       + '<circle cx="5.5" cy="8" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/>'
       + '<circle cx="5.5" cy="12" r="1.5"/><circle cx="10.5" cy="12" r="1.5"/></svg>';
-
-    const SKILLS = [
-      { id: "courage", en: "Courage", zh: "勇气", abbr: "勇" },
-      { id: "wisdom", en: "Wisdom", zh: "智慧", abbr: "智" },
-      { id: "will", en: "Will", zh: "意志", abbr: "志" },
-      { id: "endurance", en: "Endurance", zh: "耐力", abbr: "耐" },
-      { id: "cunning", en: "Cunning", zh: "狡黠", abbr: "巧" },
-      { id: "fury", en: "Fury", zh: "力量", abbr: "力" },
-    ];
 
     const MNEMOS_TAGS = [
       { id: "curse", en: "Curse", zh: "诅咒" },
@@ -1102,14 +1093,6 @@
         ? card.thresholds.map(Number).filter(Number.isFinite)
         : [];
       return Math.max(MNEMOS_TRACK_LENGTH, ...points);
-    }
-
-    // 宿命回忆要扣的技能：绝大多数卡是单项（`skill`），
-    // 但《Sowed 被播种》(CF1269) 的实体卡面写的是 WILL −1 与 WISDOM −1 两项，
-    // 所以这里统一读成数组，单项写法继续兼容。
-    function fatedSkills(card) {
-      if (Array.isArray(card?.skills)) return card.skills.filter(Boolean);
-      return card?.skill ? [card.skill] : [];
     }
 
     const CYCLES = ["c1", "c2", "c3", "c4", "c5"];
@@ -2085,45 +2068,6 @@
       sel.innerHTML = '<option value="">— 无 —</option>' +
         SKILLS.map(s => `<option value="${s.id}" ${hero.basicSkill === s.id ? "selected" : ""}>${s.zh} ${s.en}</option>`).join("");
       sel.onchange = () => { hero.basicSkill = sel.value; queueSave(); renderSkillGrid(hero); };
-    }
-
-    function computeMnemosBonus(hero) {
-      const bonus = { courage: 0, wisdom: 0, will: 0, endurance: 0, cunning: 0, fury: 0 };
-      // Regular mnemos: +1 to each of two skills
-      MNEMOS_GROUPS.forEach(cycleId => {
-        const selected = hero.mnemos[cycleId] || [];
-        const items = MNEMOS[cycleId] || [];
-        selected.forEach(mId => {
-          const m = items.find(x => x.id === mId);
-          if (m) {
-            if (m.skill1 && bonus[m.skill1] !== undefined) bonus[m.skill1]++;
-            if (m.skill2 && bonus[m.skill2] !== undefined) bonus[m.skill2]++;
-          }
-        });
-      });
-      // Fated mnemos: -1 to each of the card's skills（多数卡只有一项）
-      const fated = hero.fatedMnemos || {};
-      MNEMOS_GROUPS.forEach(cycleId => {
-        const selected = fated[cycleId] || [];
-        const items = FATED_MNEMOS[cycleId] || [];
-        selected.forEach(fId => {
-          const m = items.find(x => x.id === fId);
-          if (!m) return;
-          fatedSkills(m).forEach(skill => {
-            if (bonus[skill] !== undefined) bonus[skill]--;
-          });
-        });
-      });
-      return bonus;
-    }
-
-    function getHeroSkills(hero) {
-      const bonus = computeMnemosBonus(hero);
-      const total = {};
-      SKILLS.forEach(s => {
-        total[s.id] = (hero.baseSkills[s.id] || 0) + (bonus[s.id] || 0);
-      });
-      return { bonus, total };
     }
 
     function renderSkillGrid(hero) {

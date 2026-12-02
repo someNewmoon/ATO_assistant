@@ -1548,6 +1548,7 @@ function toggleTileVariant(tileId) {
   if (!canToggleC1 && !canToggleC5) return;
   const cycleState = activeCycleState();
   pushUndo();
+  if (cycleState.currentTile === tileId) delete cycleState.argoRoute;
   cycleState.tileVariants ||= {};
   if (cycleState.tileVariants[tileId] === "alternate") {
     delete cycleState.tileVariants[tileId];
@@ -1754,6 +1755,7 @@ function setCurrentTile(tileId, reveal = true, recordUndo = true) {
   if (recordUndo) pushUndo();
   if (reveal) inheritCycleFiveTileFace(cycleState, tileId);
   syncDepartedLandmarkMarkers(cycleState, tileId);
+  if (cycleState.currentTile !== tileId) delete cycleState.argoRoute;
   cycleState.currentTile = tileId;
   cycleState.tokens.AG = tileId;
   if (tileId && reveal) markTileRevealed(cycleState, tileId);
@@ -1784,6 +1786,7 @@ function placeToken(tileId) {
     pushUndo();
     inheritCycleFiveTileFace(cycleState, tileId);
     syncDepartedLandmarkMarkers(cycleState, tileId);
+    if (cycleState.currentTile !== tileId) delete cycleState.argoRoute;
     cycleState.currentTile = tileId;
     cycleState.tokens.AG = tileId;
     markTileRevealed(cycleState, tileId);
@@ -2346,6 +2349,8 @@ function currentMapSnapshot() {
     latestRevealedTileId: cycleState.latestRevealedTile || "",
     latestRevealedTileLabel: latestRevealed?.label || cycleState.latestRevealedTile || "",
     latestRevealedTileFace,
+    argoRoute: cycleState.argoRoute || "",
+    ...(cycle.id === "c1" && { tileVariants: { ...cycleState.tileVariants } }),
     lastCityTileId,
     lastCityTileLabel: lastCity?.label || lastCityTileId,
     lastOasisTileId,

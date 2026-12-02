@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-    <script src="../assets/campaign-toolbox.js?v=20261124-hero-status" data-start-collapsed defer></script>
+    <script src="../assets/campaign-toolbox.js?v=20261202-roll-result" data-start-collapsed defer></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATO 科技树</title>
@@ -1091,7 +1091,7 @@ button.gear-group-name:hover {
 <link rel="stylesheet" href="../assets/theme.css?v=20261001">
 <link rel="stylesheet" href="editorial.css?v=20261125-technology-tabs">
 <link rel="stylesheet" href="tech-tree.css?v=20261125-module-folio">
-<link rel="stylesheet" href="arsenal.css?v=20261124-loadout-image">
+<link rel="stylesheet" href="arsenal.css?v=20261202-inventory">
 <link rel="stylesheet" href="arsenal-loadout.css?v=20261127-titan-fitting">
 <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
 <link rel="stylesheet" href="../hero/battle-roster.css">
@@ -1649,10 +1649,11 @@ async function mutateCampaignRecordState(mutator, operation = null) {
   function assertTarget() {
     if (activeAccountId !== userId || campaignSession.accountId !== accountId) throw new Error('当前档案或登录账号已切换，请重新操作');
   }
-  function adopt(record, revision) {
+  function adopt(record, revision, heroes) {
     assertTarget();
     gearRecordUserId = userId;
     gearRecordState = record;
+    gearRecordHeroes = heroes;
     gearRecordRevision = revision;
     gearRecordSyncChannel?.postMessage({ revision });
     return record;
@@ -1662,7 +1663,7 @@ async function mutateCampaignRecordState(mutator, operation = null) {
     const latest = await readLatestRecordState();
     assertTarget();
     if (latest.userId !== userId) throw new Error('当前档案已切换，请重新操作');
-    if (operation && latest.state._gearCraftReceipts?.[operation.id]) return adopt(latest.state, latest.revision);
+    if (operation && latest.state._gearCraftReceipts?.[operation.id]) return adopt(latest.state, latest.revision, latest.heroes);
     const next = mutator(JSON.parse(JSON.stringify(latest.state)), latest.heroes);
     if (next == null) return null;
     if (operation) {
@@ -1682,7 +1683,7 @@ async function mutateCampaignRecordState(mutator, operation = null) {
         error.code = payload?.code;
         throw error;
       }
-      return adopt(next, Math.max(0, Number(payload.revision || latest.revision + 1)));
+      return adopt(next, Math.max(0, Number(payload.revision || latest.revision + 1)), latest.heroes);
     } catch (error) {
       // The write and its receipt are atomic. A missing response is not proof
       // of failure; recover the receipt before charging this operation again.
@@ -1692,7 +1693,7 @@ async function mutateCampaignRecordState(mutator, operation = null) {
           const recovered = await readLatestRecordState();
           assertTarget();
           if (recovered.userId === userId && recovered.state._gearCraftReceipts?.[operation.id]) {
-            return adopt(recovered.state, recovered.revision);
+            return adopt(recovered.state, recovered.revision, recovered.heroes);
           }
         } catch { /* Keep the original error and the pending operation for retry. */ }
       }
@@ -2185,6 +2186,7 @@ function renderGearInventoryView() {
 function arsenalCatalog() {
   const inventory = window.ATO_GEAR_INVENTORY.normalize(gearRecordState?.arsenal);
   const totals = window.ATO_GEAR_INVENTORY.stockTotals(inventory);
+  const reservations = window.ATO_GEAR_INVENTORY.gearReservations(gearRecordState || {}, gearRecordHeroes);
   const catalog = new Map();
   // The complete card dictionary also includes loot and starting equipment.
   // Their card IDs identify the cycle even when there is no production recipe.
@@ -2219,6 +2221,7 @@ function arsenalCatalog() {
     return {
       ...item, name, part, supply: gearSupply(item.gearId, gearRecordState, totals),
       ...(inventory[item.gearId] || { quantity: 0, manufactured: 0 }),
+      assigned: (reservations.get(item.gearId) || []).reduce((sum, entry) => sum + entry.count, 0),
       recorded: Object.prototype.hasOwnProperty.call(inventory, item.gearId),
       searchText: [item.gearId, ...searchNames, part.label, ...item.techIds.map(getTechDisplayName)].join(' ').toLowerCase(),
     };
@@ -2609,10 +2612,8 @@ function editArsenalLoadout(heroId, catalog) {
 
 function arsenalItemHtml(item) {
   const inventory = window.ATO_GEAR_INVENTORY;
-  const assigned = inventory.assignedLoadouts(gearRecordState, gearRecordHeroes).reduce((sum, [, saved]) => {
-    const loadout = inventory.normalizeLoadout(saved);
-    return sum + (loadout.gear[item.gearId] || 0);
-  }, 0);
+  const assigned = item.assigned || 0;
+  const available = Math.max(0, item.quantity - assigned);
   let pendingAscension = false;
   if (inventory.ascensionEnabled) try { pendingAscension = Boolean(localStorage.getItem('ato:ascension:' + campaignSession.accountId + ':' + activeAccountId + ':' + item.gearId)); } catch {}
   const image = gearImageSrc(item.gearId);
@@ -2623,9 +2624,7 @@ function arsenalItemHtml(item) {
     ${thumbnail}<div class="gear-item-name">${esc(item.name)}</div>
     <div class="arsenal-item-meta">${esc(item.gearId)} · ${esc(item.part.label)}<br>${esc(item.cycles.map(cycle => cycle.replace('c', '循环 ')).join(' / ') || '循环未分类')} · 累计制造 ${item.manufactured} 件</div>
     <div class="arsenal-quantity">
-      <button type="button" class="gear-resource-btn" data-arsenal-gear="${esc(item.gearId)}" data-arsenal-delta="-1" aria-label="减少 ${esc(item.name)}" ${gearMutationInFlight || item.quantity === 0 ? 'disabled' : ''}>−</button>
-      <span class="arsenal-quantity-value">现有 ${item.quantity} 件${item.supply.limit === null ? '' : `<small>同款合计 ${item.supply.owned} / ${item.supply.limit} 件</small>`}${assigned ? `<small>已分配 ${assigned} 件${assigned > item.quantity ? ' · 超出库存' : ''}</small>` : ''}</span>
-      <button type="button" class="gear-resource-btn" data-arsenal-gear="${esc(item.gearId)}" data-arsenal-delta="1" aria-label="增加 ${esc(item.name)}" ${gearMutationInFlight || item.supply.room === 0 ? 'disabled' : ''}>+</button>
+      <span class="arsenal-quantity-value">可配 ${available} 件 · 已配 ${assigned} 件<small>现有 ${item.quantity} 件${assigned > item.quantity ? ' · 超出库存' : ''}</small></span>
     </div>
     ${inventory.ascensionEnabled && !item.gearId.startsWith('T:') && inventory.nextCycle(inventory.ascendedCycle(item.gearId) || item.cycles[0]) ? `<button type="button" class="tool-btn" data-arsenal-ascend="${esc(item.gearId)}" ${gearMutationInFlight || (!pendingAscension && item.quantity <= assigned) ? 'disabled' : ''}>${pendingAscension ? '核对上次登升' : '登升一件 · 消耗对应升华核心'}</button>` : ''}
   </article>`;
@@ -2668,7 +2667,7 @@ function renderArsenalPage() {
   const query = search.value.trim().toLowerCase();
   const choices = catalog.filter(item => arsenalItemMatchesFilters(item, query));
   const recorded = catalog.filter(item => item.recorded);
-  const visible = choices.filter(item => item.recorded && (!arsenalOnlyStock || item.quantity > 0));
+  const visible = choices.filter(item => item.recorded && (!arsenalOnlyAvailable || item.quantity > item.assigned));
   const totalQuantity = recorded.reduce((sum, item) => sum + item.quantity, 0);
   const visibleQuantity = visible.reduce((sum, item) => sum + item.quantity, 0);
   count.textContent = `军械库 ${recorded.length} 种 / ${totalQuantity} 件`;
@@ -2685,23 +2684,27 @@ function renderArsenalPage() {
   let html = `<div class="gear-page arsenal-page"><div class="gear-filter-bar arsenal-toolbar">
     <label>装备分类 <select data-arsenal-filter="part" aria-label="装备分类">${optionHtml('', '全部分类', arsenalPartFilter)}${filterParts.map(([key, label]) => optionHtml(key, label, arsenalPartFilter)).join('')}</select></label>
     <label>所属循环 <select data-arsenal-filter="cycle" aria-label="所属循环">${optionHtml('', '全部循环', arsenalCycleFilter)}${data.pages.map(page => optionHtml(MAIN_CYCLE_BY_TECH_CYCLE[page.key], page.label, arsenalCycleFilter)).join('')}</select></label>
-    <label class="gear-filter-option"><input type="checkbox" data-arsenal-filter="stock" ${arsenalOnlyStock ? 'checked' : ''}>只显示有库存</label>
+    <label class="gear-filter-option"><input type="checkbox" data-arsenal-filter="available" ${arsenalOnlyAvailable ? 'checked' : ''}>只看可配</label>
+    <button type="button" class="tool-btn" data-arsenal-refresh ${gearRecordLoadInFlight || gearMutationInFlight ? 'disabled' : ''}>刷新</button>
+    <details class="arsenal-management" ${arsenalManagementOpen ? 'open' : ''}>
+    <summary>库存管理</summary>
     <form class="arsenal-add">
     <label class="arsenal-add-gear">补录装备 <select id="arsenalAddGear" aria-label="补录装备" ${unavailable || !choices.length ? 'disabled' : ''}>${choices.length ? choices.map(item => optionHtml(item.gearId, `${item.name} · ${item.gearId}`, arsenalSelectedGear)).join('') : '<option value="">没有符合筛选条件的装备</option>'}</select></label>
     <label>数量 <input id="arsenalAddQuantity" type="number" min="1" step="1" value="${arsenalAddQuantity}" required ${unavailable ? 'disabled' : ''}></label>
     <button type="submit" class="tool-btn" ${unavailable || !choices.length ? 'disabled' : ''}>加入军械库</button>
-    <button type="button" class="tool-btn" data-arsenal-refresh ${gearRecordLoadInFlight || gearMutationInFlight ? 'disabled' : ''}>刷新</button>
+    <button type="button" class="tool-btn" data-arsenal-remove>移出库存</button>
     </form>
     <div class="arsenal-add arsenal-copy-controls">
       <label>实物上限 <input id="arsenalCopyLimit" type="number" min="1" step="1" placeholder="待核实" title="留空恢复默认上限" ${unavailable ? 'disabled' : ''}></label>
       <button type="button" class="tool-btn" data-save-copy-limit ${unavailable || !choices.length ? 'disabled' : ''}>保存上限</button>
       <small class="arsenal-copy-info" data-copy-info aria-live="polite"></small>
     </div>
-  </div><div class="arsenal-meta"><span>制造自动入库。补录和制造共用实物上限。</span><span class="arsenal-summary">显示 ${visible.length}/${recorded.length} 种 · ${visibleQuantity} 件</span></div>`;
+    </details>
+  </div><div class="arsenal-meta"><span class="arsenal-summary">显示 ${visible.length}/${recorded.length} 种 · ${visibleQuantity} 件</span></div>`;
   html += gearMutationInFlight ? '<div class="arsenal-message" role="status">正在保存军械库...</div>' : arsenalMessageHtml();
   if (gearRecordError) html += `<div class="gear-empty">军械库读取失败：${esc(gearRecordError)}。请点击刷新重试。</div>`;
   else if (!gearRecordState) html += '<div class="gear-empty">正在读取军械库...</div>';
-  else if (!recorded.length) html += '<div class="gear-empty">军械库还没有装备。在“装备制造”中制造，或在上方补录已有装备。</div>';
+  else if (!recorded.length) html += '<div class="gear-empty">军械库还没有装备。在“装备制造”中制造，或在库存管理中补录已有装备。</div>';
   else if (!visible.length) html += '<div class="gear-empty">没有符合当前筛选条件的装备。</div>';
   else {
     html += '<div class="gear-content">';
@@ -2716,23 +2719,26 @@ function renderArsenalPage() {
   mainView.querySelectorAll('[data-arsenal-filter]').forEach(input => input.addEventListener('change', () => {
     if (input.dataset.arsenalFilter === 'part') arsenalPartFilter = input.value;
     if (input.dataset.arsenalFilter === 'cycle') arsenalCycleFilter = input.value;
-    if (input.dataset.arsenalFilter === 'stock') arsenalOnlyStock = input.checked;
+    if (input.dataset.arsenalFilter === 'available') arsenalOnlyAvailable = input.checked;
     renderArsenalPage();
   }));
   mainView.querySelector('[data-arsenal-refresh]').addEventListener('click', () => void loadGearRecordState());
   const gearPicker = mainView.querySelector('#arsenalAddGear');
   const quantityPicker = mainView.querySelector('#arsenalAddQuantity');
   const limitPicker = mainView.querySelector('#arsenalCopyLimit');
+  const management = mainView.querySelector('.arsenal-management');
+  management.addEventListener('toggle', () => { arsenalManagementOpen = management.open; });
   const addButton = mainView.querySelector('.arsenal-add button[type="submit"]');
+  const removeButton = mainView.querySelector('[data-arsenal-remove]');
   const limitButton = mainView.querySelector('[data-save-copy-limit]');
   function renderSupply() {
     const item = choices.find(entry => entry.gearId === gearPicker.value);
     const supply = item?.supply;
     limitPicker.value = supply?.limit ?? '';
     limitPicker.disabled = limitButton.disabled = unavailable || !item;
-    quantityPicker.max = Math.max(1, supply?.room ?? Number.MAX_SAFE_INTEGER);
-    if (supply?.room > 0 && Number(quantityPicker.value) > supply.room) quantityPicker.value = supply.room;
-    addButton.disabled = quantityPicker.disabled = unavailable || !item || supply?.room === 0;
+    quantityPicker.disabled = unavailable || !item;
+    addButton.disabled = quantityPicker.disabled || supply?.room === 0;
+    removeButton.disabled = unavailable || !item?.quantity;
     mainView.querySelector('[data-copy-info]').textContent = !item ? '' : supply.limit === null
       ? '实物上限待核实，可在数过卡后登记。'
       : `同款已持有 ${supply.owned} / ${supply.limit} 件${supply.room === 0 ? ' · 已达上限' : ` · 还能取得 ${supply.room} 件`}`;
@@ -2753,9 +2759,10 @@ function renderArsenalPage() {
   mainView.querySelectorAll('[data-arsenal-ascend]').forEach(button => button.addEventListener('click', () => {
     void ascendArsenalGear(button.dataset.arsenalAscend);
   }));
-  mainView.querySelectorAll('[data-arsenal-delta]').forEach(button => button.addEventListener('click', () => {
-    void adjustArsenal(button.dataset.arsenalGear, Number(button.dataset.arsenalDelta));
-  }));
+  removeButton.addEventListener('click', () => {
+    if (!quantityPicker.reportValidity()) return;
+    void adjustArsenal(gearPicker.value, -Number(quantityPicker.value));
+  });
   mainView.querySelectorAll('.gear-card-thumb[data-gear-img]').forEach(button => {
     button.addEventListener('click', () => showGearImageModal(button.dataset.gearImg, button.dataset.gearName));
     button.querySelector('img').addEventListener('error', () => {
@@ -3619,7 +3626,8 @@ let gearGroupByPart = false;
 let gearMutationInFlight = false;
 let arsenalPartFilter = '';
 let arsenalCycleFilter = '';
-let arsenalOnlyStock = false;
+let arsenalOnlyAvailable = false;
+let arsenalManagementOpen = false;
 let arsenalSelectedGear = '';
 let arsenalAddQuantity = 1;
 let arsenalMessage = '';
@@ -4297,8 +4305,10 @@ async function loadCampaignTechnologySection() {
     if (latestRecord.userId === activeAccountId) {
       gearRecordUserId = latestRecord.userId;
       gearRecordState = latestRecord.state;
+      gearRecordHeroes = latestRecord.heroes;
       gearRecordRevision = latestRecord.revision;
       gearRecordError = '';
+      renderGearInventoryView();
       refreshExplorationTechLockDisplay();
     }
     if (flushQueuedSave) queueCampaignTechnologySave();
@@ -4624,6 +4634,7 @@ async function switchAccount(id) {
   }
   activeAccountId = id;
   gearRecordState = null;
+  gearRecordHeroes = [];
   gearRecordRevision = 0;
   gearRecordUserId = id;
   gearRecordError = '';
@@ -4885,6 +4896,7 @@ async function renderStructureTechActions(page, node) {
           if (!current()) return;
           const latest = recordStateFromCampaign(result.campaign);
           gearRecordState = latest.state;
+          gearRecordHeroes = latest.heroes;
           gearRecordUserId = profileId;
           gearRecordRevision = latest.revision;
           refreshExplorationTechLockDisplay();
@@ -5061,6 +5073,8 @@ function renderTabs(remember = false) {
   const isTree = Boolean(validPageKey(currentTab));
   const storySelect = document.getElementById('viewStorySelect');
   storySelect.hidden = !isTree;
+  document.getElementById('clearUnlocked').hidden = !isTree;
+  document.getElementById('hideUnknownLabel').hidden = !isTree;
   storySelect.innerHTML = data.pages.map(page => `<option value="${esc(page.key)}">${esc(page.label)}</option>`).join('');
   storySelect.value = viewPage;
   search.hidden = currentTab === 'loadout';

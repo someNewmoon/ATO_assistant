@@ -41,26 +41,26 @@ body .campaign-toolbox-menu button {
   background: transparent;
   color: var(--folio-ink);
 }
-body .campaign-toolbox-menu button:nth-of-type(3) { border-bottom: 0; }
+body .campaign-toolbox-menu button:last-of-type { border-bottom: 0; }
 body .campaign-toolbox-menu button:not(:disabled):hover {
   background: var(--folio-inset);
 }
-body :is(.campaign-hero-tool, .campaign-nemesis-tool, .quick-settlement-dialog) {
+body :is(.campaign-hero-tool, .campaign-nemesis-tool, .campaign-dice-tool, .quick-settlement-dialog) {
   background-color: var(--folio-sheet);
   color: var(--folio-ink);
   border: 3px double var(--folio-rule);
   border-radius: 2px;
 }
-body :is(.campaign-hero-tool, .campaign-nemesis-tool) h2 {
+body :is(.campaign-hero-tool, .campaign-nemesis-tool, .campaign-dice-tool) h2 {
   font-family: var(--folio-serif);
 }
-body :is(.campaign-hero-tool, .campaign-nemesis-tool) :is(button, select),
+body :is(.campaign-hero-tool, .campaign-nemesis-tool, .campaign-dice-tool) :is(button, select, input),
 body .hero-tool-roster section {
   background: var(--folio-paper);
   border-color: var(--folio-edge);
   border-radius: 2px;
 }
-body :is(.campaign-nemesis-tool [data-nemesis-confirm], .campaign-hero-tool button[type="submit"]) {
+body :is(.campaign-nemesis-tool [data-nemesis-confirm], .campaign-hero-tool button[type="submit"], .campaign-dice-tool button[type="submit"]) {
   background: var(--folio-action);
   border-color: var(--folio-action);
   color: var(--folio-on-dark);

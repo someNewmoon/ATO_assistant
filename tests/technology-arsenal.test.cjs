@@ -261,6 +261,7 @@ function catalogContext() {
     gearPartLabels: require('../technology/gear_part_labels.json').labels,
     treeLanguage: 'zh', TITAN_NAMES_ZH: { tt_earthshaker: '撼地者' },
     PRODUCTION_CYCLE_TO_RECORD_CYCLE: { CYCLE_01: 'c1', CYCLE_02: 'c2', CYCLE_03: 'c3', CYCLE_04: 'c4', CYCLE_05: 'c5' },
+    gearRecordHeroes: [],
     gearRecordState: { arsenal: { AJ0160: { quantity: 0, manufactured: 2 }, BJ0827: { quantity: 3, manufactured: 3 } } },
     arsenalPartFilter: '', arsenalCycleFilter: '',
   });

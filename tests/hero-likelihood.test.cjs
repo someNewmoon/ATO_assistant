@@ -56,7 +56,7 @@ const CYCLES = vm.runInNewContext(`(${extractLiteral('CYCLES')})`, {});
 // 归在「隐藏」组）。判据函数遍历的就是这个列表，沙箱必须跟着建一份。
 const EXTRA_CYCLES = vm.runInNewContext(`(${extractLiteral('EXTRA_CYCLES')})`, {});
 const MNEMOS_GROUPS = CYCLES.concat(EXTRA_CYCLES);
-const { MNEMOS, FATED_MNEMOS } = require('../hero/hero-catalog.js');
+const { MNEMOS, FATED_MNEMOS, fatedSkills, getHeroSkills } = require('../hero/hero-catalog.js');
 const TRACK_LENGTH = 10;   // 轨道固定 1–10 格
 
 // 判据还会引用模块级常量（轨道长度上限），一并按名字取出来。
@@ -66,7 +66,7 @@ function extractConst(name) {
   return match[1];
 }
 
-const FUNCTIONS = ['mnemosTrackLength', 'fatedSkills', 'heroMnemosCardCount', 'heroMnemosTrackCount', 'heroMnemosRankCompare', 'computeLikelihood'];
+const FUNCTIONS = ['mnemosTrackLength', 'heroMnemosCardCount', 'heroMnemosTrackCount', 'heroMnemosRankCompare', 'computeLikelihood'];
 const CONSTANTS = { MNEMOS_TRACK_LENGTH: extractConst('MNEMOS_TRACK_LENGTH') };
 
 function makeEnv(heroes) {
@@ -74,6 +74,7 @@ function makeEnv(heroes) {
     CYCLES,
     MNEMOS_GROUPS,
     MNEMOS,
+    fatedSkills,
     state: { heroes, activeHeroId: heroes.length ? heroes[0].id : '', graveyard: [] },
   };
   vm.createContext(sandbox);
@@ -399,4 +400,14 @@ test('宿命回忆技能：单项 skill 与多项 skills 都归一成数组', ()
     }
   }
   assert.deepEqual(multi, ['count/fm_sowed: ["will","wisdom"]'], `扣两项的宿命回忆应该只有 CF1269：\n  ${multi.join('\n  ')}`);
+});
+
+test('共享英雄属性计入普通旧忆和双技能宿命旧忆，兼容旧版基础技能字段', () => {
+  const { total, bonus } = getHeroSkills({
+    skills: { wisdom: '3', will: '2' },
+    mnemos: { c1: ['c1_02', 'c1_04'] },
+    fatedMnemos: { count: ['fm_sowed'] },
+  });
+  assert.deepEqual(bonus, { courage: 0, wisdom: 1, will: 0, endurance: 1, cunning: 0, fury: 0 });
+  assert.deepEqual(total, { courage: 0, wisdom: 4, will: 2, endurance: 1, cunning: 0, fury: 0 });
 });

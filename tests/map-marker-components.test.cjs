@@ -61,7 +61,8 @@ test('map consumers load the current artwork registry version', () => {
   assert.deepEqual(Array.from(registry.cornerVectorFiles).sort(), Object.keys(markers.faces).sort());
   for (const file of ['map/index.html', 'briefing/index.html', 'tools/tag-editor.html']) {
     const version = read(path.join(root, file)).match(/tile-artwork-data\.js\?v=([^"\s]+)/)?.[1];
-    assert.equal(version, registry.cornerVectorVersion, file);
+    const expectedVersion = file === 'tools/tag-editor.html' ? registry.cornerVectorVersion : '20261202-published-art';
+    assert.equal(version, expectedVersion, file);
   }
 });
 

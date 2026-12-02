@@ -5,6 +5,7 @@
   const data = window.ATO_MAP_ARTWORK_DATA || {};
   const backData = window.ATO_MAP_BACK_DATA || { backs: {}, bases: {} };
   const known = new Set(data.files || []);
+  const publishedArt = window.ATO_MAP_PUBLISHED_ART && new Set(window.ATO_MAP_PUBLISHED_ART);
   const vectorCorners = new Set(data.cornerVectorFiles || []);
   const failed = new Set();
   const missingBacks = new Set();
@@ -31,15 +32,21 @@
     const overlaySuffix = overlayVersion ? `?v=${encodeURIComponent(overlayVersion)}` : '';
     const vector = `${prefix}/overlay/${key}-corners.svg?v=${encodeURIComponent(data.cornerVectorVersion || '')}`;
     const raster = `${prefix}/overlay/${key}.png${overlaySuffix}`;
-    const [overlay, overlayFallback] = vectorCorners.has(key) ? [vector, raster] : [raster, vector];
-    return { key, base: `${prefix}/base/${key}.png`, overlay, overlayFallback, displayOverlay: overlay };
+    const base = `${prefix}/base/${key}.png`;
+    if (publishedArt && !publishedArt.has(`base/${key}.png`)) return null;
+    const [overlay, overlayFallback] = (vectorCorners.has(key) ? [vector, raster] : [raster, vector])
+      .filter(path => !publishedArt || publishedArt.has(path.slice(prefix.length + 1).split("?")[0]));
+    return { key, base, overlay, overlayFallback, displayOverlay: overlay };
   }
 
   // The registry describes current artwork; installed packs may carry either
   // mask generation. Do not remember the successful format across pack changes.
   function loadOverlay(artwork, load) {
-    return Promise.resolve().then(() => load(artwork.overlay))
-      .catch(() => load(artwork.overlayFallback));
+    return Promise.resolve().then(() => artwork.overlay ? load(artwork.overlay) : null)
+      .catch(error => {
+        if (!artwork.overlayFallback) throw error;
+        return load(artwork.overlayFallback);
+      });
   }
 
   function paintBackground(element, source, toUrl = value => value, doc = window.document) {
@@ -51,8 +58,8 @@
       if (backgroundRequests.get(element) !== request) return;
       element.style.backgroundImage = paths.map(path => `url("${String(toUrl(path)).replace(/"/g, '%22')}")`).join(',');
     }
-    paint(artwork ? [artwork.overlay, artwork.base] : source ? [source] : []);
-    if (!artwork || !doc?.createElement) return;
+    paint(artwork ? [artwork.overlay, artwork.base].filter(Boolean) : source ? [source] : []);
+    if (!artwork?.overlay || !doc?.createElement) return;
     return loadOverlay(artwork, path => new Promise((resolve, reject) => {
       const image = doc.createElement('img');
       image.onload = () => resolve(path);
@@ -120,7 +127,7 @@
     const artwork = resolve(source);
     if (artwork && missingBacks.has(artwork.key)) return backPlaceholder(label);
     if (!artwork || failed.has(artwork.key)) return legacyImage(source, label);
-    const layers = ['base', ...(preferences.showIcons ? ['overlay'] : [])];
+    const layers = ['base', ...(preferences.showIcons && artwork.displayOverlay ? ['overlay'] : [])];
     return `<span class="tile-artwork-stack" data-artwork-key="${escape(artwork.key)}" data-legacy-src="${escape(source)}" data-artwork-label="${escape(label)}">`
       + layers.map((layer) => `<img class="tile-artwork-${layer}" src="${escape(layer === 'overlay' ? artwork.displayOverlay : artwork[layer])}" alt="${layer === 'base' ? escape(label) : ''}"${layer === 'base' ? '' : ' aria-hidden="true"'} decoding="async">`).join('')
       + '</span>';
@@ -145,7 +152,7 @@
       }
       if (event.target.classList?.contains('tile-artwork-overlay') && stack.dataset.artworkOverlayFallback !== 'true') {
         const artwork = resolve(stack.dataset.legacySrc);
-        if (artwork) {
+        if (artwork?.overlayFallback) {
           stack.dataset.artworkOverlayFallback = 'true';
           event.target.src = artwork.overlayFallback;
           return;

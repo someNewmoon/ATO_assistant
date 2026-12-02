@@ -160,6 +160,45 @@
       ],
     };
 
+  const SKILLS = [
+    { id: "courage", en: "Courage", zh: "勇气", abbr: "勇" },
+    { id: "wisdom", en: "Wisdom", zh: "智慧", abbr: "智" },
+    { id: "will", en: "Will", zh: "意志", abbr: "志" },
+    { id: "endurance", en: "Endurance", zh: "耐力", abbr: "耐" },
+    { id: "cunning", en: "Cunning", zh: "狡黠", abbr: "巧" },
+    { id: "fury", en: "Fury", zh: "力量", abbr: "力" },
+  ];
+
+  function fatedSkills(card) {
+    if (Array.isArray(card?.skills)) return card.skills.filter(Boolean);
+    return card?.skill ? [card.skill] : [];
+  }
+
+  function getHeroSkills(hero) {
+    const bonus = Object.fromEntries(SKILLS.map(({ id }) => [id, 0]));
+    function addSkills(skills, delta) {
+      for (const skill of skills) {
+        if (Object.hasOwn(bonus, skill)) bonus[skill] += delta;
+      }
+    }
+    for (const [cycle, cards] of Object.entries(MNEMOS)) {
+      for (const id of hero.mnemos?.[cycle] || []) {
+        const card = cards.find(entry => entry.id === id);
+        if (card) addSkills([card.skill1, card.skill2], 1);
+      }
+    }
+    for (const [cycle, cards] of Object.entries(FATED_MNEMOS)) {
+      for (const id of hero.fatedMnemos?.[cycle] || []) {
+        addSkills(fatedSkills(cards.find(entry => entry.id === id)), -1);
+      }
+    }
+    const base = hero.baseSkills || hero.skills;
+    const total = Object.fromEntries(SKILLS.map(({ id }) => [
+      id, Math.max(0, parseInt(base?.[id], 10) || 0) + bonus[id],
+    ]));
+    return { bonus, total };
+  }
+
   function heroDisplayName(hero) {
     return hero.customName || ARGONAUTS.find(argonaut => argonaut.id === hero.argonaut)?.zh || hero.playerName || '新英雄';
   }
@@ -205,5 +244,5 @@
     }).join('') + '</ul>';
   }
 
-  return { ARGONAUTS, MNEMOS, FATED_MNEMOS, heroDisplayName, heroPortrait, activeHeroes, mnemosCards, mnemosHtml, escape };
+  return { ARGONAUTS, MNEMOS, FATED_MNEMOS, SKILLS, fatedSkills, getHeroSkills, heroDisplayName, heroPortrait, activeHeroes, mnemosCards, mnemosHtml, escape };
 });

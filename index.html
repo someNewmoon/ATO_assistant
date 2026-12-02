@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-    <script src="./assets/campaign-toolbox.js?v=20261126-dashboard-mobile" data-start-collapsed-on-mobile defer></script>
+    <script src="./assets/campaign-toolbox.js?v=20261202-roll-result" data-start-collapsed-on-mobile defer></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ATO 战役主控台</title>
@@ -834,6 +834,7 @@
     .card-token-placement-target { display: inline-flex; gap: 6px; align-items: center; padding: 2px 6px; border: 1px solid #0002; border-radius: 0; background: #ffffff70; }
     .app .step-track-reminder .step-track-tag { border-radius: 0; }
     .card-token-placement-target button { padding: 2px 7px; min-height: 24px; font-size: 12px; line-height: 1.2; }
+    .map-doom-check-result { align-self: center; font-size: 12px; }
     .app .card-token-placement-tools > .map-progress-fate { margin-left: auto; align-self: stretch; min-height: 30px; padding: 2px 7px; border: 0; font-size: 12px; line-height: 1.2; }
     .card-token-placement-target.unavailable { color: var(--muted); }
     .card-token-limit-warning { color: #9d4b13; font-weight: 800; }
@@ -2534,7 +2535,19 @@
       text-align: center;
     }
 
+    .day-flow-status { margin: 4px 0 0; font-size: 12px; }
+    .day-flow-status:empty { display: none; }
     .argo-nearby-cell strong { font-size: 13px; }
+    .argo-nearby-route-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+    .argo-route-preview { width: min(32rem, calc(100% - 24px)); max-height: 90dvh; }
+    .argo-route-preview .argo-route-art { display: flex; flex-wrap: wrap; gap: 8px; }
+    .argo-route-preview .argo-reveal-preview { flex: 1 1 10rem; }
+    .argo-route-preview fieldset { margin: 8px 0; }
+    .argo-route-preview fieldset label { display: flex; align-items: center; gap: 8px; padding: 5px; cursor: pointer; }
+    .argo-route-preview .argo-route-diagram { position: relative; width: 46px; height: 46px; flex: 0 0 46px; border: 1px solid var(--line); background: var(--panel); }
+    .argo-route-preview .argo-route-port { position: absolute; width: 7px; height: 7px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--accent); }
+    .argo-route-preview .argo-route-port.entry { width: 9px; height: 9px; outline: 1px solid currentColor; outline-offset: 2px; }
+    .argo-nearby-route-choices button { min-width: 30px; min-height: 30px; padding: 2px 5px; }
     button.argo-nearby-cell { border-color: var(--accent); color: var(--ink); }
     .argo-nearby-cell.current { background: var(--line); color: var(--ink); }
 
@@ -2805,8 +2818,9 @@
         </form>
         <div class="day-actions">
           <button id="resetTodayButton" type="button" class="secondary">重置今日</button>
-          <button id="nextDayButton" type="button">进入下一天</button>
+          <button id="nextDayButton" type="button" data-dashboard-readonly-allowed>继续当前步骤</button>
         </div>
+        <p id="dayFlowStatus" class="day-flow-status"></p>
       </section>
     </header>
 
@@ -3175,7 +3189,7 @@
   <script src="./technology/negotiation-rules.js?v=20261117-resource-types1"></script>
   <script src="./technology/voyage-action-rules.js?v=20261110-chronosail"></script>
   <script src="./technology/exploration-tech-rules.js?v=20261017-automation-audit4"></script>
-  <script src="./technology/structure-tech-rules.js?v=20261117-resource-types1"></script>
+  <script src="./technology/structure-tech-rules.js?v=20261202-doom-check"></script>
   <script src="./technology/investigation-rules.js?v=20261018-dark-names1"></script>
   <script src="./technology/structure-tech-client.js?v=20261125-cooldown"></script>
   <script src="./assets/exploration-trade-dialog.js?v=20261019-exploration-trade1"></script>
@@ -3185,9 +3199,9 @@
   <script src="./map/frozen-time-rules.js?v=20261110-silo6"></script>
   <script src="./map/map-data.js?v=20260730-cycle-labels"></script>
   <script src="./map/nemesis-path.js?v=20261120-toolbox"></script>
-  <script src="./map/nearby-navigation.js?v=20261120-nearby"></script>
-  <script src="./map/tile-artwork-data.js?v=20261108-rasterless1"></script>
-  <script src="./map/tile-artwork.js?v=20261026-dual-map-masks1"></script>
+  <script src="./map/nearby-navigation.js?v=20261202-route-lanes"></script>
+  <script src="./map/tile-artwork-data.js?v=20261202-published-art"></script>
+  <script src="./map/tile-artwork.js?v=20261202-published-art"></script>
   <script src="./map/nemesis-battle.js?v=20261120-toolbox"></script>
   <script src="./assets/exploration-pursuit.js?v=20261120-toolbox"></script>
   <script src="./assets/cycle-symbols.js?v=20261115-module-logo"></script>
@@ -5480,6 +5494,7 @@
         lastSettlementByCycle: isPlainObject(value?.lastSettlementByCycle) ? value.lastSettlementByCycle : {},
         trackReceiptsByCycle: isPlainObject(value?.trackReceiptsByCycle) ? value.trackReceiptsByCycle : {},
         tokenPlacementQueueByCycle: isPlainObject(value?.tokenPlacementQueueByCycle) ? value.tokenPlacementQueueByCycle : {},
+        mapDoomChecksByCycle: isPlainObject(value?.mapDoomChecksByCycle) ? value.mapDoomChecksByCycle : {},
         mapTokenReceiptsByCycle: isPlainObject(value?.mapTokenReceiptsByCycle) ? value.mapTokenReceiptsByCycle : {},
       };
     }
@@ -6407,6 +6422,7 @@
         const tokens = saved.tokens || {};
         cycles[cycle.id] = {
           currentTile: saved.currentTile || tokens.AG || "",
+          ...(["α", "β"].includes(saved.argoRoute) && { argoRoute: saved.argoRoute }),
           explored: isPlainObject(saved.explored) ? saved.explored : {},
           exploredDays: isPlainObject(saved.exploredDays) ? saved.exploredDays : {},
           previewRevealed: isPlainObject(saved.previewRevealed) ? saved.previewRevealed : {},
@@ -6467,7 +6483,7 @@
       };
     }
 
-    async function saveMapCommandState(commandState, baseState) {
+    async function saveMapCommandState(commandState, baseState, validateFresh) {
       let mergeBase = baseState;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const response = await fetch(`${authUrl}?section=map`, {
@@ -6493,6 +6509,7 @@
           // （曾经会静默把别人的档案改掉）。
 
           const fresh = await loadMapCommandState(commandState.profileId);
+          validateFresh?.(fresh.state);
           const merged = mergeCampaignSections(mergeBase, commandState.state, fresh.state);
           if (merged.conflicts.length) {
             console.warn("地图命令冲突：其他页面改动了相同内容", merged.conflicts);
@@ -6590,6 +6607,8 @@
         cycleLabel: cycle.label,
         currentTileId: cycleState.currentTile || "",
         currentTileLabel: current?.label || cycleState.currentTile || "",
+        argoRoute: cycleState.argoRoute || "",
+        ...(cycleId === "c1" && { tileVariants: { ...cycleState.tileVariants } }),
         currentTileFace: cycleId === "c5" && cycleState.currentTile
           ? (cycleState.tileVariants?.[cycleState.currentTile] === "alternate" ? "B" : "A")
           : "",
@@ -6654,17 +6673,16 @@
     }
 
     function mapDirectionalTarget(cycle, cycleState, selection) {
-      const [direction, from, expectedTarget] = String(selection).split(":");
+      const [direction, from, expectedTarget, lane = ""] = String(selection).split(":");
       const current = cycle.tiles.find(tile => tile.id === cycleState.currentTile);
       if (!current) throw new Error("请先在地图中设置阿尔戈号当前位置。");
-      const targetId = window.ATO_MAP_NAVIGATION.routeTarget(cycle, cycleState, current, direction);
-      if (from && (from !== current.id || expectedTarget !== targetId)) {
+      const options = window.ATO_MAP_NAVIGATION.routeOptions(cycle, cycleState, current, direction);
+      const route = options.find(item => item.lane === lane);
+      if (from && (from !== current.id || !options.some(item => item.id === expectedTarget))) {
         throw new Error("阿尔戈号位置或航道已更新，请重新选择附近板块。");
       }
-      if (!targetId || !cycle.tiles.some(tile => tile.id === targetId)) {
-        throw new Error("当前位置没有通往该板块的航道。");
-      }
-      return targetId;
+      if (!route) throw new Error(options.length ? "请选择进入板块的 α 或 β 航线。" : "当前位置没有通往该板块的航道。");
+      return route.id;
     }
 
     function inheritCycleFiveMapCommandFace(cycleState, destinationId) {
@@ -6764,13 +6782,25 @@
         let battleHref = "";
         let metNemesis = false;
 
-        if (command === "move-argo") {
+        if (command === "set-argo-route") {
+          const [tileId, lane] = String(value).split(":");
+          if (tileId !== cycleState.currentTile || !["α", "β"].includes(lane)
+              || !window.ATO_MAP_NAVIGATION.splitFace(cycle, cycleState, tileId)
+              || window.ATO_MAP_NAVIGATION.currentRoute(cycle, cycleState)) {
+            throw new Error("当前位置或航线已更新，请重新确认。");
+          }
+          cycleState.argoRoute = lane;
+          message = `已确认阿尔戈号位于 ${tileId} 的 ${lane} 区段。`;
+        } else if (command === "move-argo") {
           const targetId = mapDirectionalTarget(cycle, cycleState, value);
           const newlyExplored = !cycleState.explored[targetId] && !cycleState.previewRevealed?.[targetId];
           if (cycleId === "c5") inheritCycleFiveMapCommandFace(cycleState, targetId);
           syncMapCommandLandmarks(cycleId, cycleState, targetId);
           cycleState.currentTile = targetId;
           cycleState.tokens.AG = targetId;
+          const lane = String(value).split(":")[3];
+          if (lane) cycleState.argoRoute = lane;
+          else delete cycleState.argoRoute;
           // 进入板块时先揭示，等轮末或进入下一天再标记为已探索。
           if (!cycleState.explored[targetId]) {
             cycleState.previewRevealed ||= {};
@@ -6921,8 +6951,9 @@
 
         assertStructureTechTarget(target);
         if (metNemesis) window.ATO_NEMESIS_BATTLE.recordEncounter(cycleState, target.day, battleHref);
-        const routeDependent = metNemesis || (cycleId !== "c5" && (command === "spawn-nemesis" || command === "chase-nemesis"));
-        await saveMapCommandState(commandState, routeDependent ? undefined : commandBaseState);
+        const routeDependent = metNemesis || command === "set-argo-route" || (cycleId !== "c5" && (command === "spawn-nemesis" || command === "chase-nemesis"));
+        await saveMapCommandState(commandState, routeDependent ? undefined : commandBaseState,
+          command === "move-argo" ? fresh => mapDirectionalTarget(cycle, fresh.cycles[cycleId], value) : undefined);
         assertStructureTechTarget(target);
         // A conflict retry may have rebased the command onto a newer state, so
         // re-read the cycle the snapshot must be built from.
@@ -8135,42 +8166,17 @@
       const proposals = [];
 
       heroState.heroes.forEach(hero => {
-        const bestMnemos = new Set();
-        let bestProgress = -1;
-        HERO_CYCLES.forEach(cycleId => {
-          (hero.mnemos?.[cycleId] || []).forEach(mId => {
-            const cardTags = MNEMOS_CARD_TAGS[mId];
-            if (cardTags && cardTags.includes(tagId)) {
-              const progress = Math.max(0, Number(hero.mnemosProgress?.[mId]) || 0);
-              if (progress < mnemosTrackLength(mId) && progress >= bestProgress) {
-                if (progress > bestProgress) bestMnemos.clear();
-                bestProgress = progress;
-                bestMnemos.add(mId);
-              }
-            }
-          });
-        });
-        if (bestMnemos.size) {
-          proposals.push({ hero, type: "mnemos", cardIds: [...bestMnemos], current: bestProgress });
-        }
-
-        // Find best fated card with this tag
-        let bestFated = null;
-        let bestFatedProg = -1;
-        HERO_MNEMOS_GROUPS.forEach(cycleId => {
-          (hero.fatedMnemos?.[cycleId] || []).forEach(fId => {
-            const cardTags = FATED_CARD_TAGS[fId];
-            if (cardTags && cardTags.includes(tagId)) {
-              const progress = Math.max(0, Number(hero.fatedProgress?.[fId]) || 0);
-              if (progress < 3 && progress > bestFatedProg) {
-                bestFatedProg = progress;
-                bestFated = fId;
-              }
-            }
-          });
-        });
-        if (bestFated) {
-          proposals.push({ hero, type: "fated", cardIds: [bestFated], current: bestFatedProg });
+        for (const { type, groups, ids, progress, tags, trackLength } of [
+          { type: "mnemos", groups: HERO_CYCLES, ids: hero.mnemos, progress: hero.mnemosProgress,
+            tags: MNEMOS_CARD_TAGS, trackLength: mnemosTrackLength },
+          { type: "fated", groups: HERO_MNEMOS_GROUPS, ids: hero.fatedMnemos, progress: hero.fatedProgress,
+            tags: FATED_CARD_TAGS, trackLength: () => 3 },
+        ]) {
+          const matching = new Set(groups.flatMap(cycleId => ids?.[cycleId] || []));
+          const cards = [...matching].filter(cardId => tags[cardId]?.includes(tagId)).map(cardId => ({
+            cardId, current: Math.max(0, Number(progress?.[cardId]) || 0), max: trackLength(cardId),
+          })).filter(card => card.current < card.max);
+          if (cards.length) proposals.push({ hero, type, cards });
         }
       });
 
@@ -8183,12 +8189,11 @@
         return found ? found[1] : (hero.playerName || "英雄");
       };
 
-      const rows = proposals.map(({ hero, type, cardIds, current }) => ({
+      const rows = proposals.map(({ hero, type, cards }) => ({
         name: heroDisplayName(hero),
-        cards: cardIds.map((cardId) => {
+        cards: cards.map(({ cardId, current, max }) => {
           const fated = type === "fated";
           const cardName = (fated ? FATED_CARD_NAMES[cardId] : MNEMOS_CARD_NAMES[cardId]) || cardId;
-          const max = fated ? 3 : mnemosTrackLength(cardId);
           return {
             label: `「${cardName}」(${fated ? "宿命" : "回忆"}) ${current} → ${current + 1}/${max}`,
             change: { heroId: hero.id, type, cardId, max },
@@ -8197,7 +8202,8 @@
       }));
       let progressChanges;
       if (rows.some(({ cards }) => cards.length > 1)) {
-        progressChanges = await chooseMnemosProgress(`定数框标签【${tagZh}】 · ${hubTitle} · ${boxLabel}`, rows);
+        progressChanges = await chooseMnemosProgress(`定数框标签【${tagZh}】 · ${hubTitle} · ${boxLabel}`, rows,
+          "每组请选择一张带有该关键词的卡增加 1 个节点。只有一张可用卡的组会自动选中。");
       } else {
         const lines = rows.map(({ name, cards }) => `${name}${cards[0].label}`);
         const confirmMsg = `定数框标签【${tagZh}】\n来源：${hubTitle} · ${boxLabel}\n\n以下英雄将获得回忆节点：\n${lines.join("\n")}\n\n确认增加？`;
@@ -9938,7 +9944,8 @@
         explored: Object.fromEntries((snapshot.exploredIds || []).map(id => [id, true])),
         previewRevealed,
         latestRevealedTile: snapshot.latestRevealedTileId,
-        tileVariants: snapshot.currentTileFace === "B" ? { [snapshot.currentTileId]: "alternate" } : {},
+        argoRoute: snapshot.argoRoute,
+        tileVariants: snapshot.tileVariants || (snapshot.currentTileFace === "B" ? { [snapshot.currentTileId]: "alternate" } : {}),
       };
     }
 
@@ -10038,9 +10045,18 @@
         const name = faceUp ? tile.label || tile.id : tile.id;
         if (route) {
           cell.type = "button";
-          cell.dataset.mapDirection = `${route.direction}:${currentId}:${tile.id}`;
           cell.disabled = mapCommandBusy;
-          cell.setAttribute("aria-label", `向${route.label}移动至 ${name}`);
+          if (route.routes.length > 1) {
+            cell.setAttribute("aria-label", `选择进入 ${name} 的航线`);
+            cell.addEventListener("click", () => {
+              const picker = figure.parentElement.querySelector(`[data-route-options="${route.direction}"] button`);
+              picker?.click();
+            });
+          } else {
+            const lane = route.routes[0].lane;
+            cell.dataset.mapDirection = `${route.direction}:${currentId}:${tile.id}:${lane}`;
+            cell.setAttribute("aria-label", `向${route.label}移动至 ${name}${lane ? ` · ${lane} 航线` : ""}`);
+          }
         }
         if (candidate) {
           cell.type = "button";
@@ -10073,6 +10089,72 @@
       return figure;
     }
 
+    function showMapRoutePreview(cycle, mapState, source, tile, direction, routes, initialLane) {
+      const navigation = window.ATO_MAP_NAVIGATION;
+      const dialog = document.createElement("dialog");
+      dialog.className = "card-track-dialog argo-route-preview";
+      dialog.setAttribute("aria-labelledby", "argoRoutePreviewTitle");
+      dialog.innerHTML = `<form method="dialog">
+        <h2 id="argoRoutePreviewTitle"></h2>
+        <div class="argo-route-art"></div>
+        <fieldset><legend>选择入航区段</legend></fieldset>
+        <div class="map-step-buttons">
+          <button type="submit" value="cancel" formnovalidate class="secondary">取消</button>
+          <button type="submit" value="confirm">确认移动</button>
+        </div>
+      </form>`;
+      dialog.querySelector("h2").textContent = `${source.id} → ${tile.id}`;
+      const revealed = navigation.revealed(mapState, tile.id);
+      const art = dialog.querySelector(".argo-route-art");
+      art.append(createRevealedMapPreview(cycle, mapState, source) || document.createTextNode("出发板块未揭示"));
+      if (revealed) art.append(createRevealedMapPreview(cycle, mapState, tile));
+      else art.append(document.createTextNode("目标板块未揭示，移动后才显示牌面。"));
+      const edges = { TOP: "上", RIGHT: "右", BOTTOM: "下", LEFT: "左" };
+      const ports = revealed ? Object.entries(navigation.splitFace(cycle, mapState, tile.id) || {}) : [];
+      const entrance = { up: "BOTTOM", right: "LEFT", down: "TOP", left: "RIGHT" }[direction];
+      const fieldset = dialog.querySelector("fieldset");
+      for (const { lane } of routes) {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "lane";
+        input.value = lane;
+        input.checked = lane === initialLane;
+        input.required = true;
+        const lanePorts = ports.filter(([, value]) => value === lane);
+        const links = [...new Set(lanePorts.map(([port]) => edges[port.split("_")[0]]))];
+        label.append(input);
+        if (lanePorts.length) {
+          const diagram = document.createElement("span");
+          diagram.className = "argo-route-diagram";
+          diagram.setAttribute("aria-hidden", "true");
+          for (const [port] of lanePorts) {
+            const [side, position] = port.split("_");
+            const offset = position === "MIDDLE" ? 50 : ["TOP", "LEFT"].includes(position) ? 25 : 75;
+            const x = side === "LEFT" ? 5 : side === "RIGHT" ? 95 : offset;
+            const y = side === "TOP" ? 5 : side === "BOTTOM" ? 95 : offset;
+            const dot = document.createElement("span");
+            dot.className = side === entrance ? "argo-route-port entry" : "argo-route-port";
+            dot.style.left = `${x}%`;
+            dot.style.top = `${y}%`;
+            diagram.append(dot);
+          }
+          label.append(diagram);
+        }
+        label.append(` ${lane} 航线${links.length ? ` · 从${edges[entrance]}边进入，连通${links.join("、")}边` : ""}`);
+        fieldset.append(label);
+      }
+      dialog.addEventListener("close", () => {
+        const lane = dialog.querySelector("input:checked")?.value;
+        if (dialog.returnValue === "confirm" && lane) {
+          void runMapCommand("move-argo", `${direction}:${source.id}:${tile.id}:${lane}`);
+        }
+        dialog.remove();
+      }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    }
+
     function createNearbyMapPicker() {
       const group = document.createElement("div");
       group.className = "map-step-group";
@@ -10088,40 +10170,71 @@
         return group;
       }
 
-      instruction.textContent = cells.some(cell => cell.available)
-        ? "请选择有航道的相邻板块。" : "附近没有可航行的板块。";
+      const currentTile = cells[4].tile;
+      const currentLane = navigation.currentRoute(cycle, mapState);
+      const needsLane = navigation.splitFace(cycle, mapState, currentTile.id) && !currentLane;
+      instruction.textContent = needsLane ? "请先确认阿尔戈号当前所在的 α 或 β 区段。"
+        : cells.some(cell => cell.available) ? "请选择有航道的相邻板块。" : "附近没有可航行的板块。";
       const layout = document.createElement("div");
       layout.className = "argo-nearby-layout";
       const grid = document.createElement("div");
       grid.className = "argo-nearby-grid";
       grid.setAttribute("aria-label", "阿尔戈号周围八格");
-      const currentTile = cells[4].tile;
-      for (const { direction, label, tile, available } of cells) {
+      function addRouteChoices(cell, values, configure) {
+        const choices = document.createElement("div");
+        choices.className = "argo-nearby-route-choices";
+        for (const lane of values) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.textContent = lane;
+          button.disabled = mapCommandBusy;
+          configure(button, lane);
+          choices.appendChild(button);
+        }
+        cell.appendChild(choices);
+      }
+      for (const { direction, label, tile, available, routes } of cells) {
         const current = direction === "current";
         const faceUp = tile && navigation.revealed(mapState, tile.id);
-        const cell = document.createElement(available ? "button" : "div");
+        const single = routes.length === 1;
+        const lane = single ? routes[0].lane : "";
+        const cell = document.createElement(single ? "button" : "div");
         cell.className = `argo-nearby-cell${current ? " current" : ""}${available ? " secondary" : ""}`;
-        if (available) {
+        if (single) {
           cell.type = "button";
-          cell.dataset.mapDirection = `${direction}:${currentTile.id}:${tile.id}`;
+          cell.dataset.mapDirection = `${direction}:${currentTile.id}:${tile.id}:${lane}`;
           cell.disabled = mapCommandBusy;
-          cell.setAttribute("aria-label", `向${label}移动至板块 ${tile.label || tile.id}${faceUp ? "" : "（未揭示）"}`);
+          cell.setAttribute("aria-label", `向${label}移动至板块 ${tile.label || tile.id}${lane ? ` · ${lane} 航线` : ""}${faceUp ? "" : "（未揭示）"}`);
         }
         const heading = document.createElement("strong");
         heading.textContent = current ? `阿尔戈号 · ${tile.label || tile.id}`
           : (tile && (faceUp || available) ? tile.label || tile.id : label);
         const status = document.createElement("span");
-        status.textContent = current ? "当前位置" : available
-          ? (faceUp ? `${label} · 可选择` : `${label} · 未揭示`)
+        status.textContent = current ? (currentLane ? `当前位置 · ${currentLane} 区段` : "当前位置") : available
+          ? [label, lane ? `${lane} 航线` : routes.length > 1 ? "选择航线" : "", !faceUp ? "未揭示" : ""].filter(Boolean).join(" · ")
           : (tile ? (faceUp ? "无航道" : "未揭示 · 无航道") : "—");
         cell.append(heading, status);
+        if (current && needsLane) {
+          addRouteChoices(cell, ["α", "β"], (button, value) => {
+            button.dataset.mapCommand = "set-argo-route";
+            button.dataset.mapTarget = `${currentTile.id}:${value}`;
+            button.setAttribute("aria-label", `确认当前位置为 ${value} 区段`);
+          });
+        } else if (routes.length > 1) {
+          cell.dataset.routeOptions = direction;
+          addRouteChoices(cell, routes.map(route => route.lane), (button, value) => {
+            button.addEventListener("click", () => showMapRoutePreview(cycle, mapState, currentTile, tile, direction, routes, value));
+            button.setAttribute("aria-label", `预览 ${value} 航线进入板块 ${tile.label || tile.id}`);
+          });
+        }
         grid.appendChild(cell);
       }
       layout.appendChild(grid);
       const preview = createRevealedMapPreview(cycle, mapState, currentTile);
       if (preview) layout.appendChild(preview);
       group.append(layout, createDashboardMiniMap(cycle, mapState, { nearby: cells }));
-      if (cells.some(({ tile, available }) => (tile === currentTile || available)
+      if (cycle.id !== "c1" && cells.some(({ tile, available }) => (tile === currentTile || available)
           && Object.keys(window.ATO_NEMESIS_PATH.effectiveTile(cycle, mapState, tile).exits || {})
             .some(exit => /^(TOP|BOTTOM|LEFT|RIGHT)_(TOP|BOTTOM|LEFT|RIGHT)$/.test(exit)))) {
         const note = document.createElement("span");
@@ -10210,10 +10323,10 @@
 
     let reviewedFlowStep = null;
 
-    function focusFlowStep(stepId) {
+    function focusFlowStep(stepId, block = "nearest") {
       const element = document.getElementById(`flow-step-${stepId}`);
       element?.focus({ preventScroll: true });
-      element?.scrollIntoView({ block: "nearest" });
+      element?.scrollIntoView({ block });
     }
 
     function todayNemesisEncounter() {
@@ -10527,8 +10640,15 @@
       }
       if (reviewedFlowStep?.context !== adventureRollContext()
           || !flowSteps.slice(0, active).some(step => step.id === reviewedFlowStep?.id)) reviewedFlowStep = null;
-      elements.nextDayButton.disabled = !canAdvanceFlowDay();
-      elements.nextDayButton.title = elements.nextDayButton.disabled ? "进入轮末后可换日" : "完成轮末并进入下一天";
+      const canAdvance = canAdvanceFlowDay();
+      elements.nextDayButton.disabled = canAdvance && !ownsDashboardWriteLease();
+      elements.nextDayButton.toggleAttribute("data-dashboard-readonly-allowed", !canAdvance);
+      elements.nextDayButton.textContent = canAdvance ? "进入下一天" : "继续当前步骤";
+      elements.nextDayButton.title = canAdvance ? "完成轮末并进入下一天" : `定位到${flowSteps[active].title}`;
+      const location = state.mapSnapshot?.currentTileLabel || state.location;
+      document.getElementById("dayFlowStatus").textContent = [
+        location && `板块 ${location}`, pending.length ? `${pending.length} 项待结算` : "",
+      ].filter(Boolean).join(" · ");
 
       flowSteps.forEach((step, index) => {
         const item = document.createElement("article");
@@ -15781,6 +15901,19 @@
       return `./story/index.html?book=${bookId}&chapter=mnemos-breakthroughs&entry=${encodeURIComponent(nodeId)}`;
     }
 
+    function rollMapDoomCheck(techKey, random = Math.random) {
+      if (!ownsDashboardWriteLease() || mutateExplorationRecord.busy || !mapExplorationRewardPending("doom")) return;
+      const save = structureSaveReminders([{ type: "doom", amount: 1 }])
+        .find(reminder => reminder.techKey === techKey && Number.isInteger(reminder.rollTarget));
+      if (!save) return;
+      const id = `${mapExplorationRewardId("doom")}:${techKey}`;
+      const checks = ((state.exploration ||= {}).mapDoomChecksByCycle ||= {});
+      const cycleChecks = (checks[currentCycleConfig().id] ||= {});
+      if (Number.isInteger(cycleChecks[id]?.face) && Number.isInteger(cycleChecks[id]?.target)) return;
+      cycleChecks[id] = { face: Math.floor(random() * 10) + 1, target: save.rollTarget };
+      refreshCardTokenViews();
+    }
+
     function getDoomMapReminders() {
       if (!mapExplorationRewardPending("doom")) return [];
       const saves = typeof structureSaveReminders === "function" ? structureSaveReminders([{ type: "doom", amount: 1 }]) : [];
@@ -15790,9 +15923,17 @@
           .replace(/（最低\s*0）/g, "");
         return `${reminder.title}：${effect}。`;
       }).join(" ");
-      // 「+1 命运」的那几档各配一个一键按钮；检定成败与灾祸最终增减仍按卡面手动结算。
       const saveFateButtons = doomSaveFateSources().map(source =>
         `<button type="button" class="map-progress-fate" data-doom-save-fate="${escapeHtml(source.techKey)}">命运 +1</button>`).join("");
+      const id = mapExplorationRewardId("doom");
+      const checks = state.exploration?.mapDoomChecksByCycle?.[currentCycleConfig().id];
+      const checkTools = saves.filter(save => Number.isInteger(save.rollTarget)).map(save => {
+        const result = checks?.[`${id}:${save.techKey}`];
+        if (!Number.isInteger(result?.face) || !Number.isInteger(result?.target)) return `<button type="button" class="secondary" data-map-doom-check="${escapeHtml(save.techKey)}"
+          aria-label="${escapeHtml(save.title)} · 检定 ${save.rollTarget}+">检定 ${save.rollTarget}+</button>`;
+        const outcome = result.face >= result.target ? "成功，本次无需放置" : "失败，本次仍需放置 1 枚";
+        return `<output class="map-doom-check-result" role="status">${escapeHtml(save.title)} · 掷出 ${result.face}（${result.target}+）· ${outcome}</output>`;
+      }).join("");
 
       return [{
         title: "当前板块 · 灾厄 +1",
@@ -15800,7 +15941,7 @@
         desc: `${currentMapTileLabel()} 带有灾祸标记。请在探索步骤放置 1 个灾祸指示物。${saveHint ? ` ${saveHint}` : ""}`,
         placements: [{ type: "doom", amount: 1 }],
         mapReward: "doom",
-        placementHtml: saveFateButtons,
+        placementHtml: saveFateButtons + checkTools,
         className: "important calamity",
       }];
     }
@@ -16888,6 +17029,11 @@
         addMapProgressTechFate(fateButton.dataset.mapProgressFate).finally(() => { fateButton.disabled = false; });
         return;
       }
+      const doomCheckButton = event.target.closest("[data-map-doom-check]");
+      if (doomCheckButton) {
+        rollMapDoomCheck(doomCheckButton.dataset.mapDoomCheck);
+        return;
+      }
       const saveFateButton = event.target.closest("[data-doom-save-fate]");
       if (saveFateButton) {
         saveFateButton.disabled = true;
@@ -16924,7 +17070,10 @@
       saveState();
     });
     elements.resetTodayButton.addEventListener("click", resetToday);
-    elements.nextDayButton.addEventListener("click", nextDay);
+    elements.nextDayButton.addEventListener("click", () => {
+      if (canAdvanceFlowDay()) void nextDay();
+      else focusFlowStep(flowSteps[activeFlowStepIndex()].id, "start");
+    });
     elements.previousDayButton.addEventListener("click", previousDay);
     elements.acclimationReminderButton.addEventListener("click", () => {
       if (elements.acclimationReminderButton.disabled) return;

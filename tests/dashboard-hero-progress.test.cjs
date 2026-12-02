@@ -50,11 +50,11 @@ function harness(initial, beforePost = () => {}) {
   return { scope, posts, warnings, alerts, caches, broadcasts, saved: () => clone(server) };
 }
 
-test('tied regular Mnemos cards let each player choose one, with Fated rewards included', async () => {
+test('same-keyword Mnemos cards at different progress let each player choose one, with Fated rewards included', async () => {
   const initial = clone(promptSnapshot);
   const first = initial.heroes[0];
   first.mnemos.c1.push('c1_01');
-  first.mnemosProgress.c1_01 = 2;
+  first.mnemosProgress.c1_01 = 5;
   initial.heroes.push({ ...clone(first), id: 'B', fatedMnemos: {} });
   const h = harness(initial);
   h.scope.FATED_CARD_TAGS.fm_a.push('voyage');
@@ -62,13 +62,15 @@ test('tied regular Mnemos cards let each player choose one, with Fated rewards i
   h.scope.chooseMnemosProgress = (source, rows) => {
     assert.deepEqual(clone(rows.map(row => row.cards.map(card => card.change.cardId))),
       [['c1_00', 'c1_01'], ['fm_a'], ['c1_00', 'c1_01']]);
+    assert.match(rows[0].cards[0].label, /2 → 3/);
+    assert.match(rows[0].cards[1].label, /5 → 6/);
     return [rows[0].cards[1].change, rows[1].cards[0].change, rows[2].cards[0].change];
   };
   await h.scope.applyMnemosTagToHeroes('voyage', 'hub', 'box');
   const [a, b] = h.saved().heroes;
-  assert.deepEqual(a.mnemosProgress, { c1_00: 2, c1_01: 3 });
+  assert.deepEqual(a.mnemosProgress, { c1_00: 2, c1_01: 6 });
   assert.deepEqual(a.fatedProgress, { fm_a: 2 });
-  assert.deepEqual(b.mnemosProgress, { c1_00: 3, c1_01: 2 });
+  assert.deepEqual(b.mnemosProgress, { c1_00: 3, c1_01: 5 });
   assert.equal(h.posts.length, 1);
 });
 
@@ -85,12 +87,12 @@ test('canceling a tied selection skips all rewards, and queued rewards use the l
   let prompts = 0;
   h.scope.chooseMnemosProgress = (source, rows) => {
     prompts++;
-    return [rows[0].cards[1].change, rows[1].cards[0].change];
+    return rows.map(({ cards }, index) => cards[index === 0 ? 1 : 0].change);
   };
   const first = h.scope.applyMnemosTagToHeroes('voyage', 'hub', 'box');
   const second = h.scope.applyMnemosTagToHeroes('voyage', 'hub', 'box');
   await Promise.all([first, second]);
-  assert.equal(prompts, 1);
+  assert.equal(prompts, 2);
   assert.deepEqual(h.saved().heroes[0].mnemosProgress, { c1_00: 2, c1_01: 4 });
   assert.deepEqual(h.saved().heroes[0].fatedProgress, { fm_a: 3 });
 });

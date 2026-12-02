@@ -122,3 +122,9 @@ body[data-theme-module="technology"] .arsenal-toolbar .tool-btn:hover:not(:disab
 
 .arsenal-copy-controls { flex-basis: 100%; }
 .arsenal-copy-info { color: var(--muted); }
+
+.arsenal-management { flex-basis: 100%; }
+.arsenal-management summary { cursor: pointer; width: fit-content; font-weight: 750; }
+.arsenal-management[open] summary { margin-bottom: 10px; }
+body[data-theme-module="technology"] .tools #hideUnknownLabel[hidden],
+body[data-theme-module="technology"] .tools #clearUnlocked[hidden] { display: none; }

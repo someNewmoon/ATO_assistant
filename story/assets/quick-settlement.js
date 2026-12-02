@@ -83,6 +83,22 @@ window.ATO_MOUNT_QUICK_SETTLEMENT = function mountQuickSettlement(options = {}) 
     ],
   };
 
+  const resourceIcons = {
+    hull: "hull", crew: "crew", fate: "argo-fate", knowledge: "argo-knowledge",
+    strangers: "strangers", dreamwalkers: "titans",
+  };
+
+  function settlementIcon(key, cycle) {
+    if (resourceIcons[key]) return `assets/icons/${resourceIcons[key]}.svg`;
+    if (rewardTracks[key]) {
+      const glyph = key === "doom" ? "doom" : "progress";
+      const prefix = cycle === "c2" ? "c2-" : "";
+      return `story/assets/mixed-media/images/${cycle}/icon-${prefix}${glyph}.svg`;
+    }
+    const faction = key === "minoians" ? "MINOANS" : key.toUpperCase();
+    return `record/assets/ally/${faction}.png`;
+  }
+
   function currentKnowledge(state, record, cycle) {
     const old = object(state.cardCounters);
     let knowledge = number(state.cardTracks?.inwardOdyssey?.position ?? old.inwardOdyssey ?? old.inwardOdysseyCount) || starts[cycle];
@@ -168,12 +184,18 @@ window.ATO_MOUNT_QUICK_SETTLEMENT = function mountQuickSettlement(options = {}) 
     submit.disabled = busy || bill.hidden || session.changed;
   }
 
-  function addRow(group, key, label, baseline, min, max, { ranges, unrecorded = false, direction = 1, locked = false, hint } = {}) {
+  function addRow(group, key, label, baseline, min, max, { ranges, unrecorded = false, direction = 1, locked = false, hint, cycle } = {}) {
     const row = document.createElement("div");
     row.className = "story-settlement-row";
     row.dataset.settlementKey = key;
     const name = document.createElement("strong");
-    name.textContent = label;
+    const icon = document.createElement("img");
+    icon.src = root + settlementIcon(key, cycle);
+    icon.alt = "";
+    icon.width = 20;
+    icon.height = 20;
+    icon.addEventListener("error", () => icon.remove(), { once: true });
+    name.append(icon, label);
     const preview = document.createElement("output");
     const chips = new Map();
     const scale = document.createElement("div");
@@ -211,13 +233,6 @@ window.ATO_MOUNT_QUICK_SETTLEMENT = function mountQuickSettlement(options = {}) 
     }
 
     if (ranges) {
-      const icon = document.createElement("img");
-      icon.src = `${root}record/assets/ally/${key.toUpperCase()}.png`;
-      icon.alt = "";
-      icon.width = 20;
-      icon.height = 20;
-      icon.addEventListener("error", () => icon.remove());
-      name.prepend(icon);
       scale.className = "story-settlement-scale";
       scale.tabIndex = 0;
       scale.setAttribute("aria-label", `${label}好感度轨道`);
@@ -303,7 +318,7 @@ window.ATO_MOUNT_QUICK_SETTLEMENT = function mountQuickSettlement(options = {}) 
         : target.remove ? "按当前卡面规则，登记希望时移除进展。" : "";
       addRow(markers, key, target.label, target.count, target.remove ? 0 : target.count,
         target.remove ? target.count : Number.MAX_SAFE_INTEGER,
-        { direction: target.remove ? -1 : 1, locked: !target.rule.allowed, hint });
+        { direction: target.remove ? -1 : 1, locked: !target.rule.allowed, hint, cycle });
     }
     if (number(state.storyRewards?.hope) || number(state.storyRewards?.doom)) {
       const note = document.createElement("p");

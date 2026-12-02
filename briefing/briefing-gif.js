@@ -51,7 +51,7 @@
       return Promise.all([load(artwork.base), window.ATO_MAP_ARTWORK.loadOverlay(artwork, load)]).then(images => {
         const canvas = createCanvas(doc, images[0].naturalWidth || images[0].width, images[0].naturalHeight || images[0].height);
         const ctx = canvas.getContext('2d');
-        images.forEach(image => ctx.drawImage(image, 0, 0, canvas.width, canvas.height));
+        images.filter(Boolean).forEach(image => ctx.drawImage(image, 0, 0, canvas.width, canvas.height));
         return canvas;
       }).catch(() => loadSingleImage(src, doc));
     }

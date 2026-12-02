@@ -4,12 +4,44 @@
     ["left", "左", -1, 0], ["current", "当前位置", 0, 0], ["right", "右", 1, 0],
     ["lower-left", "左下", -1, 1], ["down", "下", 0, 1], ["lower-right", "右下", 1, 1],
   ];
-  const routeDirections = new Set(["up", "right", "down", "left"]);
+  const edges = { up: ["TOP", "BOTTOM"], right: ["RIGHT", "LEFT"],
+    down: ["BOTTOM", "TOP"], left: ["LEFT", "RIGHT"] };
+  // Keys match the printed edge markers, including the parallel passages on 010.
+  const splitC1Faces = {
+    "009-alt": { TOP_MIDDLE: "α", LEFT_MIDDLE: "α", RIGHT_TOP: "α", RIGHT_BOTTOM: "β", BOTTOM_MIDDLE: "β" },
+    "010": { TOP_MIDDLE: "α", LEFT_TOP: "α", RIGHT_TOP: "α", LEFT_BOTTOM: "β", RIGHT_BOTTOM: "β", BOTTOM_MIDDLE: "β" },
+    "018-alt": { LEFT_MIDDLE: "α", RIGHT_MIDDLE: "β" },
+    "035-alt": { LEFT_MIDDLE: "α", BOTTOM_MIDDLE: "α", TOP_MIDDLE: "β", RIGHT_MIDDLE: "β" },
+  };
+  const routeLanes = ["α", "β"];
   const layouts = new WeakMap();
 
-  function routeTarget(cycle, state, tile, direction) {
-    if (!routeDirections.has(direction)) return "";
-    return window.ATO_NEMESIS_PATH.effectiveTile(cycle, state, tile).neighbors?.[direction] || "";
+  function splitFace(cycle, state, id) {
+    return cycle.id === "c1" && splitC1Faces[id + (state.tileVariants?.[id] === "alternate" ? "-alt" : "")];
+  }
+
+  function currentRoute(cycle, state) {
+    return splitFace(cycle, state, state.currentTile) && routeLanes.includes(state.argoRoute) ? state.argoRoute : "";
+  }
+
+  function routeOptions(cycle, state, tile, direction) {
+    const edge = edges[direction];
+    if (!edge) return [];
+    const [outgoing, incoming] = edge;
+    const id = window.ATO_NEMESIS_PATH.effectiveTile(cycle, state, tile).neighbors?.[direction];
+    const destination = id && cycle.tiles.find(candidate => candidate.id === id);
+    if (!destination) return [];
+
+    const origin = splitFace(cycle, state, tile.id);
+    const target = splitFace(cycle, state, id);
+    const suffixes = (ports, side) => Object.keys(ports).filter(key => key.startsWith(side + "_"));
+    const from = origin ? suffixes(origin, outgoing).filter(port => origin[port] === currentRoute(cycle, state)) : [];
+    if (origin && !from.length) return [];
+    if (!target) return [{ id, lane: "" }];
+
+    const to = suffixes(target, incoming);
+    const matching = origin ? to.filter(port => from.some(source => source.split("_")[1] === port.split("_")[1])) : to;
+    return [...new Set(matching.map(port => target[port]))].map(lane => ({ id, lane }));
   }
 
   function nearbyTiles(cycle, state) {
@@ -34,9 +66,10 @@
       }
     }
     return directions.map(([direction, label, dx, dy]) => {
-      const route = byId.get(routeTarget(cycle, state, current, direction));
+      const routes = routeOptions(cycle, state, current, direction);
+      const route = byId.get(routes[0]?.id);
       const tile = direction === "current" ? current : route || neighbors.get(`${dx},${dy}`)?.tile;
-      return { direction, label, tile, available: Boolean(route) };
+      return { direction, label, tile, available: Boolean(route), routes };
     });
   }
 
@@ -56,5 +89,5 @@
     return tile.front;
   }
 
-  window.ATO_MAP_NAVIGATION = { nearbyTiles, routeTarget, revealed, revealedFace };
+  window.ATO_MAP_NAVIGATION = { nearbyTiles, routeOptions, splitFace, currentRoute, revealed, revealedFace };
 })();

@@ -58,7 +58,7 @@ function dashboard(cycle = 'c1', positions = {}) {
     'cardTrackStatus', 'cardTrackMeta', 'cardTrackTokenState', 'cardTokenLimitText',
     'cardTokenPlacementTargets', 'renderCardTokenPlacementTools', 'refreshCardTokenViews', 'placeCardTrackToken',
     'getMapProgressTechReminders', 'currentTileRevealDayState', 'mapExplorationRewardId', 'mapExplorationRewardPending', 'settleMapExplorationReward', 'getMapHopeReminders', 'getDoomMapReminders', 'getCardTrackThresholdReminders', 'renderStepTrackReminders',
-    'renderCardTrackItems', 'doomSaveFateSources', 'doomAdvanceDetails', 'applyDoomAdvance', 'inwardExchangeDetails', 'applyInwardExchange',
+    'renderCardTrackItems', 'rollMapDoomCheck', 'doomSaveFateSources', 'doomAdvanceDetails', 'applyDoomAdvance', 'inwardExchangeDetails', 'applyInwardExchange',
   ]) vm.runInContext(dashboardFunction(name), context);
   context.inwardOdysseyStoryRanges = {
     c1: { min: 1, max: 20 }, c2: { min: 21, max: 40 },
@@ -562,6 +562,35 @@ test('Hope Logic uses the current printed Doom card number across A/B sides and 
   const pending = app.getDoomMapReminders()[0].desc;
   assert.match(pending, /选择当前灾祸卡/);
   assert.doesNotMatch(pending, /检定 \d+\+|X|NaN/, 'an unstarted track must not borrow the preview card number');
+});
+
+test('map Doom checks use the unlocked technology and record one roll per pending reward', () => {
+  const app = mapReminderDashboard('c1', []);
+  app.mutateExplorationRecord = {};
+  app.state.day = 52;
+  app.state.cardTracks.doom.position = 6;
+  const render = () => app.renderStepTrackReminders(app.getDoomMapReminders());
+
+  assert.doesNotMatch(render(), /data-map-doom-check/);
+  app.rollMapDoomCheck('hope logic', () => { throw new Error('unavailable check rolled'); });
+  app.saveContext.technology.unlocked = ['hope logic'];
+  assert.match(render(), /data-map-doom-check="hope logic"[^>]*>检定 6\+/);
+
+  app.rollMapDoomCheck('hope logic', () => 0.5);
+  assert.match(render(), /掷出 6（6\+）· 成功/);
+  assert.doesNotMatch(render(), /data-map-doom-check/);
+  app.rollMapDoomCheck('hope logic', () => { throw new Error('duplicate roll'); });
+  assert.equal(app.calls.save, 1);
+  assert.equal(app.cachedArgoRecord.fate, '2');
+  assert.equal(app.state.cardTracks.doom.doom, 0);
+
+  app.state.day = 53;
+  app.rollMapDoomCheck('hope logic', () => 0.4);
+  assert.match(render(), /掷出 5（6\+）· 失败/);
+  assert.ok(hasPlacement(render(), 'doom', 'doom', 1));
+  app.state.day = 54;
+  app.state.cardTracks.doom.position = 0;
+  assert.doesNotMatch(render(), /data-map-doom-check/);
 });
 
 test('map Doom omits unavailable Save hints without blocking placement', () => {

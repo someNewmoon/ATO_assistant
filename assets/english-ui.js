@@ -145,6 +145,7 @@
     "登出": "Sign out", "退出登录": "Sign out", "当前账号": "Current account", "账号入口": "Account access",
     "主控台": "Dashboard", "主控制台": "Dashboard", "返回主控制台": "Back to dashboard", "返回主控台": "Back to dashboard",
     "回主控台": "Back to dashboard", "保存并返回主控台": "Save and return", "不保存，返回控制台": "Return without saving",
+    "导出地图": "Export map", "正在生成地图…": "Generating map…", "已生成地图 PNG，部分素材未能载入。": "Map PNG generated. Some images could not be loaded.", "已生成地图 PNG。": "Map PNG generated.", "地图导出失败，请重试。": "Map export failed. Please try again.", "当前没有可导出的地图板块。": "There are no map tiles to export.",
     "保存并返回": "Save and return", "保存返回": "Save and return", "用户与存档": "Account & saves",
     "重置今日": "Reset today", "进入下一天": "Next day", "回到前一天": "Restore previous day",
     "今日流程": "Today's steps", "日期轨": "Timeline", "当前天数": "Current day", "当前 Cycle": "Current cycle",

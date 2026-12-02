@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(root, 'map/tile-artwork.js'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'map/app.js'), 'utf8').replace(/\r\n/g, '\n');
 const noop = () => {};
 
-function harness(initial = null, blocked = false) {
+function harness(initial = null, blocked = false, publishedArt) {
   const stored = new Map(initial === null ? [] : [['ato-map-artwork-v1', initial]]);
   const listeners = {};
   const writes = [];
@@ -23,6 +23,7 @@ function harness(initial = null, blocked = false) {
   vm.runInContext(fs.readFileSync(path.join(root, 'map/tile-back-data.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(root, 'map/c5-heading-data.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(root, 'map/map-data.js'), 'utf8'), context);
+  window.ATO_MAP_PUBLISHED_ART = publishedArt;
   vm.runInContext(source, context);
   function control() { return { listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; } }; }
   const controls = { icons: control(), changes: 0 };
@@ -60,6 +61,19 @@ test('all overlays including special alternatives resolve directly to SVG', () =
     assert.equal(artwork.overlay, artwork.displayOverlay);
   }
   assert.ok(api.resolve('./images/c1-tile-009-alt-front.jpg').overlay.includes('c1-tile-009-alt-front-corners.svg'));
+});
+
+test('Pages uses its published PNG directly when the preferred SVG was not packaged', async () => {
+  const key = 'c1-tile-041-front';
+  const { api } = harness(null, false, [`base/${key}.png`, `overlay/${key}.png`]);
+  const src = `./images/${key}.jpg`;
+  const artwork = api.resolve(src);
+  assert.match(artwork.overlay, /041-front\.png/);
+  assert.equal(artwork.overlayFallback, undefined);
+  assert.doesNotMatch(api.markup(src, '041'), /-corners\.svg/);
+  const loaded = [];
+  await api.loadOverlay(artwork, path => { loaded.push(path); return path; });
+  assert.deepEqual(loaded, [artwork.overlay]);
 });
 
 test('combined mask exposes the unmarked base without touching campaign storage', () => {

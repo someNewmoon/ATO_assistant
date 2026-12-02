@@ -795,10 +795,12 @@
       const card = eligibility(ctx, rule.key).card;
       const costLabel = rule.frozenTime ? "失去 1 凝固时光" : rule.debt ? "+1 命运，+1 巴比伦债务" : "+1 命运";
       const doomCardNumber = count(ctx.doomCardNumber);
-      const check = rule.key === "hope logic" ? doomCardNumber !== null && doomCardNumber > 0
-        ? `检定 ${9 - doomCardNumber}+` : "请先在灾祸步骤选择当前灾祸卡以确定检定门槛" : rule.check;
+      const hopeLogic = rule.key === "hope logic";
+      const rollTarget = hopeLogic && doomCardNumber > 0 ? 9 - doomCardNumber : rule.frozenTime ? 4 : null;
+      const check = hopeLogic ? rollTarget === null
+        ? "请先在灾祸步骤选择当前灾祸卡以确定检定门槛" : `检定 ${rollTarget}+` : rule.check;
       return { techKey: rule.key, title: titleFor(card), condition: rule.condition, costLabel, image: card.image?.back || "",
-        triggerTypes: Object.keys(rule.triggers), triggers: clone(rule.triggers), check,
+        triggerTypes: Object.keys(rule.triggers), triggers: clone(rule.triggers), check, rollTarget,
         effect: rule.frozenTime ? "4+ 时忽略本次失去或获得" : "成功时本次增减量降低 1（最低 0）",
         text: `${rule.condition}：${costLabel}；${check}${rule.frozenTime ? "" : "，成功时本次增减量降低 1（最低 0）"}` };
     });

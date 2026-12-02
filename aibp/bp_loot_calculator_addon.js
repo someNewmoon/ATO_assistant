@@ -1355,6 +1355,7 @@ Add these script tags after the main viewer script:
 
   let lootDialog = null;
   let lastLootResult = null;
+  let resetCalculatedDeck;
   let endedBattle = null;
   let writingLoot = false;
 
@@ -1711,6 +1712,7 @@ Add these script tags after the main viewer script:
 
   function renderLootResult(dialog, result) {
     lastLootResult = result;
+    resetCalculatedDeck = window.afterAibpDeckLoot?.(result.apostle);
     renderStoryLootControls(dialog, result);
 
     const multiplierInput = dialog.querySelector(".loot-multiplier-input");
@@ -2129,6 +2131,7 @@ Add these script tags after the main viewer script:
             if (battle?.operationId && battle.operationId !== operation?.id) throw new Error('战斗已切换，请重新打开复盘。');
             if (operation) result.recordOperation = operation;
             result.squadLoot = Boolean(onlineOperation && !tableOperation);
+            const resetDeck = !operation && resetCalculatedDeck;
             const receipt = await addLootResultToRecord(result);
             const { added, skipped, cycle } = receipt;
             if (tableOperation) {
@@ -2136,6 +2139,7 @@ Add these script tags after the main viewer script:
               lootDialog.close();
             }
             if (result.squadLoot) await window.finishAibpVoyageLoot(onlineOperation);
+            if (resetDeck) resetDeck();
             if (battle) battle.receipt = { added, skipped, cycle, outcome: receipt.outcome, sceneId: receipt.sceneId };
             if (battle && battle === endedBattle) showBattleLootGate();
             else button.textContent = `已同步到 NAS (${cycle})`;

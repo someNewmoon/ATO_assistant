@@ -2474,7 +2474,7 @@
   <script src="../assets/mobile/play.js?v=20261114-theatre-return" defer></script>
   <link rel="stylesheet" href="room-recap.css?v=20261125-critical">
   <link rel="stylesheet" href="battle-room.css?v=20261202-battle-parity">
-  <link rel="stylesheet" href="table-battle.css?v=20261129-remote-seat">
+  <link rel="stylesheet" href="table-battle.css?v=20261203-reset">
   <link rel="stylesheet" href="room-style.css?v=station1-20261202-round-clearance">
   <link rel="stylesheet" href="../assets/titan-fitting.css?v=5">
   <link rel="stylesheet" href="./die-cube.css?v=3">
@@ -2536,6 +2536,7 @@
           <div class="apostle-action-group" role="group" aria-label="战斗操作" data-apostle-battle-actions>
             <a class="return-main-link aibp-home-fallback" href="../index.html">返回主控制台</a>
             <button type="button" id="newCampaignButton" disabled>开启新战役</button>
+            <button type="button" id="resetApostleDeck" hidden>重置当前骇物</button>
             <button type="button" id="continueCampaignBattle" hidden>继续战斗</button>
             <button type="button" id="battleRoomToggle" aria-controls="battleRoom" aria-expanded="false" hidden>在线战斗室</button>
             <a class="return-main-link" id="cloudBattleProjection" href="../ss/?preview=aibp" target="_blank" rel="noopener" hidden>版图投屏</a>
@@ -3078,7 +3079,7 @@
   <script defer src="ai-card-cues.js?v=20261203-ichor-surge"></script>
   <script src="ai-turn-guide.js?v=20261124-inserted-signature" defer></script>
   <script src="../technology/loadout-image.js?v=20261124" defer></script>
-  <script src="battle-room.js?v=20261203-ichor-surge" defer></script>
+  <script src="battle-room.js?v=20261203-pursuer-reset" defer></script>
   <script src="../technology/gear-inventory.js?v=20261124-trauma-preview"></script>
   <script src="../assets/campaign-notes.js?v=20261015-aibp-summary1"></script>
   <script src="../assets/cycle-symbols.js?v=20261115-module-logo"></script>
@@ -7090,12 +7091,15 @@
       return changed;
     }
 
-    function startNewCampaign() {
+    function startNewCampaign(confirmed = false, settledBattle = null) {
       if (theatreRequest) return;
-      if (!window.confirm("开启新战役会重置当前始徒的 AI/BP 牌堆、弃牌记录和战役标记。确定继续吗？")) return;
+      if (!confirmed && !window.confirm("重置当前骇物的 AI/BP 牌堆、损伤、标记和版图？已入账的战利品会保留。")) return;
+      if (activeScry?.apostle === currentApostle) activeScry = null;
+      pendingUndoEntry = null;
       ensurePiles(currentApostle);
       undoStacks[currentApostle] = [];
       piles[currentApostle] = initialState();
+      if (settledBattle !== null) piles[currentApostle].settledBattle = settledBattle;
       currentAiView = "弃牌";
       currentBpView = currentBpDamageView();
       applyCurrentApostleLevelBonuses();
@@ -7105,8 +7109,43 @@
       renderExtraCards();
       renderPanelTokens();
       battleMapControl?.reset();
-      void setSecondScreenMode("aibp");
+      if (!confirmed) void setSecondScreenMode("aibp");
     }
+
+    const resetApostleDeck = document.getElementById("resetApostleDeck");
+    const ordinaryDeck = !theatreRequest && !["battle", "squad", "tableBattle"].some(key => prepParams.has(key));
+    resetApostleDeck.hidden = !ordinaryDeck;
+    resetApostleDeck.addEventListener("click", () => startNewCampaign());
+
+    // Capture the calculated deck before the receipt request; a different tab or encounter may move on.
+    window.afterAibpDeckLoot = apostle => {
+      if (!ordinaryDeck || activeTableBattle || currentApostle !== apostle) return;
+      const snapshot = JSON.stringify(piles[apostle]);
+      return () => {
+        if (currentApostle === apostle && !activeTableBattle && snapshot === JSON.stringify(piles[apostle])
+            && localStorage.getItem(storageKey) === aibpPilesBaseline) startNewCampaign(true);
+      };
+    };
+
+    window.prepareAibpSquadDeck = (room, number) => {
+      const preparing = prepParams.get("squad") === room;
+      if ((!preparing && prepParams.get("battle") !== room) || !Number.isInteger(number)) return;
+      const key = "ato-aibp-prep:" + room + ":" + number;
+      if (storageKey === key) return;
+      storageKey = key;
+      activeScry = pendingUndoEntry = null;
+      for (const name of Object.keys(piles)) delete piles[name];
+      for (const name of Object.keys(undoStacks)) delete undoStacks[name];
+      loadSavedPiles();
+      renderApostle(currentApostle);
+      if (preparing) restoreScrySession();
+      resetApostleDeck.hidden = !preparing;
+    };
+    window.finishAibpSquadDeck = (room, number, boss) => {
+      if (storageKey !== "ato-aibp-prep:" + room + ":" + number || currentApostle !== boss) return false;
+      if (piles[boss]?.settledBattle !== number) startNewCampaign(true, number);
+      return true;
+    };
 
     function renderDeckInfo() {
       ensurePiles(currentApostle);
@@ -10400,7 +10439,7 @@
   <script src="ps/other/resouce/bp_resource_map_c1_c3.js?v=20261017a" defer></script>
   <script src="ps/other/resouce/bp_resource_map_c4_c5.js?v=20261018a" defer></script>
   <script src="c45_specials.js?v=room-bp-20261118-battle-recap" defer></script>
-  <script src="bp_loot_calculator_addon.js?v=20261202-squad-receipt" defer></script>
+  <script src="bp_loot_calculator_addon.js?v=20261203-pursuer-reset" defer></script>
   <script src="../assets/exploration-card-delays.js?v=20261126-settlement-review" defer></script>
   <script src="table-battle.js?v=20261202-online-entry" defer></script>
   <script src="../story/data/english-source-data.js?v=20261011-english4" defer></script>

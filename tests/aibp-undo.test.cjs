@@ -165,6 +165,22 @@ test('new campaign clears only the selected apostle history', () => {
   assert.equal(ctx.canUndo('OTHER', 'BP'), true);
 });
 
+test('a confirmed settlement clears pending AI, BP damage and scry only for this boss, even after reload', () => {
+  const { ctx, storage } = harness();
+  ctx.piles.OTHER.BP.damage.push({ index: 2 });
+  ctx.piles.TEST.BP.damage.push({ index: 1 });
+  ctx.piles.TEST.AI.pending = { index: 3 };
+  ctx.activeScry = { apostle: 'TEST', type: 'BP', cards: [{ index: 1 }] };
+  ctx.window.confirm = () => { throw Error('already settled'); };
+  ctx.startNewCampaign(true, 2);
+  const loaded = harness(storage).ctx;
+  assert.equal(loaded.piles.TEST.AI.pending, null);
+  assert.equal(loaded.piles.TEST.BP.damage.length, 0);
+  assert.equal(loaded.piles.TEST.settledBattle, 2);
+  assert.equal(loaded.activeScry, null);
+  assert.equal(loaded.piles.OTHER.BP.damage.length, 1);
+});
+
 test('legacy saves without history still load', () => {
   const state = initialState();
   state.AI.deck.shift();

@@ -37,6 +37,7 @@
   let lastProjectionSent = '';
   let projectionRetry;
   let hostDeckRevision = 0;
+  let clearedRecap = null;
   let projectionAction;
   let turnAiAction;
   let readingState = false;
@@ -194,12 +195,18 @@
       content.append('此房间当前战斗与原遭遇不一致。 ', link);
       return;
     }
+    if (actor.role === 'host' && state.squad?.battleNumber && state.board) {
+      window.prepareAibpSquadDeck?.(id, state.squad.battleNumber);
+    }
     if (state.squad?.phase === 'battle') roomVoyage();
     if (state.squad && (state.closed || state.squad.phase !== 'battle')) {
       if (hasHostRecap()) {
         if (state.board) window.setAibpRoomBattleLevel?.(state.board.apostle, state.board.level);
         const finalDeck = state.hostBattleDeck;
-        if (finalDeck && finalDeck.revision !== hostDeckRevision
+        const settled = ['loot', 'legacy-posted', 'skip'].includes(state.squad.recap.lootStatus);
+        if (settled && clearedRecap !== state.squad.battleNumber
+            && window.finishAibpSquadDeck?.(id, state.squad.battleNumber, state.board?.apostle)) clearedRecap = state.squad.battleNumber;
+        if (!settled && finalDeck && finalDeck.revision !== hostDeckRevision
             && window.setAibpRoomBattleDeck?.(finalDeck.data)) hostDeckRevision = finalDeck.revision;
         renderRecap();
         return;
@@ -4076,6 +4083,7 @@
       }
       if (data.room.squad?.phase !== 'prep') throw new Error('请先由房主开启备战。');
       const battleNumber = data.room.squad.battleNumber;
+      window.prepareAibpSquadDeck?.(squadId, battleNumber + 1);
       squadLink.language(data.room.squad.language);
       const levelsReady = window.refreshAibpRecordLevels?.();
       let available;

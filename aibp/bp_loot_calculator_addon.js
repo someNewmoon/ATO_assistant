@@ -900,10 +900,10 @@ Add these script tags after the main viewer script:
     return Number.isInteger(level) && level >= 1 && level <= 10 ? level : 1;
   }
 
-  async function recordMultiplierForApostle(apostle) {
+  async function recordMultiplierForApostle(apostle, ledger) {
     if (apostle === PURSUER_APOSTLE) return 0;
     try {
-      const server = await readServerRecordState();
+      const server = ledger || await readServerRecordState();
       if (server.available) return recordEnemyLevel(server.state || {}, apostle, server.activeCycle);
     } catch {}
 
@@ -1303,8 +1303,8 @@ Add these script tags after the main viewer script:
         <div class="loot-dialog-body">
           <div data-loot-recap></div>
           <div class="loot-toolbar">
-            <label class="loot-multiplier-label">战斗场景 <select class="loot-scene-input"></select></label>
-            <label class="loot-multiplier-label">战斗结果 <select class="loot-outcome-input"></select></label>
+            <label class="loot-multiplier-label loot-battle-choice">战斗场景 <select class="loot-scene-input"></select></label>
+            <label class="loot-multiplier-label loot-battle-choice">战斗结果 <select class="loot-outcome-input"></select></label>
             <label class="loot-first-victory-label" hidden><input type="checkbox" class="loot-first-victory-input">首次击杀，领取首次资源奖励</label>
             <label class="loot-multiplier-label loot-first-reward-label" hidden>首次资源 <select class="loot-first-reward-input">
               <option value="sisyphusTears">西西弗斯之泪</option><option value="echoes">记忆之回响</option>
@@ -1351,6 +1351,8 @@ Add these script tags after the main viewer script:
 
   let lootDialog = null;
   let lastLootResult = null;
+  let endedBattle = null;
+  let writingLoot = false;
 
   function recordResourceKeyForLoot(apostle, key) {
     if (key === CORE_RESOURCE) return APOSTLE_RECORD_CORE_KEY[apostle] || "";
@@ -1604,14 +1606,16 @@ Add these script tags after the main viewer script:
       const receipt = record.lootSettlements?.[operation.id];
       if (receipt) return { record, ...receipt, syncedToServer: true };
       const applied = applyLootResultToRecord(record, result, operation.activeCycle);
+      const entry = { added: applied.added, skipped: applied.skipped, cycle: applied.cycle,
+        ...(result.battle && { sceneId: result.battle.sceneId, outcome: result.battle.outcome }) };
       applied.record.lootSettlements = {
         ...(isPlainObject(record.lootSettlements) ? record.lootSettlements : {}),
-        [operation.id]: { added: applied.added, skipped: applied.skipped, cycle: applied.cycle },
+        [operation.id]: entry,
       };
       const saved = await writeServerRecordState(applied.record, operation.userId, server.revision, operation.accountId);
       if (!saved.conflict) {
         RECORD_SYNC_CHANNEL?.postMessage({ revision: saved.revision });
-        return { ...applied, syncedToServer: true };
+        return { ...applied, ...entry, syncedToServer: true };
       }
       server = await readServerRecordState(operation);
       if (!server.available) throw new Error(server.error || "读取不到原战利品档案，请恢复连接后重试。");
@@ -1619,14 +1623,19 @@ Add these script tags after the main viewer script:
     throw new Error("记录表持续被其他页面修改，本次尚未入账，请稍后重试。");
   }
 
+  function renderBattleChoices(dialog, apostle, sceneId, selectedOutcome) {
+    const scene = dialog.querySelector(".loot-scene-input");
+    scene.innerHTML = storySceneOptions(apostle).map(([id, label]) => `<option value="${escapeAttr(id)}">${escapeHtml(label)}</option>`).join("");
+    scene.value = sceneId;
+    const outcome = dialog.querySelector(".loot-outcome-input");
+    outcome.innerHTML = (selectedOutcome ? "" : '<option value="" disabled>请选择实际战果</option>')
+      + storyOutcomeOptions(apostle, sceneId).map(([id, label]) => `<option value="${escapeAttr(id)}">${escapeHtml(label)}</option>`).join("");
+    outcome.value = selectedOutcome;
+  }
+
   function renderStoryLootControls(dialog, result) {
     const battle = result.battle;
-    const scene = dialog.querySelector(".loot-scene-input");
-    scene.innerHTML = storySceneOptions(result.apostle).map(([id, label]) => `<option value="${escapeAttr(id)}">${escapeHtml(label)}</option>`).join("");
-    scene.value = battle.sceneId;
-    const outcome = dialog.querySelector(".loot-outcome-input");
-    outcome.innerHTML = storyOutcomeOptions(result.apostle, battle.sceneId).map(([id, label]) => `<option value="${escapeAttr(id)}">${escapeHtml(label)}</option>`).join("");
-    outcome.value = battle.outcome;
+    renderBattleChoices(dialog, result.apostle, battle.sceneId, battle.outcome);
     dialog.querySelector(".loot-first-victory-label").hidden = !battle.firstVictoryEligible;
     dialog.querySelector(".loot-first-victory-input").checked = battle.firstVictory;
     dialog.querySelector(".loot-first-reward-label").hidden = !battle.firstVictory || result.apostle !== "TITAN_X";
@@ -1964,6 +1973,41 @@ Add these script tags after the main viewer script:
     return lines.join("\n");
   }
 
+  function battleLootRecap() {
+    return window.getAibpBattleRecap?.() || window.AIBP_TABLE_BATTLE?.damageRecap() || "";
+  }
+
+  function showBattleLootGate(sceneId) {
+    const { apostle, receipt } = endedBattle;
+    lastLootResult = null;
+    lootDialog.dataset.lootGate = receipt ? "receipt" : "outcome";
+    if (!receipt) {
+      endedBattle.sceneId = sceneId;
+      endedBattle.result = null;
+      renderBattleChoices(lootDialog, apostle, sceneId, "");
+    }
+    const outcomeLabel = receipt?.outcome && storyOutcomeOptions(apostle, receipt.sceneId).find(([id]) => id === receipt.outcome)?.[1];
+    lootDialog.querySelector(".loot-summary").textContent = receipt
+      ? ["本场已入账", outcomeLabel, (receipt.added || []).join("、")].filter(Boolean).join(" · ")
+      : "选择本场实际战果后计算战利品。";
+    lootDialog.querySelector(".loot-warning").textContent = receipt?.skipped?.length ? "未映射：" + receipt.skipped.join("、") : "";
+    lootDialog.querySelector(".loot-details").textContent = "";
+    lootDialog.querySelector(".loot-copy-button").disabled = true;
+    const button = lootDialog.querySelector(".loot-record-button");
+    button.disabled = true;
+    button.textContent = receipt ? "本场已入账" : "请先选择战果";
+  }
+
+  function showCalculatedLoot(result) {
+    if (endedBattle) {
+      if (endedBattle.recordOperation) result.recordOperation = endedBattle.recordOperation;
+      endedBattle.result = result;
+    }
+    delete lootDialog.dataset.lootGate;
+    lootDialog.querySelector(".loot-copy-button").disabled = false;
+    renderLootResult(lootDialog, result);
+  }
+
   async function showLootDialog() {
     try {
       if (safeGetCurrentApostle() === "HELIOS") {
@@ -1975,7 +2019,14 @@ Add these script tags after the main viewer script:
 
         const recalculate = (resetScene = false) => {
           try {
-            renderLootResult(lootDialog, calculateBpLoot(readLootDialogOptions(lootDialog, resetScene)));
+            if (endedBattle?.receipt) return;
+            const options = readLootDialogOptions(lootDialog, resetScene);
+            if (endedBattle && (resetScene || !storyOutcomeOptions(endedBattle.apostle, options.sceneId)
+                .some(([id]) => id === options.outcome))) return showBattleLootGate(options.sceneId);
+            const initial = lootDialog.dataset.lootGate === "outcome";
+            showCalculatedLoot(calculateBpLoot(initial
+              ? { sceneId: options.sceneId, outcome: options.outcome, recordMultiplier: endedBattle.recordMultiplier }
+              : options));
           } catch (error) {
             lootDialog.querySelector(".loot-record-button").disabled = true;
             window.alert(`战利品计算失败：${error.message || error}`);
@@ -2021,7 +2072,10 @@ Add these script tags after the main viewer script:
         lootDialog.querySelector(".loot-record-button").addEventListener("click", async () => {
           if (!lastLootResult) return;
           const button = lootDialog.querySelector(".loot-record-button");
+          if (button.disabled || writingLoot) return;
+          writingLoot = true;
           const result = lastLootResult;
+          const battle = endedBattle;
           const controls = lootDialog.querySelectorAll(".loot-toolbar input, .loot-toolbar select, .loot-toolbar button");
           controls.forEach((control) => { control.disabled = true; });
           button.disabled = true;
@@ -2030,13 +2084,16 @@ Add these script tags after the main viewer script:
             const tableOperation = window.AIBP_TABLE_BATTLE?.settlement();
             const onlineOperation = window.getAibpVoyageSettlement?.();
             if (tableOperation || onlineOperation) result.recordOperation = tableOperation || onlineOperation;
-            const { added, skipped, cycle } = await addLootResultToRecord(result);
+            const receipt = await addLootResultToRecord(result);
+            const { added, skipped, cycle } = receipt;
             if (tableOperation) {
               window.AIBP_TABLE_BATTLE.settled();
               lootDialog.close();
             }
             if (onlineOperation) window.finishAibpVoyageLoot?.();
-            button.textContent = `已同步到 NAS (${cycle})`;
+            if (battle) battle.receipt = { added, skipped, cycle, outcome: receipt.outcome, sceneId: receipt.sceneId };
+            if (battle && battle === endedBattle) showBattleLootGate();
+            else button.textContent = `已同步到 NAS (${cycle})`;
             window.alert([
               "已添加到阿尔戈号记录表：",
               added.join("\n"),
@@ -2048,19 +2105,49 @@ Add these script tags after the main viewer script:
             button.textContent = "添加到记录表";
             window.alert(`未确认入账：\n${err.message || err}\n\n当前战利品结果仍保留，可恢复连接后在本弹窗重试；同一结果重试不会重复加资源。`);
           } finally {
+            writingLoot = false;
+            if (battle && result.recordOperation) battle.recordOperation = result.recordOperation;
             controls.forEach((control) => { control.disabled = false; });
             syncLootNumberControls(lootDialog);
           }
         });
       }
 
-      const { apostle } = getCurrentApostleData();
-      const recordMultiplier = await recordMultiplierForApostle(apostle);
-      if (safeGetCurrentApostle() !== apostle) return;
-      const result = calculateBpLoot({ recordMultiplier });
-      renderLootResult(lootDialog, result);
-      lootDialog.querySelector("[data-loot-recap]").innerHTML = window.getAibpBattleRecap?.()
-        || window.AIBP_TABLE_BATTLE?.damageRecap() || "";
+      if (writingLoot) {
+        if (!lootDialog.open) lootDialog.showModal();
+        return;
+      }
+      const { apostle, state } = getCurrentApostleData();
+      const recap = battleLootRecap();
+      let operation, tableOperation;
+      if (recap) {
+        // An offline or signed-out table can still inspect loot. Writing revalidates the settlement.
+        try {
+          tableOperation = window.AIBP_TABLE_BATTLE?.settlement();
+          operation = tableOperation || window.getAibpVoyageSettlement?.();
+        } catch {}
+      }
+      const url = recap && location.href.split("#")[0];
+      const sameBattle = recap && endedBattle?.recap === recap && endedBattle.apostle === apostle
+        && endedBattle.url === url && endedBattle.operationId === operation?.id;
+      const ledger = operation ? await readServerRecordState(operation).catch(() => ({ available: false })) : null;
+      const recordMultiplier = await recordMultiplierForApostle(apostle, ledger);
+      if (safeGetCurrentApostle() !== apostle || recap !== battleLootRecap() || writingLoot) return;
+      endedBattle = recap ? (sameBattle ? endedBattle : { recap, apostle, url, operationId: operation?.id }) : null;
+      if (endedBattle) {
+        endedBattle.recordMultiplier = recordMultiplier;
+        const posted = ledger?.state?.lootSettlements?.[operation?.id];
+        if (posted) {
+          // The record write may have succeeded before the voyage received its acknowledgement.
+          if (tableOperation) window.AIBP_TABLE_BATTLE.settled();
+          else window.finishAibpVoyageLoot?.();
+          endedBattle.receipt = posted;
+        }
+        if (endedBattle.receipt || !endedBattle.result) {
+          showBattleLootGate(endedBattle.sceneId || storyBattleContext(apostle, state, {}).sceneId);
+        } else showCalculatedLoot(endedBattle.result);
+      } else showCalculatedLoot(calculateBpLoot({ recordMultiplier }));
+      lootDialog.querySelector("[data-loot-recap]").innerHTML = recap;
       if (!lootDialog.open) lootDialog.showModal();
     } catch (err) {
       window.alert(`战利品计算失败：\n${err.message || err}`);
@@ -2188,6 +2275,9 @@ Add these script tags after the main viewer script:
         margin-bottom: 12px;
       }
 
+      #bpLootDialog[data-loot-gate="outcome"] .loot-toolbar > :not(.loot-battle-choice),
+      #bpLootDialog[data-loot-gate="receipt"] .loot-toolbar,
+      #bpLootDialog[data-loot-gate] .loot-copy-button,
       .loot-toolbar [hidden] {
         display: none;
       }

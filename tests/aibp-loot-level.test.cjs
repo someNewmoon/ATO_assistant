@@ -222,3 +222,92 @@ test('Pursuer loot uses the battle panel rather than checked encounter boxes', a
   assert.equal(input.value, '3');
   assert.match(dialog.querySelector('.loot-summary').innerHTML, /手动输入/);
 });
+
+test('an actual battle waits for its outcome and scene changes require a fresh choice', async () => {
+  const ctx = harness('HERMESIAN_PURSUER');
+  ctx.location = { href: 'https://example.test/aibp/?battle=first' };
+  let recap = 'Battle 1';
+  ctx.getAibpBattleRecap = () => recap;
+  await ctx.AIBP_showBpLootDialog();
+  const dialog = lootDialog(ctx);
+  const record = dialog.querySelector('.loot-record-button');
+  const outcome = dialog.querySelector('.loot-outcome-input');
+  const scene = dialog.querySelector('.loot-scene-input');
+  const change = target => dialog.querySelector('.loot-toolbar').listeners.change({ target });
+  assert.equal(outcome.value, '');
+  assert.equal(record.disabled, true);
+  assert.match(outcome.innerHTML, /value="kill"/);
+  await record.listeners.click();
+  assert.deepEqual(ctx.alerts, []);
+
+  outcome.value = 'kill';
+  change(outcome);
+  assert.equal(dialog.dataset.lootGate, undefined);
+  assert.equal(dialog.querySelector('.loot-first-victory-label').hidden, false);
+  scene.classList.contains = name => name === 'loot-scene-input';
+  scene.value = 'pursuers-end';
+  change(scene);
+  assert.equal(outcome.value, '');
+  assert.doesNotMatch(outcome.innerHTML, /value="kill"/);
+  assert.equal(record.disabled, true);
+  outcome.value = 'defeat';
+  change(outcome);
+  assert.equal(record.disabled, false);
+  dialog.close();
+  await ctx.AIBP_showBpLootDialog();
+  assert.equal(scene.value, 'pursuers-end');
+  assert.equal(outcome.value, 'defeat');
+  recap = 'Battle 2';
+  await ctx.AIBP_showBpLootDialog();
+  assert.equal(outcome.value, '');
+  assert.equal(record.disabled, true);
+  assert.deepEqual(ctx.alerts, []);
+});
+
+test('a voyage receipt opens directly without a new outcome, roll, or record write', async () => {
+  for (const receipt of [
+    { added: ['怪异喙片 +1'], skipped: [], cycle: 'c1' },
+    { added: ['怪异喙片 +1'], skipped: [], cycle: 'c1', outcome: 'defeat', sceneId: 'pursuers-end' },
+  ]) {
+    const ctx = harness('HERMESIAN_PURSUER');
+    ctx.location = { href: 'https://example.test/aibp/?battle=first' };
+    ctx.getAibpBattleRecap = () => 'Battle 1';
+    ctx.getAibpVoyageSettlement = () => ({ id: 'battle1', userId: 'A', accountId: 'owner', activeCycle: 'c1' });
+    let reconciled = 0;
+    ctx.finishAibpVoyageLoot = () => { reconciled++; };
+    ctx.fetch = async (_, options) => {
+      assert.equal(options.method, undefined);
+      return recordResponse({ lootSettlements: { battle1: receipt } });
+    };
+    await ctx.AIBP_showBpLootDialog();
+    const dialog = lootDialog(ctx), record = dialog.querySelector('.loot-record-button');
+    assert.equal(dialog.dataset.lootGate, 'receipt');
+    assert.equal(record.disabled, true);
+    const summary = dialog.querySelector('.loot-summary').textContent;
+    assert.match(summary, /怪异喙片 \+1/);
+    if (receipt.outcome) assert.match(summary, /失败/);
+    else assert.doesNotMatch(summary, /胜利|失败/);
+    await record.listeners.click();
+    assert.equal(reconciled, 1);
+    assert.deepEqual(ctx.alerts, []);
+  }
+});
+
+test('an unsigned table may review its actual outcome offline', async () => {
+  const ctx = harness('HEKATON');
+  ctx.location = { href: 'https://example.test/aibp/?tableBattle=first' };
+  ctx.AIBP_TABLE_BATTLE = {
+    damageRecap: () => 'Table 1',
+    settlement() { throw Error('未登录'); },
+  };
+  ctx.fetch = async () => { throw Error('offline'); };
+  await ctx.AIBP_showBpLootDialog();
+  const dialog = lootDialog(ctx);
+  const outcome = dialog.querySelector('.loot-outcome-input');
+  assert.equal(dialog.dataset.lootGate, 'outcome');
+  outcome.value = 'retreat';
+  dialog.querySelector('.loot-toolbar').listeners.change({ target: outcome });
+  assert.equal(outcome.value, 'retreat');
+  assert.equal(dialog.dataset.lootGate, undefined);
+  assert.deepEqual(ctx.alerts, []);
+});

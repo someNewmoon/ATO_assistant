@@ -120,3 +120,8 @@ button { font-weight: 600; }
 .has-chapter-cover .entry-badge[data-cover-hide-id],
 .reader-head.has-chapter-cover [data-cover-section-details],
 .reader-head.has-chapter-cover ~ .story-text [data-cover-repeated-title] { display: none; }
+
+.result-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: stretch; border-bottom: 1px solid var(--line); }
+.result-row > .result-item { border-bottom: 0; }
+.result-disclosure { align-self: center; margin-inline: 4px; padding: 6px; font-size: 12px; }
+.result-row > p { grid-column: 1 / -1; margin: 0; padding: 6px 8px 10px; font-size: 13px; line-height: 1.6; }

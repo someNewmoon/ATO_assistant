@@ -145,6 +145,8 @@
     // 浏览器隐私模式可能禁止 localStorage；本页仍可正常使用本次切换。
   }
   let historyStack = [];
+  let readingScope = "";
+  const savedReadingPath = window.history?.state?.atoStoryPath;
   let memories = [];
   let voices = [];
   let currentUtterance = null;
@@ -988,22 +990,51 @@
       const fragment = document.createDocumentFragment();
       entries.slice(start, end).forEach((entry) => {
         const content = searchEntryContent(entry, book);
-        const title = entry.chapterKey === "dreams-of-pharos"
+        const section = entry.encounter ? `${entryChapterLabel(entry)} / ${entry.encounter}` : entryChapterLabel(entry);
+        const safeList = book.id === "c1";
+        const title = safeList ? entry.id : entry.chapterKey === "dreams-of-pharos"
           ? storyTitleText(entry)
           : `${entry.id} · ${content.title || "故事段落"}`;
         const button = document.createElement("button");
         button.type = "button";
         button.className = `result-item${activeEntry && entry.key === activeEntry.key ? " active" : ""}`;
-        // 预览里也不要露出 (拇指)/(圈)：正文已经把标记换成图标了。
         const previewText = (window.ATO_STORY_MARKS?.strip?.(content.text) || content.text)
           .replace(/\s+/g, " ").slice(0, 72);
         button.innerHTML = `
           <span class="result-id">${escapeHtml(title)}</span>
-          <span class="result-section">${escapeHtml(entry.encounter ? `${entryChapterLabel(entry)} / ${entry.encounter}` : entryChapterLabel(entry))}</span>
-          <span class="result-preview">${escapeHtml(previewText)}</span>
+          <span class="result-section">${escapeHtml(section)}</span>
         `;
         button.addEventListener("click", () => showEntry(entry, true));
-        fragment.appendChild(button);
+        if (!safeList) {
+          button.insertAdjacentHTML("beforeend", `<span class="result-preview">${escapeHtml(previewText)}</span>`);
+          fragment.appendChild(button);
+          return;
+        }
+        const row = document.createElement("div");
+        row.className = "result-row";
+        row.appendChild(button);
+        const excerpt = entry.chapterKey === "dreams-of-pharos"
+          ? `${storyTitleText(entry)} · ${previewText}` : previewText;
+        if (excerpt) {
+          const toggle = document.createElement("button");
+          const preview = document.createElement("p");
+          toggle.type = "button";
+          toggle.className = "result-disclosure";
+          toggle.textContent = storyVersion === "English" ? "Preview" : "摘要";
+          toggle.setAttribute("aria-label", `${entry.id} · ${toggle.textContent}`);
+          toggle.setAttribute("aria-expanded", "false");
+          preview.id = `story-preview-${entry.key}`;
+          preview.hidden = true;
+          toggle.setAttribute("aria-controls", preview.id);
+          toggle.addEventListener("click", () => {
+            const expand = preview.hidden;
+            preview.textContent = expand ? excerpt : "";
+            preview.hidden = !expand;
+            toggle.setAttribute("aria-expanded", String(expand));
+          });
+          row.append(toggle, preview);
+        }
+        fragment.appendChild(row);
       });
       resultList.appendChild(fragment);
       if (end < entries.length) {
@@ -4156,7 +4187,7 @@
       fanData = { ...fanData, books: fanData.books.filter(book => /^c[1-5]$/.test(book.id)) };
       data = buildVersionData(true);
       url.searchParams.set('book', cycle);
-      window.history.replaceState(null, '', url);
+      window.history.replaceState(window.history.state, '', url);
       squadPhase = access.phase || 'story';
       if (secondScreenStoryModeToggle) secondScreenStoryModeToggle.checked = Boolean(squadId && squadPhase === 'story');
       squadLink.language(access.language);
@@ -4452,6 +4483,38 @@
     updateChapterSummary();
   }
 
+  // Browser history state belongs to this navigation entry, so opening a deep link starts clean.
+  async function bindReadingScope() {
+    const voyage = window.ATO_VOYAGE?.current();
+    if (squadId) return JSON.stringify(["squad", squadId, voyage?.id || ""]);
+    if (location.protocol === "file:") return "offline";
+    try {
+      const response = await fetch("../api/campaign-state.php?section=dashboard", {
+        cache: "no-store", signal: AbortSignal.timeout(6000),
+      });
+      if (!response.ok) return "";
+      const snapshot = await response.json();
+      return snapshot.ok && snapshot.user?.id
+        ? JSON.stringify(["solo", snapshot.user.id, snapshot.state?.activeProfileId || "default", voyage?.id || ""]) : "";
+    } catch { return ""; }
+  }
+
+  function restoredReadingPath(saved, scope, book, entry) {
+    if (!scope || saved?.scope !== scope || saved.book !== book.id
+        || saved.entry !== entry.key || !Array.isArray(saved.path)) return [];
+    return saved.path.slice(-100).filter(item => item?.bookId === book.id
+      && book.entries.some(candidate => candidate.key === item.entryKey));
+  }
+
+  function readingPathState(entry) {
+    return {
+      ...window.history.state,
+      atoStoryPath: readingScope ? {
+        scope: readingScope, book: entryBookId(entry), entry: entry.key, path: historyStack.slice(-100),
+      } : null,
+    };
+  }
+
   function syncUrlToEntry(entry) {
     if (!window.history || !entry) return;
     const params = new URLSearchParams();
@@ -4464,7 +4527,7 @@
     if (cloudStoryStarted || /^(?:story|doom)-card$/.test(entry.chapterKey)) params.set("key", entry.key);
     const url = `${window.location.pathname}?${params.toString()}`;
     const voyage = window.ATO_VOYAGE;
-    window.history.replaceState(null, "", voyage?.carry(url, voyage.current()) || url);
+    window.history.replaceState(readingPathState(entry), "", voyage?.carry(url, voyage.current()) || url);
     updateRecordLinks(entryBookId(entry).replace(/\.5$/, ""));
   }
 
@@ -4526,6 +4589,7 @@
     scheduleSecondScreenStorySnapshot();
     renderLinkPanel(entry);
     renderResults(searchEntries(searchInput.value));
+    backButton.disabled = !historyStack.length;
     syncUrlToEntry(entry);
     if (pendingDeviceJump?.source !== entry) pendingDeviceJump = null;
     scheduleDevicePrewarm();
@@ -4589,6 +4653,7 @@
 
   function goBack() {
     const previous = historyStack.pop();
+    backButton.disabled = !historyStack.length;
     if (!previous) return;
     bookSelect.value = previous.bookId;
     activeBook = currentBook();
@@ -5509,6 +5574,15 @@
     } else {
       showFirstInScope();
     }
+    const firstEntry = activeEntry;
+    void bindReadingScope().then(scope => {
+      readingScope = scope;
+      if (requestedEntry && activeEntry === firstEntry && !historyStack.length) {
+        historyStack = restoredReadingPath(savedReadingPath, scope, activeBook, requestedEntry);
+      }
+      backButton.disabled = !historyStack.length;
+      if (activeEntry && window.history) window.history.replaceState(readingPathState(activeEntry), "");
+    });
   }
 
   bookSelect.addEventListener("change", () => {
@@ -5520,6 +5594,7 @@
       activeEntry = null;
       copyParagraphButton.disabled = true;
       historyStack = [];
+      backButton.disabled = true;
       searchInput.value = "";
       populateChapters(activeBook);
       showFirstInScope();
@@ -5538,6 +5613,7 @@
     void refreshRecordingOptions();
     copyParagraphButton.disabled = true;
     historyStack = [];
+    backButton.disabled = true;
     searchInput.value = "";
     populateEncounters(currentBook());
     updateChapterSummary();
@@ -5550,6 +5626,7 @@
     void refreshRecordingOptions();
     copyParagraphButton.disabled = true;
     historyStack = [];
+    backButton.disabled = true;
     searchInput.value = "";
     updateChapterSummary();
     showFirstInScope();

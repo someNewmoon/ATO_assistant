@@ -229,7 +229,7 @@
     const follows = attack && localSeat === actingSeat;
     if (follows && (bonusChanged || !prior || (priorBonus || prior.turn?.actions?.attack)?.stage !== attack.stage)
         && (first || ['attack', 'power'].includes(rollMode))) {
-      rollMode = ['bp', 'power', 'cleanup', 'second'].includes(attack.stage) ? 'power' : 'attack';
+      rollMode = attackDiceMode(attack.stage);
       parentRoll = attack.roll || '';
     }
     roomBoard?.sync(state, actor);
@@ -2156,7 +2156,7 @@
     } else if (roll && !canSettleBp(seat)) {
       control = '<small>等待当前部位牌结算</small>';
     }
-    return '<aside class="room-power-card"><h4>' + (settled ? '已结算部位牌' : bp?.src ? '当前部位牌' : '部位牌') + '</h4>'
+    return '<aside class="room-power-card" tabindex="-1"><h4>' + (settled ? '已结算部位牌' : bp?.src ? '当前部位牌' : '部位牌') + '</h4>'
       + (bp?.src ? cardImage('/aibp/' + bp.src, bp.label || '部位牌')
         : (back?.src ? cardImage('/aibp/' + back.src, back.label || '部位牌牌背') : '')
           + '<small>' + (projection ? '等待揭示本次部位牌' : '等待房主同步') + '</small>')
@@ -2337,10 +2337,14 @@
     render();
   }
 
+  function attackDiceMode(stage) {
+    return ['bp', 'power', 'cleanup', 'second'].includes(stage) ? 'power' : 'attack';
+  }
+
   function openAttackDice(seat) {
     if (actor.role === 'host') rollSeat = seat;
     const attack = activeAttackFor(seat);
-    rollMode = ['bp', 'power', 'cleanup', 'second'].includes(attack?.stage) ? 'power' : 'attack';
+    rollMode = attackDiceMode(attack?.stage);
     parentRoll = attack?.roll || '';
     render();
     switchCombatView('dice');
@@ -2517,22 +2521,28 @@
     const finishLabel = bonus ? '结束奖励攻击' : '结束作战';
     const control = (type, label, value = '') => '<button type="button" data-titan-attack="' + type
       + '" data-seat="' + seat + '" data-value="' + value + '"' + (state.turn?.responseWindow ? ' disabled' : '') + '>' + label + '</button>';
+    const go = (target, label) => '<button type="button" data-attack-focus="' + target + '" data-seat="' + seat + '">' + label + '</button>';
     const attackRoll = state.rolls.find(roll => roll.id === attack.roll);
     const controls = {
+      declared: go('dice', '前往攻击投掷'),
+      bp: go('dice', '前往揭示与投掷'),
       rolled: '<small>核对精准、关键命中和重掷后确认结果。</small>'
         + diceCountField('confirmedHits', '实际命中数', 1, attackRoll?.dice.length ?? dice.limits.d10, 1, '次')
         + control('attack-check', '确认有命中', 'hit') + control('attack-check', '确认完全失手', 'miss'),
       first: '<small>在下方结算第一能力时段的效果。</small>' + control('attack-first', '第一能力时段结算完毕'),
-      power: '<small>核对威力、潜力与永世力场，按牌面处理当前攻击的骇物响应，再确认部位牌结果。需要开启新一次攻击的招牌技在本次作战结束后执行。</small>',
+      power: go('bp', '前往部位牌结算') + '<small>核对威力、潜力与永世力场，按牌面处理当前攻击的骇物响应，再确认部位牌结果。需要开启新一次攻击的招牌技在本次作战结束后执行。</small>',
       cleanup: '<small>处理伤口及激化后清空克拉托斯池。需保留的牌面标记可在清池后手动补回。</small>'
         + control('attack-clear', '清池并进入第二能力时段'),
       second: '<small>在下方放置本次标记，再结束作战。</small>' + control('attack-finish', '第二能力时段完成 · ' + finishLabel),
       miss: '<small>克拉托斯池已清空。按牌面处理完全失手效果后结束本次攻击。</small>' + control('attack-finish', finishLabel),
       select: '<a href="#room-movement">回版图选择武器并宣告</a>',
     };
-    return '<section class="room-attack-progress"><strong>' + (bonus ? '奖励攻击 · ' : '')
+    const inMode = rollMode === attackDiceMode(attack.stage);
+    const step = inMode || ['select', 'declared', 'bp', 'power'].includes(attack.stage)
+      ? controls[attack.stage] : go('progress', '返回本次作战结算');
+    return '<section class="room-attack-progress" aria-label="攻击进度" tabindex="-1"><strong>' + (bonus ? '奖励攻击 · ' : '攻击 · ')
       + (attack.stage === 'select' ? '待宣告' : attackStageLabel(attack.stage)) + '</strong>'
-      + (controls[attack.stage] || '') + '</section>';
+      + (step || '') + '</section>';
   }
 
   function renderDicePanel(panel, powerPool) {
@@ -2597,7 +2607,7 @@
     const showFirstAbility = ['attack', 'power'].includes(rollMode);
     const pendingPower = dice.pendingPowerRoll(state, seat);
     renderSections(panel, [
-      '<h3>掷骰</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, rollReference(seat),
+      '<h3>掷骰</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, titanAttackControls(seat), rollReference(seat),
       form, showFirstAbility && powerPool, '<section class="room-personal-result"></section>',
       state.tableBoss ? '<p class="room-dice-help">骰果会同步到桌边。请按实际战况调整人物状态。</p>'
         : notes[rollMode] && '<p class="room-dice-help">' + notes[rollMode] + '</p>',
@@ -2613,7 +2623,6 @@
     renderSections(results, [
       '<h4>' + (dodge === last && dodge ? '本次闪避结果' : dodge ? '闪避与护甲' : '最新投掷') + '</h4>',
       latestResult,
-      ['attack', 'power'].includes(rollMode) && titanAttackControls(seat),
       !state.tableBoss && (rollMode === 'power' || pendingPower) && powerPartCard(seat, pendingPower),
       incoming && canResolveTrauma && state.trauma && state.heroes[seat].condition !== 'dead'
         && '<div class="room-roll-next room-roll-next-defense"><button type="button" data-trauma-dialog="hit" data-seat="' + seat
@@ -3308,7 +3317,7 @@
       && state.turn.seat === second.seat && (host ? rollSeat === second.seat : seat === second.seat);
     const showFirstAbility = edit && ['attack', 'power'].includes(rollMode);
     const poolSection = '<section class="battle-room-pool" id="room-kratos-pool" tabindex="-1"><header><h3>'
-      + (showFirstAbility && (trackedAttack ? trackedAttack.stage === 'first' : second?.round !== state.round) ? '第一能力时段 · ' : '')
+      + (showFirstAbility && trackedAttack?.stage === 'first' ? '第一能力时段 · ' : '')
       + '克拉托斯池</h3>' + (trackedAttack?.stage === 'cleanup' ? '' : clearPool) + '</header>' + (second && second.round === state.round
         && (!trackedAttack || trackedAttack.stage === 'second')
         ? '<p class="room-second-ability"><strong>第二能力时段 · ' + escape(state.heroes[second.seat]?.name)
@@ -3454,6 +3463,7 @@
         const result = await submitAction(action, timing);
         const confirmedAt = timing ? performance.now() : 0;
         acceptUpdate(result);
+        if (action.type === 'attack-finish') switchCombatView('board');
         if (action.type === 'response-open' && state.turn?.responseWindow?.id === action.id) {
           turnWindow.open = false;
           showResponsePanel();
@@ -3677,6 +3687,17 @@
       if (form) restoreDiceDraft(form, seat);
       return;
     }
+    if (button.dataset.attackFocus) {
+      const seat = Number(button.dataset.seat);
+      if (!activeAttackFor(seat)) return;
+      openAttackDice(seat);
+      const panel = content.querySelector('#room-dice');
+      const selectors = { dice: 'form[data-roll] input[type="number"]', bp: '.room-power-card', progress: '.room-attack-progress' };
+      const target = panel.querySelector(selectors[button.dataset.attackFocus]);
+      target?.scrollIntoView({ block: 'center' });
+      target?.focus({ preventScroll: true });
+      return;
+    }
     if (button.dataset.titanAttack) {
       const seat = Number(button.dataset.seat);
       const type = button.dataset.titanAttack;
@@ -3687,7 +3708,6 @@
       if (hitField && !hitField.reportValidity()) return;
       send({ id: crypto.randomUUID(), type, seat, value: button.dataset.value, roll: attack.roll,
         ...(hitField && { hits: hitField.valueAsNumber }), ...bonusContext(seat) });
-      if (type === 'attack-finish') switchCombatView('board');
       return;
     }
     if (button.dataset.kratosThreshold !== undefined) {

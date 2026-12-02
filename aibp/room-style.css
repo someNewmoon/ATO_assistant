@@ -230,7 +230,7 @@ main:has(> .room-style-dock:not([hidden])) > #viewer { scroll-margin-top: max(4.
   border-color: var(--folio-rule);
   outline-color: var(--folio-rule);
 }
-.room-style-preview #room-dice > :is(.room-roll-reference, .room-personal-result, .room-dice-help, .room-kratos-reminder, .battle-room-pool) {
+.room-style-preview #room-dice > :is(.room-attack-progress, .room-roll-reference, .room-personal-result, .room-dice-help, .room-kratos-reminder, .battle-room-pool) {
   margin: .5rem .7rem;
 }
 .room-style-preview #room-dice > .room-roll-reference {
@@ -266,16 +266,17 @@ main:has(> .room-style-dock:not([hidden])) > #viewer { scroll-margin-top: max(4.
   .room-style-preview #room-dice {
     display: grid;
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr);
     align-items: start;
   }
   .room-style-preview #room-dice > * { min-width: 0; grid-column: 1 / -1; }
-  .room-style-preview #room-dice > .room-roll-reference { grid-area: 4 / 1; }
-  .room-style-preview #room-dice > form[data-roll] { grid-area: 5 / 1; }
-  .room-style-preview #room-dice > .room-dice-help { grid-area: 6 / 1; }
-  .room-style-preview #room-dice > .room-personal-result { grid-area: 4 / 2 / 7; align-self: stretch; }
-  .room-style-preview #room-dice > .battle-room-pool { grid-row: 7; }
-  .room-style-preview #room-dice > .room-kratos-reminder { grid-row: 8; }
+  .room-style-preview #room-dice > .room-attack-progress { grid-row: 4; }
+  .room-style-preview #room-dice > .room-roll-reference { grid-area: 5 / 1; }
+  .room-style-preview #room-dice > form[data-roll] { grid-area: 6 / 1; }
+  .room-style-preview #room-dice > .room-dice-help { grid-area: 7 / 1; }
+  .room-style-preview #room-dice > .room-personal-result { grid-area: 5 / 2 / 8; align-self: stretch; }
+  .room-style-preview #room-dice > .battle-room-pool { grid-row: 8; }
+  .room-style-preview #room-dice > .room-kratos-reminder { grid-row: 9; }
 }
 @media (max-width: 540px) {
   .battle-room.room-style-preview { padding-top: .65rem; }

@@ -125,6 +125,10 @@
   function get(id) {
     if (!Object.hasOwn(cards, id)) return null;
     const [reach, clauses] = cards[id];
+    // AR0589 shows a two-by-two area just beyond the Pursuer's two-cell front edge.
+    if (id === 'HERMESIAN_PURSUER_AI_II_005') {
+      return { reach, lines: clauses.map(index => rules[index]), zone: { offsets: [[1.5, -.5], [1.5, .5], [2.5, -.5], [2.5, .5]] } };
+    }
     const zone = id.startsWith('ALPHA_TEMENOS_AI_') && temenosZones[id.slice('ALPHA_TEMENOS_AI_'.length)];
     return { reach, lines: clauses.map(index => rules[index]), ...(zone && { zone }) };
   }

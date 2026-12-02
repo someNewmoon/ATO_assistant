@@ -98,3 +98,21 @@ test('Temenos targeting uses the zone at the end of legal movement and previews 
   assert.deepEqual(targeting.zonePreview(state, wide, route, los).seats, [0, 1]);
   assert.ok(!targeting.zonePreview(state, wide, route, los).seats.includes(2));
 });
+
+test('AR0589 prefers furthest in front, then furthest in sight, independently of the priority marker', () => {
+  const state = room('HERMESIAN_PURSUER');
+  const id = 'HERMESIAN_PURSUER_AI_II_005';
+  const pieces = state.board.map.pieces;
+  pieces.titans = [{ column: 12, row: 7 }, { column: 15, row: 7 }, { column: 10, row: 2 }, { column: 10, row: 4 }];
+  state.priorityTarget.seat = 0;
+  assert.deepEqual(suggest(state, id), { kind: 'target', seat: 1, line: 1, text: '前方范围内最远的泰坦' });
+  state.heroes[0].condition = state.heroes[1].condition = 'dead';
+  assert.deepEqual(suggest(state, id), { kind: 'target', seat: 2, line: 2, text: '视线内范围内最远的泰坦' });
+  const card = cards.get(id);
+  for (const [facing, columns, rows] of [
+    [90, [12, 13], [7, 8]], [270, [8, 9], [7, 8]], [0, [10, 11], [9, 10]], [180, [10, 11], [5, 6]],
+  ]) {
+    const cells = targeting.zoneCells(card.zone, pieces.apostle, facing, los);
+    assert.deepEqual(new Set(cells.map(c => c.column + ',' + c.row)), new Set(columns.flatMap(x => rows.map(y => x + ',' + y))));
+  }
+});

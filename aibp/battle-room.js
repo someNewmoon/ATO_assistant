@@ -1247,7 +1247,7 @@
           guidance += targetPair(turn, targeting);
           if (cue) {
             guidance += '<details class="room-card-condition"' + (targeting ? ' open' : '') + '><summary>牌面目标顺序</summary><ol>'
-              + cue.conditions.map(condition => '<li>' + escape(condition) + '</li>').join('') + '</ol></details>';
+              + (targetCard?.lines.map(line => line.text) || cue.conditions).map(condition => '<li>' + escape(condition) + '</li>').join('') + '</ol></details>';
           }
         }
         if (resolving) guidance += statusOpenButton(turn.aiTarget);

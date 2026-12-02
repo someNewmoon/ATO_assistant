@@ -19,7 +19,9 @@
   function zoneCells(zone, anchor, facing, los) {
     if (!zone || !anchor || ![0, 90, 180, 270].includes(facing)) return [];
     const offsets = [];
-    if (zone.radius) {
+    if (zone.offsets) {
+      offsets.push(...zone.offsets);
+    } else if (zone.radius) {
       for (let x = -zone.radius; x <= zone.radius; x++) {
         for (let y = -zone.radius; y <= zone.radius; y++) {
           if (Math.abs(x) > 1 || Math.abs(y) > 1) offsets.push([x, y]);

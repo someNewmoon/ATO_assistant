@@ -48,3 +48,8 @@ test('current card evasion uses the printed pips and only applicable battle mark
     assert.equal(cue.evasion(card), null);
   }
 });
+
+test('Ichor Eruption displays both furthest-target clauses from AR0589', () => {
+  const card = cue('ps/HERMESIAN_PURSUER/HERMESIAN_PURSUER_AI_II_005.jpg');
+  assert.deepEqual(Array.from(card.conditions), ['前方范围内最远的泰坦', '视线内范围内最远的泰坦']);
+});

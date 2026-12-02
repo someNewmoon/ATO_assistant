@@ -49,7 +49,7 @@
       ],
       II: [
         ['拖坠', [3, 9], priority, front, sightRange], ['燃烧围抱', [3, 8], blind, front, sightRange], ['审判', [4, 9], '视线内的首要目标', sight],
-        ['尖螯狂舞', [3, 10], '区域 2'], ['神浆喷涌', [4, 9], front, sightRange], ['横扫攻击', [5, 10], sightPriority, sightRange],
+        ['尖螯狂舞', [3, 10], '区域 2'], ['神浆喷涌', [4, 9], '前方范围内最远的泰坦', '视线内范围内最远的泰坦'], ['横扫攻击', [5, 10], sightPriority, sightRange],
       ],
       III: [
         ['飞翼之舞', [4, 8], '区域 2'], ['盛势审判', [3, 10], '视线内的首要目标', sight], ['裂空', [3, 11], blind, sightRange],

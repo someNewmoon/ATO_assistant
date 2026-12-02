@@ -209,6 +209,11 @@ test('research slips describe only missing groups and manual conditions, with un
   assert.match(c.researchReading(page.key, root), /待确认 · 阿尔戈号知识 ≥ 2/);
   assert.equal(c.conditionCellDisplayText(page.key, root, 0, true), '知识 ≥\u00a02');
   assert.equal(c.conditionTicked.size, 0);
+  c.treeLanguage = 'en';
+  assert.match(c.researchReading(page.key, suggestion), /Requires Undiscovered technology/);
+  assert.match(c.researchReading(page.key, root), /To confirm · 2\+ Argo Knowledge/);
+  assert.match(c.treeModuleHtml(page, root, c.treeModuleSize(page.key, root), false), /aria-label="Undiscovered · Confirm manually · 2\+ Argo Knowledge"/);
+  c.treeLanguage = 'zh';
   c.conditionTicked.add(c.conditionCellKey(page.key, root, 0));
   assert.doesNotMatch(c.researchReading(page.key, root), /待确认/);
   assert.equal(c.unlocked.size, 1);

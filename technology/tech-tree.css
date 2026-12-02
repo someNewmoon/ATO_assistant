@@ -138,6 +138,7 @@ body[data-theme-module="technology"] .tree-wrap.tech-canvas { position: absolute
 .research-reading { flex: 1 1 220px; }
 .research-reading strong { margin-inline-end: 9px; font: 700 17px/1.25 var(--folio-serif); }
 .research-reading small { font-size: 12px; color: #59452f; }
+.research-trace { white-space: nowrap; margin-inline-start: 8px; border-bottom: 2px solid #88390f; }
 .research-reading ul { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 3px 0 0; padding: 0; list-style: none; }
 .research-reading li { padding-inline-start: 7px; border-inline-start: 2px solid #ac753b; }
 .research-tools { display: flex; gap: 4px; }

@@ -5234,10 +5234,11 @@ function renderCycleButton() {
   document.getElementById('cycleMenu').innerHTML = data.pages.map(item => `<button type="button" data-cycle="${esc(item.key)}" aria-pressed="${item.key === currentCycle}">${esc(item.label)}</button>`).join('');
 }
 function treeNodeStatus(pageKey, node) {
-  if (isUnlockedNode(pageKey, node)) return { className: 'unlocked', label: '已解锁', dot: 'unlocked' };
-  if (isUnlockableNode(pageKey, node)) return { className: 'unlockable', label: '可解锁', dot: 'ready' };
-  if (areRequirementsMet(node)) return { className: 'pending', label: '待满足条件', dot: 'pending' };
-  return { className: 'locked', label: '前置未完成', dot: 'pending' };
+  const zh = treeLanguage === 'zh';
+  if (isUnlockedNode(pageKey, node)) return { className: 'unlocked', label: zh ? '已解锁' : 'Unlocked', dot: 'unlocked' };
+  if (isUnlockableNode(pageKey, node)) return { className: 'unlockable', label: zh ? '可解锁' : 'Ready to unlock', dot: 'ready' };
+  if (areRequirementsMet(node)) return { className: 'pending', label: zh ? '待满足条件' : 'Condition pending', dot: 'pending' };
+  return { className: 'locked', label: zh ? '前置未完成' : 'Prerequisites missing', dot: 'pending' };
 }
 function treeTextUnits(text) {
   return [...String(text)].reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : /[A-Z]/.test(char) ? .65 : /\s/.test(char) ? .3 : .53), 0);
@@ -5274,19 +5275,20 @@ function treeModuleSize(pageKey, node) {
   return { width, height, conditionHeights, totalHeight: height + conditionHeights.reduce((sum, value) => sum + value, 0) };
 }
 function treeModuleHtml(page, node, position, newlyDiscovered) {
+  const manual = treeLanguage === 'zh' ? '手动确认' : 'Confirm manually';
   const status = treeNodeStatus(page.key, node);
   const core = isCoreNode(node);
   const pendingDiscovery = isConditionDiscoveryPending(page.key, node);
   const name = pendingDiscovery ? (treeLanguage === 'zh' ? '未发现科技' : 'Undiscovered') : displayTechName(node);
   const conditions = (conditionCells(page.key, node) || []).map((_, index) => `
-    <label class="tech-condition" style="height:${position.conditionHeights[index]}px" title="手动确认 · ${esc(conditionCellDisplayText(page.key, node, index))}">
-      <input type="checkbox" class="tech-condition-input" data-page-key="${esc(page.key)}" data-node-id="${esc(node.id)}" data-cell-index="${index}" data-focus="cond:${esc(node.id)}:${index}" aria-label="${esc(name)} · 手动确认 · ${esc(conditionCellDisplayText(page.key, node, index))}"${isConditionCellTicked(page.key, node, index) ? ' checked' : ''}>
+    <label class="tech-condition" style="height:${position.conditionHeights[index]}px" title="${manual} · ${esc(conditionCellDisplayText(page.key, node, index))}">
+      <input type="checkbox" class="tech-condition-input" data-page-key="${esc(page.key)}" data-node-id="${esc(node.id)}" data-cell-index="${index}" data-focus="cond:${esc(node.id)}:${index}" aria-label="${esc(name)} · ${manual} · ${esc(conditionCellDisplayText(page.key, node, index))}"${isConditionCellTicked(page.key, node, index) ? ' checked' : ''}>
       <span>${esc(conditionCellDisplayText(page.key, node, index, true))}</span>
     </label>`).join('');
   const action = status.className === 'unlockable'
-    ? `<button class="tech-unlock-action" type="button" data-unlock-node="${esc(node.id)}" data-focus="unlock:${esc(node.id)}" aria-label="解锁 ${esc(displayTechName(node))}" title="解锁 ${esc(displayTechName(node))}">＋</button>` : '';
+    ? `<button class="tech-unlock-action" type="button" data-unlock-node="${esc(node.id)}" data-focus="unlock:${esc(node.id)}" aria-label="${treeLanguage === 'zh' ? '解锁' : 'Unlock'} ${esc(displayTechName(node))}" title="${treeLanguage === 'zh' ? '解锁' : 'Unlock'} ${esc(displayTechName(node))}">＋</button>` : '';
   return `<article class="tech-module ${status.className}${pendingDiscovery ? ' undiscovered' : ''}${core ? ' core' : ''}${selectedNodeId === node.id ? ' active' : ''}${newlyDiscovered ? ' newly-discovered' : ''}" data-research-kind="${node.tech_category === 'battle' ? 'armory' : 'archive'}" data-node-id="${esc(node.id)}" style="left:${position.x}px;top:${position.y}px;width:${position.width}px;height:${position.totalHeight}px;--node-height:${position.height}px">
-    <button class="node" type="button" data-node-id="${esc(node.id)}" data-page-key="${esc(page.key)}" data-name="${pendingDiscovery ? '' : esc(`${node.name || ''} ${node.name_zh || ''}`.toLowerCase())}" aria-controls="techResearchSlip" data-focus="node:${esc(node.id)}"${selectedNodeId === node.id ? ' aria-current="true"' : ''} aria-label="${esc(name)}，${status.label}" title="${esc(name)} · ${status.label}${core ? ' · 核心科技' : ''}"${pendingDiscovery ? ' disabled' : ''}><span class="node-label">${esc(name)}</span></button>
+    <button class="node" type="button" data-node-id="${esc(node.id)}" data-page-key="${esc(page.key)}" data-name="${pendingDiscovery ? '' : esc(`${node.name || ''} ${node.name_zh || ''}`.toLowerCase())}" aria-controls="techResearchSlip" data-focus="node:${esc(node.id)}"${selectedNodeId === node.id ? ' aria-current="true"' : ''} aria-label="${esc(name)}，${status.label}" title="${esc(name)} · ${status.label}${core ? (treeLanguage === 'zh' ? ' · 核心科技' : ' · Core technology') : ''}"${pendingDiscovery ? ' disabled' : ''}><span class="node-label">${esc(name)}</span></button>
     ${action}
     ${conditions}
   </article>`;
@@ -5332,9 +5334,9 @@ function renderTree(options = {}) {
       <div class="tech-progress"><span>已发现 <strong>${discovered.length}</strong> / ${page.nodes.length}</span><span>已解锁 <strong>${unlockedCount}</strong></span><span>可解锁 <strong>${readyCount}</strong></span></div>
       <div class="tech-board-controls"><button type="button" data-tree-control="out" aria-label="缩小科技树">−</button><span class="tech-zoom-value" id="techZoomValue">100%</span><button type="button" data-tree-control="in" aria-label="放大科技树">＋</button><button type="button" data-tree-control="reset">100%</button><button type="button" data-tree-control="fit">总览</button><button type="button" data-tree-control="ready">定位可解锁</button></div>
     </div>
-    <section class="research-slip" id="techResearchSlip" aria-label="选中科技" hidden>
+    <section class="research-slip" id="techResearchSlip" aria-label="${treeLanguage === 'zh' ? '选中科技' : 'Selected technology'}" hidden>
       <div class="research-reading" aria-live="polite" aria-atomic="true"></div>
-      <div class="research-tools"><button type="button" data-research-card>查看卡面</button><button type="button" data-research-close aria-label="收起选中科技">×</button></div>
+      <div class="research-tools"><button type="button" data-research-card>${treeLanguage === 'zh' ? '查看卡面' : 'View card'}</button><button type="button" data-research-close aria-label="${treeLanguage === 'zh' ? '收起选中科技' : 'Close research details'}">×</button></div>
     </section>
     <div class="tech-board" id="techBoard" tabindex="0" aria-label="科技树，可缩放">
       <div class="tech-board-size" id="techBoardSize"><div class="tree-wrap tech-canvas" id="treeWrap" style="width:${layout.width}px;height:${layout.height}px">
@@ -5423,27 +5425,31 @@ function selectTreeNode(id) {
   });
   updateTreeLinkHighlights();
 }
-function researchReading(pageKey, node) {
+function researchReading(pageKey, node, directCount = 0) {
+  const zh = treeLanguage === 'zh';
+  const undiscovered = zh ? '未发现科技' : 'Undiscovered technology';
+  const category = zh ? categoryLabel(node.tech_category) : (node.tech_category === 'battle' ? 'Battle technology' : 'Structural technology');
   const referenceLabel = ref => {
     const record = nodeRecordByName(techKey(ref));
-    if (!record) return hideUnknownTech ? '未发现科技' : ref;
+    if (!record) return hideUnknownTech ? undiscovered : ref;
     return isConditionDiscoveryPending(record.page.key, record.node)
-      || (hideUnknownTech && !isDiscoveredNode(record.page.key, record.node)) ? '未发现科技' : displayTechName(record.node);
+      || (hideUnknownTech && !isDiscoveredNode(record.page.key, record.node)) ? undiscovered : displayTechName(record.node);
   };
   const items = [];
   if (!isUnlockedNode(pageKey, node)) {
     for (const ref of node.requires || []) {
-      if (!isRequirementUnlocked(ref)) items.push('尚缺 ' + referenceLabel(ref));
+      if (!isRequirementUnlocked(ref)) items.push((zh ? '尚缺 ' : 'Requires ') + referenceLabel(ref));
     }
     for (const group of node.requires_any_groups || []) {
-      if (!group.some(isRequirementUnlocked)) items.push('还需任选其一 · ' + [...new Set(group.map(referenceLabel))].join(' / '));
+      if (!group.some(isRequirementUnlocked)) items.push((zh ? '还需任选其一 · ' : 'Requires one of · ') + [...new Set(group.map(referenceLabel))].join(' / '));
     }
     (conditionCells(pageKey, node) || []).forEach((_, index) => {
-      if (!isConditionCellTicked(pageKey, node, index)) items.push('待确认 · ' + conditionCellDisplayText(pageKey, node, index));
+      if (!isConditionCellTicked(pageKey, node, index)) items.push((zh ? '待确认 · ' : 'To confirm · ') + conditionCellDisplayText(pageKey, node, index));
     });
   }
   const status = treeNodeStatus(pageKey, node);
-  return `<strong>${esc(displayTechName(node))}</strong><small>${categoryLabel(node.tech_category)} · ${esc(status.label)}</small>
+  return `<strong>${esc(displayTechName(node))}</strong><small>${category} · ${esc(status.label)}</small>
+    ${directCount ? `<small class="research-trace">${zh ? '图中直接前置' : 'Linked prerequisites'} ${directCount}</small>` : ''}
     ${items.length ? `<ul>${items.map(text => `<li>${esc(text)}</li>`).join('')}</ul>` : ''}`;
 }
 function updateTreeLinkHighlights() {
@@ -5453,7 +5459,7 @@ function updateTreeLinkHighlights() {
   const previous = new Set(graph.edges.filter(edge => edge.target === selectedNodeId).map(edge => edge.source));
   const slip = document.getElementById('techResearchSlip');
   slip.hidden = !node;
-  slip.querySelector('.research-reading').innerHTML = node ? researchReading(viewPage, node) : '';
+  slip.querySelector('.research-reading').innerHTML = node ? researchReading(viewPage, node, previous.size) : '';
   mainView.querySelectorAll('.tech-module').forEach(module => {
     module.classList.toggle('direct-requirement', previous.has(module.dataset.nodeId));
   });

@@ -184,7 +184,7 @@
       names.forEach((name) => {
         const option = document.createElement("option");
         option.value = name;
-        option.textContent = name;
+        option.textContent = window.BattleTerrain.getTerrainLabel(name);
         terrainSelect.appendChild(option);
       });
       terrainSelect.value = names.includes(previous) ? previous : (names[0] || "");
@@ -634,7 +634,7 @@
       }
       selectionText.replaceChildren();
       const name = document.createElement("strong");
-      name.textContent = selected.name;
+      name.textContent = window.BattleTerrain.getTerrainLabel(selected.name, selected.flipped);
       const coordinates = document.createElement("span");
       coordinates.textContent = `R${selected.row} C${selected.column} · ${selected.rotation}°${selected.flipped ? " · 反面" : ""}`;
       selectionText.append(name, coordinates);
@@ -1050,8 +1050,9 @@
         button.type = "button";
         button.className = `battle-map-terrain${placement.id === selectedId ? " selected" : ""}`;
         button.dataset.terrainId = placement.id;
-        button.setAttribute("aria-label", placement.name);
-        button.title = `${placement.name}（双击选中，再次双击取消）`;
+        const terrainLabel = window.BattleTerrain.getTerrainLabel(placement.name, placement.flipped);
+        button.setAttribute("aria-label", terrainLabel);
+        button.title = `${terrainLabel}（双击选中，再次双击取消）`;
         applyPlacementStyle(button, placement);
         if (definition.special && !definition.file) {
           renderSpecialTerrain(button, placement);

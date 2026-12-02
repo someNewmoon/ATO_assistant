@@ -386,30 +386,73 @@ const BattleTerrain = (() => {
     entry.los = los;
   });
 
-  const terrainCardCatalog = Object.fromEntries([
-    "abandoned-temple", "ambrosia-cloud", "ambrosia-elephant", "ambrosia-pool",
-    "ambrosia-trail", "arcology", "argo-hull", "black-abyss", "black-glacier",
-    "black-iceberg", "black-lake", "city", "cliff", "column", "cyclops-trap",
-    "damaged-krypteia-outpost", "floating-rocks", "fortified-city",
-    "giant-black-iceberg", "giant-shell", "graveyard-of-the-frail",
-    "hyperborean-ruins", "inkblot", "irem-city", "irem-tower", "krypteia-outpost",
-    "labyrinth", "lightwall", "maze-fissure", "maze-outcrop", "minos-manos-unit",
-    "petrified-vent", "ruined-arcology", "ruined-city", "school-of-creatures",
-    "spartan-river-works", "spot-of-nothingness", "staircase-entrance",
-    "termophylaed-city", "time-frozen-city", "timefront", "trench",
-    "trireme-graveyard", "windblighted-fleet", "wishstorm",
-  ].map((key) => [key, {
-    key,
-    file: `${key}.jpg`,
-    label: key.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" "),
-  }]));
-  Object.assign(terrainCardCatalog, {
-    "irem-city": { key: "irem-city", file: "irem-city.jpg", label: "Irem City" },
-    "irem-tower": { key: "irem-tower", file: "irem-tower.jpg", label: "Irem Tower" },
-    "time-frozen-city": { key: "time-frozen-city", file: "time-frozen-city.jpg", label: "Time-Frozen City" },
-  });
+  const terrainCardCatalog = Object.fromEntries(Object.entries({
+    "abandoned-temple": "废弃神庙",
+    "ambrosia-cloud": "神浆云",
+    "ambrosia-elephant": "神浆巨象",
+    "ambrosia-pool": "神浆池",
+    "ambrosia-trail": "神浆痕迹",
+    "arcology": "未来城",
+    "argo-hull": "阿尔戈号船体",
+    "black-abyss": "黑暗深渊",
+    "black-glacier": "黑色冰川",
+    "black-iceberg": "黑色冰山",
+    "black-lake": "黑色湖泊",
+    "city": "城市",
+    "cliff": "悬崖",
+    "column": "圆柱",
+    "cyclops-trap": "独眼巨人陷阱",
+    "damaged-krypteia-outpost": "受损的克里普提前哨",
+    "floating-rocks": "浮空岩石",
+    "fortified-city": "固防城市",
+    "giant-black-iceberg": "巨型黑色冰山",
+    "giant-shell": "巨型贝壳",
+    "graveyard-of-the-frail": "脆弱者坟场",
+    "hyperborean-ruins": "北方乐土遗迹",
+    "inkblot": "墨团",
+    "irem-city": "伊雷姆城市",
+    "irem-tower": "伊雷姆塔",
+    "krypteia-outpost": "克里普提前哨",
+    "labyrinth": "迷宫",
+    "lightwall": "光墙",
+    "maze-fissure": "迷阵裂隙",
+    "maze-outcrop": "迷阵露头层",
+    "minos-manos-unit": "米诺斯建筑单元",
+    "petrified-vent": "石化烟囱",
+    "ruined-arcology": "未来城废墟",
+    "ruined-city": "废墟城市",
+    "school-of-creatures": "生物群",
+    "spartan-river-works": "斯巴达河道工程",
+    "spot-of-nothingness": "虚无场地",
+    "staircase-entrance": "阶梯入口",
+    "termophylaed-city": "严关城市",
+    "time-frozen-city": "时间冻结城市",
+    "timefront": "时间锋",
+    "trench": "海沟",
+    "trireme-graveyard": "沉船墓地",
+    "windblighted-fleet": "风疫舰队",
+    "wishstorm": "愿望风暴",
+  }).map(([key, label]) => [key, { key, file: key + ".jpg", label }]));
 
-  const terrainCardByTerrain = {};
+  const terrainPieceLabels = {
+    "Blue Anchor": "蓝色锚点",
+    "Green Anchor": "绿色锚点",
+    "Red Anchor": "红色锚点",
+    "Yellow Anchor": "黄色锚点",
+    "Endless Staircase Track 1 1x5": "无尽阶梯 1（1×5）",
+    "Endless Staircase Track 2 1x4": "无尽阶梯 2（1×4）",
+    "Endless Staircase Track 3 1x4": "无尽阶梯 3（1×4）",
+    "Endless Staircase Track 4 1x5": "无尽阶梯 4（1×5）",
+    "Track Tile 1x1": "深渊轨道端点（1×1）",
+    "Track Tile 1x2": "深渊轨道（1×2）",
+    "Track Tile 1x5": "深渊轨道（1×5）",
+    "Track Tile 1 1x5": "深渊轨道 1（1×5）",
+    "Track Tile 2 1x4": "深渊轨道 2（1×4）",
+    "Track Tile 3 1x4": "深渊轨道 3（1×4）",
+    "Track Tile 4 1x5": "深渊轨道 4（1×5）",
+  };
+
+  const terrainCardByTerrain = Object.create(null);
   const mapTerrainCard = (terrainNames, front, back) => {
     terrainNames.forEach((name) => { terrainCardByTerrain[name] = { front, ...(back ? { back } : {}) }; });
   };
@@ -1144,13 +1187,45 @@ const BattleTerrain = (() => {
     });
   }
 
+  function getTerrainCardKey(name, flipped) {
+    const mapping = terrainCardByTerrain[name];
+    return flipped === true && mapping?.back ? mapping.back : mapping?.front;
+  }
+
+  function getTerrainLabel(name, flipped = false) {
+    const card = terrainCardCatalog[getTerrainCardKey(name, flipped)];
+    if (!card) return Object.hasOwn(terrainPieceLabels, name) ? terrainPieceLabels[name] : name;
+
+    const shape = name.match(/ ([ILOZ])$/)?.[1];
+    if (shape) return card.label + "（" + shape + " 形）";
+    const size = name.match(/\d+x\d+/)?.[0];
+    if (!size) return card.label;
+
+    const variants = { Left: "左侧", Right: "右侧", Corner: "转角", End: "端点" };
+    const variant = variants[name.match(/\b(Left|Right|Corner|End)\b/)?.[1]];
+    const detail = variant ? " · " + variant : "";
+    return card.label + "（" + size.replace("x", "×") + detail + "）";
+  }
+
+  function getTerrainEnglishTerms() {
+    const names = Object.entries(terrainPieceLabels).map(([name, label]) => [label, name]);
+    for (const { key, label } of Object.values(terrainCardCatalog)) {
+      const title = key === "time-frozen-city" ? "Time-Frozen City"
+        : key.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
+      names.push([label, title]);
+    }
+    for (const [name, { front }] of Object.entries(terrainCardByTerrain)) {
+      const label = getTerrainLabel(name);
+      if (label !== terrainCardCatalog[front].label) names.push([label, name]);
+    }
+    return names;
+  }
+
   function getTerrainCards(map, assetBase) {
     const base = String(assetBase || "").replace(/\/$/, "");
     const seen = new Set();
     return (map?.terrain || []).flatMap((placement) => {
-      const mapping = terrainCardByTerrain[placement?.name];
-      if (!mapping) return [];
-      const key = placement.flipped === true && mapping.back ? mapping.back : mapping.front;
+      const key = getTerrainCardKey(placement?.name, placement?.flipped);
       if (seen.has(key) || !terrainCardCatalog[key]) return [];
       seen.add(key);
       const card = terrainCardCatalog[key];
@@ -1471,6 +1546,8 @@ const BattleTerrain = (() => {
     getSetupKey,
     getSetupOptions,
     getTerrainCards,
+    getTerrainLabel,
+    getTerrainEnglishTerms,
     getTiles,
     getTileFlipTransform,
     getTileLosData,

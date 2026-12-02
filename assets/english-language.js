@@ -26,6 +26,7 @@
       if (terms.has(pair.to) && !terms.has(pair.from)) add(pair.from, terms.get(pair.to));
     }
   }
+  for (const [from, to] of window.BattleTerrain?.getTerrainEnglishTerms?.() || []) add(from, to);
   for (const [from, to] of Object.entries(window.ATO_ENGLISH_UI || {})) add(from, to);
   const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
   const templates = (window.ATO_ENGLISH_UI_TEMPLATES || []).map(([from, to]) => {

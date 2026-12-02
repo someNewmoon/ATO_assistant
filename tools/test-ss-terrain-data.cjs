@@ -304,7 +304,7 @@ assert.equal(resetHekatonLevelEight.terrain.length, 19);
 
 const hekatonCards = terrain.getTerrainCards(resetHekatonLevelEight, "../ss/terrain-cards");
 assert.deepEqual(hekatonCards.map((card) => card.label), [
-  "Column", "City", "Labyrinth",
+  "圆柱", "城市", "迷宫",
 ]);
 assert.match(hekatonCards[2].src, /terrain-cards\/labyrinth\.jpg\?v=/);
 
@@ -314,7 +314,11 @@ const doubleSidedCards = terrain.getTerrainCards({ terrain: [
   { name: "Maze Fissure I", flipped: false },
   { name: "Maze Fissure Z", flipped: true },
 ] }, "cards");
-assert.deepEqual(doubleSidedCards.map((card) => card.label), ["City", "Ruined City", "Maze Fissure"]);
+assert.deepEqual(doubleSidedCards.map((card) => card.label), ["城市", "废墟城市", "迷阵裂隙"]);
+
+const englishTerrain = new Map(terrain.getTerrainEnglishTerms());
+assert.equal(englishTerrain.get(terrain.getTerrainLabel("City", true)), "Ruined City");
+assert.equal(englishTerrain.get(terrain.getTerrainLabel("Maze Fissure Z")), "Maze Fissure Z");
 
 const horizontalAtEdge = terrain.snapPlacement({
   name: "Argo Hull 1x4",

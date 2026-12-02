@@ -836,7 +836,7 @@ function renderBattleSpecialTerrain(placement) {
   const label = document.createElement("span");
   const style = window.BattleTerrain.getTileStyle(placement);
   tile.className = "battle-terrain-special";
-  tile.title = placement.name;
+  tile.title = window.BattleTerrain.getTerrainLabel(placement.name, placement.flipped);
   tile.style.left = style.left;
   tile.style.top = style.top;
   tile.style.width = style.width;
@@ -886,7 +886,7 @@ function renderBattleTerrain(apostle, level, battleMap, los) {
       });
     }
     image.alt = "";
-    image.title = placement.name;
+    image.title = window.BattleTerrain.getTerrainLabel(placement.name, placement.flipped);
     image.style.left = style.left;
     image.style.top = style.top;
     image.style.width = style.width;

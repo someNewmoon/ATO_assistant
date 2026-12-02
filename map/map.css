@@ -97,3 +97,39 @@ button.secondary.danger:hover { border-color: var(--danger); }
 .token-submenu, .note-card { box-shadow: none; }
 .icon-button { background: var(--panel); color: var(--accent-strong); }
 .icon-button:hover { background: var(--accent-soft); }
+
+.chart-register {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1.2rem;
+  padding: .45rem .8rem;
+  border: 1px solid var(--folio-rule);
+  border-bottom: 0;
+  background: var(--folio-sheet);
+  color: var(--folio-ink, var(--ink));
+  font-size: .88rem;
+}
+.chart-register strong { margin-inline-start: .3em; font-variant-numeric: tabular-nums; }
+.chart-register label { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .5rem; }
+.chart-register select { min-height: 32px; max-width: 100%; }
+.chart-ship, .chart-last { display: inline-flex; align-items: center; }
+.chart-ship::before, .chart-last::before { content: ""; width: 1.5em; height: 1.35em; margin-inline-end: .4em; }
+.chart-ship::before { background: url("../assets/argo-bronze/engraved-ship.svg") center / contain no-repeat, #302b23; border: 1px solid #947744; }
+.chart-last::before { width: .8em; height: .8em; border: 3px double #924c33; border-radius: 50%; }
+.tile-grid .chart-reveal-stamp {
+  position: absolute; inset: auto 3% 3% auto; z-index: 4; pointer-events: none;
+  background: #f4e6c9; color: #66341f; border: 3px double #7e4630;
+  border-radius: 50%; padding: 1px .25em; font: 700 clamp(9px, 1vw, 13px)/1.2 Georgia, serif;
+}
+.tile-grid .tile-card.current .token-ag {
+  background: #302b23; border: 2px solid #f5d88e; box-shadow: 0 0 0 1px #4d3b22;
+}
+.chart-course { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; overflow: visible; }
+.chart-course :is(line,path) { fill: none; stroke: #fff0ad; stroke-width: 3px; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 1px #26190d); }
+.chart-course line { stroke-dasharray: 6 4; }
+body.second-screen-map .chart-register { display: none; }
+@media (max-width: 640px) {
+  .chart-register label { margin-inline-start: 0; }
+  .chart-register select { min-height: 40px; }
+}

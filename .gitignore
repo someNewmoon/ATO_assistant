@@ -57,6 +57,7 @@
 
 # Asset-heavy/reference-only working areas
 /assets/*
+!/assets/voyage-surfaces.css
 !/assets/ato-terms.js
 !/assets/exploration-card-rules.js
 # 探索卡资源结算的运行时数据与逻辑（脚本生成，index.html 直接引用，必须随源码发布）

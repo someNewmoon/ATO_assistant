@@ -35,13 +35,13 @@ async function addCampaignShell(staging) {
     'technology/index.html', 'map/index.html', 'story/index.html', 'theatre/index.html',
     'aibp/trauma.html', 'aibp/squads.html', 'aibp/squad.html', 'briefing/index.html', 'ss/index.html',
   ];
-  const assets = ['campaign-shell.css', 'campaign-shell.js', 'campaign-diplomacy.js', 'argo-bronze/modules.css'];
+  const assets = ['campaign-shell.css', 'campaign-shell.js', 'campaign-diplomacy.js', 'argo-bronze/modules.css', 'voyage-surfaces.css'];
   const urls = await Promise.all(assets.map(async asset => {
     const bytes = await readFile(join(staging, 'assets', asset));
     const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
     return `/assets/${asset}?v=${version}`;
   }));
-  const [style, shell, diplomacy, moduleStyle] = urls;
+  const [style, shell, diplomacy, moduleStyle, surfaces] = urls;
   const instrumentPages = new Set(['map/index.html', 'technology/index.html', 'hero/index.html', 'aibp/index.html', 'aibp/room.html']);
   await Promise.all([...shellPages, 'aibp/room.html'].map(async page => {
     const path = join(staging, page);
@@ -49,6 +49,7 @@ async function addCampaignShell(staging) {
     if (!/<\/head>/i.test(html)) throw new Error(`Missing document head: ${page}`);
     const markup = (page === 'aibp/room.html' ? '' : `<link rel="stylesheet" href="${style}">`)
       + (instrumentPages.has(page) ? `<link rel="stylesheet" href="${moduleStyle}">` : '')
+      + (page === 'ss/index.html' ? '' : `<link rel="stylesheet" href="${surfaces}">`)
       + (['ss/index.html', 'aibp/room.html'].includes(page) ? '' : `<script src="${shell}" defer></script>`)
       + (page === 'record/index.html' ? `<script src="${diplomacy}" defer></script>` : '');
     await writeFile(path, html.replace(/<\/head>/i, markup + '</head>'));

@@ -7,7 +7,7 @@
   <title>ATO 地图模块</title>
   <link rel="stylesheet" href="./styles.css?v=20261110-mark-explored-black">
   <link rel="stylesheet" href="../api/cycle-theme.css?v=20261125-folio">
-  <link rel="stylesheet" href="./map.css?v=20261125-module-folio">
+  <link rel="stylesheet" href="./map.css?v=20261202-voyage-chart">
   <script src="../story/data/english-source-data.js?v=20261011-english4"></script>
   <script src="../assets/theme.js?v=20261114-light-sidebar1" defer></script>
   <!-- Mobile composition is enabled only by the installed APK in portrait. -->
@@ -133,6 +133,11 @@
     </section>
     </div>
 
+    <section id="voyageChart" class="chart-register" aria-label="航海图例">
+      <span class="chart-ship">船位 <strong data-chart-ship></strong></span>
+      <span class="chart-last">最新揭示 <strong data-chart-last></strong></span>
+      <label>航向预览 <select aria-label="航向预览"></select></label>
+    </section>
     <section class="tile-grid-viewport" aria-label="地图显示区域">
       <section id="tileGrid" class="tile-grid" aria-label="地图板块"></section>
     </section>
@@ -165,7 +170,9 @@
   <script src="./nemesis-path.js?v=20261120-toolbox"></script>
   <script src="./nemesis-battle.js?v=20261120-toolbox"></script>
   <script src="./map-export.js?v=1" defer></script>
-  <script src="./app.js?v=20261202-route-lanes"></script>
+  <script src="./nearby-navigation.js"></script>
+  <script src="./voyage-chart.js?v=1"></script>
+  <script src="./app.js?v=20261202-voyage-chart"></script>
   <script src="../assets/ato-terms.js?v=20261110-loop-terms"></script>
   <script src="../assets/english-terms.js?v=20261011-english4"></script>
   <script src="../assets/english-ui.js?v=20261011-english4"></script>

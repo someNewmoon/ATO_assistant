@@ -1437,6 +1437,7 @@ function renderTiles() {
   elements.tileGrid.innerHTML = "";
   if (!tiles.length) {
     elements.tileGrid.innerHTML = '<div class="empty">没有符合条件的地图板块。</div>';
+    window.ATO_VOYAGE_CHART?.update(cycle, cycleState, mapStateProfileId, state.showBack);
     renderSummary(0);
     return;
   }
@@ -1496,6 +1497,7 @@ function renderTiles() {
   });
 
   elements.tileGrid.appendChild(fragment);
+  window.ATO_VOYAGE_CHART?.update(cycle, cycleState, mapStateProfileId, state.showBack);
   renderSummary(tiles.length);
 }
 

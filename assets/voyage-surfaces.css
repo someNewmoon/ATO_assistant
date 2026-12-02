@@ -1,0 +1,63 @@
+/* Common ink, incised copper and paper, shared by the campaign instruments. */
+@media screen {
+  :root {
+    --argo-grain: url("./argo-bronze/grain.svg");
+    --argo-copper: #d9b879;
+    --argo-etched-metal: var(--argo-grain), repeating-linear-gradient(117deg, transparent 0 12px, #d5ba8310 12px 13px, transparent 13px 17px), linear-gradient(115deg, #39352e, #252421 62%, #363027);
+    --argo-corners: linear-gradient(var(--argo-copper) 0 0) left 2px top 2px / 12px 2px no-repeat,
+      linear-gradient(var(--argo-copper) 0 0) left 2px top 2px / 2px 9px no-repeat,
+      linear-gradient(var(--argo-copper) 0 0) right 2px bottom 2px / 12px 2px no-repeat,
+      linear-gradient(var(--argo-copper) 0 0) right 2px bottom 2px / 2px 9px no-repeat;
+    --argo-heading-inset: clamp(12px, 1.3vw, 21px);
+  }
+  body:not(.second-screen-map) .art-sidebar {
+    background: var(--argo-etched-metal);
+    border-color: #806b46;
+    box-shadow: inset 0 0 0 2px #27241e, inset 0 0 0 3px #a18c5c52;
+  }
+  body .art-sidebar a[aria-current="page"] {
+    background: var(--argo-corners), var(--argo-grain), linear-gradient(100deg, #504431, #3b352b);
+    box-shadow: none;
+    color: #fff2ce;
+  }
+  .art-sidebar :is(.record-card-link,.art-sidebar-tab):focus-visible {
+    outline: 2px solid #ffe8ae;
+    outline-offset: 1px;
+  }
+  body.art-module-shell:not(.second-screen-map) :is(.app > header.topbar, .page-heading, .briefing-head) {
+    padding-inline: var(--argo-heading-inset);
+  }
+  body:not(.second-screen-map) :is(.hero-column .panel-heading.hero-title-drag, .room-turn-window > summary) {
+    background-image: var(--argo-etched-metal);
+    border-block-start: 3px double #958061;
+    color: #fff2da;
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item {
+    background-image: var(--argo-grain);
+  }
+  #appShell.art-dashboard-shell #dateTrackList .date-track-item.current {
+    background-image: var(--argo-corners), var(--argo-grain);
+    border-color: #d2af6a;
+  }
+  #appShell.art-dashboard-shell #dateTrackList :is(.date-track-note,.date-track-tech-event) {
+    background-image: linear-gradient(#f5ecdaeb, #f0e7d7eb), var(--argo-grain);
+    color: #352a1e;
+    line-height: 1.6;
+  }
+  body.art-module-shell :is(.cycle-tabs button.active, .token-tool.active, [data-squad-primary]) {
+    background: var(--argo-corners), var(--argo-etched-metal);
+    color: #fff1ce;
+    border-color: #9b8055;
+  }
+  body :is(#nextDayButton:not(:disabled), [data-squad-primary], .argo-route-preview button[value="confirm"], .squad-form[data-form="kit"] button[type="submit"]):not([aria-disabled="true"])::after {
+    content: ""; display: inline-block; width: .43em; height: .43em;
+    margin-inline: .5em .12em; border: solid currentColor; border-width: 1.5px 1.5px 0 0;
+    transform: translateY(-.07em) rotate(45deg);
+  }
+  /* The library remains a second pane on wide displays. Its collapsed view and
+     the narrow battle view begin at the same rail gutter as the other instruments. */
+  @media (max-width: 640px) {
+    body.art-module-shell:has(.apostle-header) > .app > main { padding-inline-start: 0; }
+    body.art-module-shell:has(.apostle-header) .apostle-header { margin-inline-start: 0; }
+  }
+}

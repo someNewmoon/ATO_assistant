@@ -9,15 +9,10 @@
   const toggle = box.querySelector('[data-art-switch]');
   let hosted = { equipment: {}, titans: [], titanScans: {}, mnemos: {}, thumbs: {}, conditionCards: {}, ...window.ATO_ROOM_ART };
 
-  function refreshZoomMarkers() {
-    const tokens = markerSource?.() || [];
-    const key = JSON.stringify(tokens);
-    if (key === markerKey) return;
-    markerKey = key;
-    markers.replaceChildren();
-    markers.hidden = tokens.length === 0;
+  function cardMarkerRows(tokens, compact = false) {
+    const rows = [];
     for (const [group, prefix] of [['accuracy', /^(ps|ED)/], ['field', /^AT/], ['danger', /^(DA|py)/]]) {
-      const row = document.createElement('div');
+      const row = document.createElement('span');
       row.className = 'room-zoom-marker-row room-zoom-marker-' + group;
       for (const token of tokens.filter(item => prefix.test(item.file))) {
         const marker = document.createElement('span');
@@ -26,7 +21,10 @@
         icon.src = '/aibp/ps/other/token/' + encodeURIComponent(token.file);
         icon.alt = token.name;
         marker.append(icon);
-        const label = [token.count > 1 ? '×' + token.count : '', token.label, token.perHit ? '每命中' : ''].filter(Boolean).join(' · ');
+        const count = token.count > 1 ? '×' + token.count : '';
+        const detail = [count, token.label, token.perHit ? '每命中' : ''].filter(Boolean).join(' · ');
+        marker.title = [token.name, detail].filter(Boolean).join(' · ');
+        const label = compact ? count : detail;
         if (label) {
           const badge = document.createElement('span');
           badge.textContent = label;
@@ -34,8 +32,18 @@
         }
         row.append(marker);
       }
-      if (row.childElementCount) markers.append(row);
+      if (row.childElementCount) rows.push(row);
     }
+    return rows;
+  }
+
+  function refreshZoomMarkers() {
+    const tokens = markerSource?.() || [];
+    const key = JSON.stringify(tokens);
+    if (key === markerKey) return;
+    markerKey = key;
+    markers.replaceChildren(...cardMarkerRows(tokens));
+    markers.hidden = tokens.length === 0;
   }
 
   function display(path, name, related = null, tokensForCard = null) {
@@ -80,6 +88,7 @@
     },
     zoom: display,
     refreshZoomMarkers,
+    cardMarkerRows,
   };
 
   image.addEventListener('error', () => { error.hidden = false; });

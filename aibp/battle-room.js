@@ -387,9 +387,17 @@
 
   function cardImage(src, name, className = '', thumb = '') {
     if (!src) return '';
+    const image = '<img src="' + escape(thumb || src) + '" alt="' + escape(name) + '" loading="lazy" decoding="async">';
+    const tokens = currentCardTokens(src);
+    const markers = tokens.length && window.ATO_BATTLE_ASSETS?.cardMarkerRows(tokens, true);
+    const markerLabel = markers?.length ? '，' + tokens.map(token =>
+      [token.name + token.count, token.label, token.perHit ? '每命中' : ''].filter(Boolean).join(' ')).join('、') : '';
     return '<button type="button" class="battle-room-card-art ' + className
-      + '" data-room-art="' + escape(src) + '" aria-label="放大' + escape(name) + '">'
-      + '<img src="' + escape(thumb || src) + '" alt="' + escape(name) + '" loading="lazy" decoding="async"></button>';
+      + '" data-room-art="' + escape(src) + '" aria-label="放大' + escape(name + markerLabel) + '">'
+      + (markers?.length ? '<span class="room-card-marked-image">' + image
+        + '<span class="room-zoom-markers room-card-compact-markers" aria-hidden="true">'
+        + markers.map(row => row.outerHTML).join('') + '</span></span>' : image)
+      + '</button>';
   }
 
   function marker(src, label) {
@@ -2488,6 +2496,7 @@
       + (rollMode === 'power' ? ' data-power-context="' + escape(powerDraftContext(seat)) + '"' : '')
       + (rollMode === 'dodge' ? ' data-evasion-context="' + escape(diceDraftContext(seat, 'dodge')) + '"' : '') + '>'
       + (weapon ? '<input type="hidden" name="weapon" value="' + escape(weapon.id) + '">' : '')
+      + (rollMode === 'attack' ? attackDifficultyMarkup() : '')
       + '<div>' + fields + '<button type="submit"' + (canSubmit ? '' : ' disabled') + '>' + rollLabel + '</button></div>'
       + (!canSubmit ? '<p class="room-dice-help">'
         + (state.heroes[seat]?.condition === 'down' ? '倒地期间无法投掷攻击、威力或闪避骰。仍可结算护甲。'
@@ -2724,15 +2733,36 @@
     AT: '永世力场', DA: '凶险', ED: '闪避骰', HT: '命中难度',
     SP: '速度', ps: '闪避难度', py: '命运',
   };
-  function zoomCardTokens(path) {
-    const projection = state.projection;
+  function currentCardTokens(path) {
+    const projection = state?.projection;
     if (!projection) return [];
     const matchesCard = src => src && path === '/aibp/' + src;
     const relevant = matchesCard(projection.bp?.src) ? /^AT[+-]\.png$/
       : [projection.ai?.src, projection.signature].some(matchesCard) ? /^(?:(?:DA|ED|ps)[+-]|py\+)\.png$/ : null;
     if (!relevant) return [];
-    return (projection.tokens || []).filter(token => relevant.test(token.file))
+    return (projection.tokens || []).filter(token => token.count > 0 && relevant.test(token.file))
       .map(token => ({ ...token, name: bossTokenLabels[token.file.slice(0, 2)] + (token.file.includes('-') ? ' −' : ' +') }));
+  }
+
+  function bossTokenAdjustment(tokens, code, perHit = false) {
+    return (tokens || []).reduce((total, token) => {
+      if (Boolean(token.perHit) !== perHit || token.demidjinnWishArmor) return total;
+      return total + (token.file === code + '+.png' ? token.count : token.file === code + '-.png' ? -token.count : 0);
+    }, 0);
+  }
+
+  const hitLabel = value => Number.isFinite(value) ? value + '+' : value;
+
+  function attackDifficultyMarkup() {
+    if (state.tableBoss || !state.board) return '';
+    const { apostle, level } = state.board;
+    const row = window.AIBP_BOSS_LEVEL_DATA?.bosses?.[apostle]?.levels?.[level];
+    const base = row?.stats.hitRequirement;
+    if (!Number.isFinite(base)) return '<div class="room-hit-stats">当前命中难度请按骇物面板核对。</div>';
+    const change = bossTokenAdjustment(state.projection?.tokens, 'HT');
+    return '<div class="room-hit-stats"><strong>当前命中难度 ' + hitLabel(base + change) + '</strong>'
+      + (change ? '<small>骇物面板 ' + hitLabel(base) + ' · 标记 ' + (change > 0 ? '+' : '−') + Math.abs(change) + '</small>' : '')
+      + '<small>武器精准与临时修正按牌面核对。</small></div>';
   }
 
   function roomBossTokens(tokens) {
@@ -2757,12 +2787,8 @@
     const levels = Object.values(rows);
     const current = rows[level];
     const tokens = projection?.tokens;
-    const net = (code, perHit = false) => (tokens || []).reduce((total, token) => {
-      if (Boolean(token.perHit) !== perHit || token.demidjinnWishArmor) return total;
-      return total + (token.file === code + '+.png' ? token.count : token.file === code + '-.png' ? -token.count : 0);
-    }, 0);
+    const net = (code, perHit) => bossTokenAdjustment(tokens, code, perHit);
     const signed = value => value > 0 ? '+' + value : value;
-    const hit = value => Number.isFinite(value) ? value + '+' : value;
     const adjusted = (value, delta, format = value => value) => Number.isFinite(value)
       ? format(value + delta) : delta && value !== '∞' ? (value ?? '—') + '（' + signed(delta) + '）' : value;
     const per = (attack, hit) => [attack ? signed(attack) + ' / 攻击' : '', hit ? signed(hit) + ' / 命中' : '']
@@ -2771,7 +2797,7 @@
     const columns = [
       ['生命值', row => row.stats.wounds, wounds],
       ['速度', row => row.stats.movement, row => adjusted(row?.stats.movement, net('SP'), value => Math.max(0, value))],
-      ['命中难度', row => hit(row.stats.hitRequirement), row => adjusted(row?.stats.hitRequirement, net('HT'), hit)],
+      ['命中难度', row => hitLabel(row.stats.hitRequirement), row => adjusted(row?.stats.hitRequirement, net('HT'), hitLabel)],
       ['永世力场修正', row => signed(row.bonuses.at), () => signed(net('AT'))],
       ['闪避骰修正', row => signed(row.bonuses.evasionDice), () => signed(net('ED'))],
       ['开战晋升', row => row.bonuses.promotions],
@@ -3375,7 +3401,7 @@
           renderTurn();
           const card = state.projection?.aiPending && state.projection.ai;
           if (card?.src && !state.turn?.aiGuide && !window.openAibpRoomAi?.(state.board?.apostle)) {
-            window.ATO_BATTLE_ASSETS?.zoom('/aibp/' + card.src, card.label || '抽取的 AI', null, zoomCardTokens);
+            window.ATO_BATTLE_ASSETS?.zoom('/aibp/' + card.src, card.label || '抽取的 AI', null, currentCardTokens);
           }
         }
         actionRetryDelay = 1500;
@@ -3674,7 +3700,7 @@
       const { panel, signature } = state.projection || {};
       const related = signature && button.dataset.roomArt === '/aibp/' + panel
         ? { src: '/aibp/' + signature, label: '招牌技' } : null;
-      window.ATO_BATTLE_ASSETS?.zoom(button.dataset.roomArt, image.alt, related, zoomCardTokens);
+      window.ATO_BATTLE_ASSETS?.zoom(button.dataset.roomArt, image.alt, related, currentCardTokens);
     } else if (roomCopy) {
       const url = roomLink(roomCopy, credentials.keys[roomCopy]);
       try {

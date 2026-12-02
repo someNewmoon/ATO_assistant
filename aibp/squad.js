@@ -173,16 +173,16 @@
       + '">'
       + (squad.phase === 'prep' ? '<div class="squad-row"><button type="button" data-action="ready">确认已准备</button>'
         + '<span data-kit-ready-status role="status"></span></div>' : '')
-      + '<div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
+      + '<div class="kit-workbench"><div class="kit-dossier"><div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
       + '<label data-titan-panel>梦行者面板 <select name="titanPanelId"><option value="">默认</option>' + panels + '</select></label>'
       + '</div><img data-prep-titan alt="" hidden></div>'
       + (memories ? '<section><h3>旧忆</h3><div class="squad-reference-cards">' + memories + '</div></section>' : '')
       + '<section data-prep-patterns hidden><h3>样式卡牌</h3><div class="squad-reference-cards"></div></section>'
-      + '<section><h3 tabindex="-1" data-kit-heading>装备 <span class="squad-sub" data-equipped-count></span></h3>'
+      + '</div><section class="kit-supply"><h3 tabindex="-1" data-kit-heading>装备 <span class="squad-sub" data-equipped-count></span></h3>'
       + (missing ? '<p class="squad-sub">原配装有 ' + missing + ' 件装备库存为零。保存时会卸下这些装备。</p>' : '')
       + '<label class="squad-choice"><input type="checkbox" name="selectedOnly"' + (draft?.selectedOnly ? ' checked' : '') + '><span>只看已选</span></label>'
       + '<label>搜索装备<input type="search" name="gearSearch" data-kit-search value="' + e(draft?.search || '') + '" placeholder="按名称或编号查找"></label>'
-      + gear + '<p class="squad-sub" data-kit-empty role="status" hidden></p></section>'
+      + gear + '<p class="squad-sub" data-kit-empty role="status" hidden></p></section></div>'
       + '<div class="squad-stock-warning" data-stock-warning hidden><p id="kitStockMessage" role="status"></p>'
       + '<button type="button" data-locate-stock aria-describedby="kitStockMessage">定位装备</button></div>'
       + '<div class="squad-kit-actions"><button type="button" data-jump-search>搜索装备</button>'

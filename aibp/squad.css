@@ -168,3 +168,15 @@ button,.squad-action{cursor:pointer}button:disabled{opacity:.52;cursor:default}.
   box-shadow: inset 0 3px #496451;
 }
 .squad-player-kit .squad-gear-card:focus-within { outline: 2px solid #775423; outline-offset: 1px; }
+.squad-player-kit { color: #392d20; container-type: inline-size; }
+.kit-workbench, .kit-dossier { display: grid; align-items: start; gap: .85rem; min-width: 0; }
+.kit-dossier, .kit-supply { min-width: 0; }
+.kit-dossier > section { padding: .7rem; border: 1px solid #c0a781; background: #eee2c9; }
+.kit-dossier h3, .kit-supply h3 { font-family: var(--folio-serif,serif); color: #503726; }
+.kit-supply { padding: .8rem; border: 1px solid #c2a57b; background: #fbf5e9; }
+.kit-supply > label { margin-block: .4rem; }
+@container (min-width: 680px) {
+  .kit-workbench { grid-template-columns: minmax(175px,.85fr) minmax(0,2.2fr); }
+  .squad-player-kit .squad-kit-titan { grid-template-columns: 1fr; }
+  .squad-kit-titan > img { grid-row: 1; justify-self: center; width: 100%; max-width: 14rem; max-height: 12rem; }
+}

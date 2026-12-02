@@ -159,6 +159,27 @@
     layer.appendChild(svg);
   }
 
+  function drawAttackZone(layer, cells) {
+    if (!cells?.length) return;
+    const document = layer.ownerDocument;
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 20 14");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "battle-piece-attack-zone");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "骇物区域攻击 · " + cells.length + " 格");
+    for (const { column, row } of cells) {
+      const rect = document.createElementNS(svgNS, "rect");
+      rect.setAttribute("x", column - 1);
+      rect.setAttribute("y", 14 - row);
+      rect.setAttribute("width", 1);
+      rect.setAttribute("height", 1);
+      rect.setAttribute("vector-effect", "non-scaling-stroke");
+      svg.appendChild(rect);
+    }
+    layer.appendChild(svg);
+  }
+
   function drawRouteGhost(layer, route, sprite, size, role, fallback) {
     if (!route?.finalCenter) return;
     const { column, row } = route.finalCenter;
@@ -203,13 +224,14 @@
   }
 
   function render(layer, pieces, {
-    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, aiTarget, aiRoute, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
+    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, aiTarget, aiRoute, aiZone, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
   } = {}) {
     layer.replaceChildren();
     layer.hidden = false;
     const routes = forcedPreview?.effect && Object.keys(forcedRoles).map(role => ({
       role, id: forcedPreview.effect[role], path: forcedPreview.result?.[role + "Path"],
     }));
+    if (!routes) drawAttackZone(layer, aiZone);
     if (Number.isInteger(priorityTarget) && !deadSeats.includes(priorityTarget)) {
       drawPriorityLink(layer, pieces.apostle, pieces.titans[priorityTarget], (priorityTarget + 1) + "号 · " + (names[priorityTarget] || "泰坦"));
     }

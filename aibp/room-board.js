@@ -237,7 +237,7 @@
       active, mode, selectedTitan, weaponControls, titanSpeeds, forced, elevated,
     });
 
-    let aiRoute, aiRouteStamp = "";
+    let aiRoute, aiZone, aiRouteStamp = "";
     let footsteps = [];
     let footstepsTimer;
     function updateFootsteps(previous, next) {
@@ -420,6 +420,7 @@
         priorityTarget: () => room.priorityTarget?.seat,
         aiTarget: () => room.turn?.aiTarget,
         aiRoute: () => aiRoute,
+        aiZone: () => aiZone,
         aiFootsteps: () => footsteps,
         settledAiMove: () => room.turn?.aiMovement?.id,
         forcedPreview: () => forcedPreview,
@@ -558,11 +559,12 @@
           control.closeFinishedMovement(previousSeat);
         }
       },
-      setAiRoute(route) {
-        const next = JSON.stringify(route) || "";
+      setAiRoute(route, zone) {
+        const next = JSON.stringify([route, zone]);
         if (next === aiRouteStamp) return;
         aiRouteStamp = next;
         aiRoute = route;
+        aiZone = zone;
         control?.render();
       },
       openForcedEffect(context, button) {

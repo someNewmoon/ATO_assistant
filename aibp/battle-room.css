@@ -821,6 +821,39 @@ body.room-viewer > .app > main { padding: 8px; }
 
 .room-reroll-fate .battle-room-marker img { width: 1.25rem; height: 1.25rem; }
 
+.room-ai-target-suggestion {
+  display: grid;
+  align-self: stretch;
+  justify-self: stretch;
+  gap: .35rem;
+  margin-block: .35rem;
+  padding: .55rem;
+  border: 1px solid var(--folio-rule, #a77836);
+  border-inline-start-width: 3px;
+  background: color-mix(in srgb, var(--folio-rule, #a77836) 12%, transparent);
+}
+.room-ai-target-suggestion strong { font-size: 1rem; }
+.room-ai-target-suggestion p { margin: 0; }
+.room-turn-window .room-ai-target-suggestion button.room-ai-target-confirm:not(:disabled) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 44px;
+  padding: .4rem .55rem;
+  font-size: .95rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  color: #fff5e4;
+  background: repeating-linear-gradient(135deg, #ffffff07 0 1px, transparent 1px 4px), #503726;
+  border-color: #593b29;
+}
+.room-turn-window .room-ai-target-suggestion button.room-ai-target-confirm:not(:disabled):hover {
+  background-color: #493020;
+}
+.room-turn-window .room-ai-target-details > summary { padding: .35rem 0; }
+.room-ai-priority-marker { white-space: nowrap; }
+.room-ai-targets button[data-ai-suggested] { border: 2px solid #a77836; font-weight: 700; }
 .room-ai-targets { display: flex; flex-wrap: wrap; gap: .35rem; }
 .room-ai-targets button { display: inline-flex; align-items: center; gap: .35rem; }
 .room-roll-reference { display: grid; gap: .45rem; }

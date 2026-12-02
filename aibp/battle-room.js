@@ -1083,12 +1083,55 @@
       + (host ? action('board-ai-trample-confirm', '确认冲撞已结算', ' data-value="' + escape(move.id) + '"') : '') + '</section>';
   }
 
-  function renderAiTargetChoice(step) {
-    const button = (target, label, portrait = '') => '<button type="button" data-turn-action="ai-guide" data-value="' + step
-      + '" data-ai-target="' + target + '">' + portrait + escape(label) + '</button>';
-    return '<div class="room-ai-targets" role="group" aria-label="选择本次目标">'
-      + state.heroes.map((hero, seat) => hero.condition === 'dead' ? '' : button(String(seat), hero.name, rollAvatar(seat))).join('')
+  function renderAiTargetChoice(step, cardSrc, card) {
+    const targeting = window.ATO_CYCLE1_TARGETING;
+    const result = targeting?.recommend(state, card, window.BattleTerrain, window.BattleLOS);
+    const signature = step === 'signature-target';
+    const unique = !signature && result?.kind === 'target';
+    const tied = !signature && result?.kind === 'choice';
+    const candidates = unique ? [result.seat] : tied ? result.seats : [];
+    const priority = state.priorityTarget?.seat;
+    const button = (target, label, { portrait = '', primary = false } = {}) => {
+      const suggested = candidates.includes(target);
+      const marker = target === priority
+        ? ' <span class="room-ai-priority-marker" role="img" aria-label="首要目标" title="首要目标">◎</span>' : '';
+      return '<button type="button" data-turn-action="ai-guide" data-value="' + step + '" data-ai-target="' + target + '"'
+        + (suggested ? ' data-ai-suggested' : '') + (primary ? ' class="room-ai-target-confirm"' : '')
+        + '>' + portrait + '<span>' + escape(label) + marker + '</span></button>';
+    };
+    const choose = (seat, primary = false) => button(seat,
+      (primary ? '确认目标 · ' : '') + state.heroes[seat].name, { portrait: rollAvatar(seat), primary });
+    const details = (label, body) => '<details class="room-ai-target-details" data-ai-target-context="'
+      + escape(step + ':' + cardSrc) + '"><summary>' + label + '</summary>' + body + '</details>';
+    const manual = '<div class="room-ai-targets" role="group" aria-label="手动选择本次目标">'
+      + state.heroes.map((hero, seat) => hero.condition === 'dead' || candidates.includes(seat) ? '' : choose(seat)).join('')
       + button('manual', '无单一目标／按牌面') + '</div>';
+    if (!result) return manual;
+
+    const explanation = result.text ? '<p>第 ' + result.line + ' 条 · ' + escape(result.text) + '</p>' : '';
+    if (candidates.length) {
+      const priorityName = !candidates.includes(priority) && state.heroes[priority]?.name;
+      return '<div class="room-ai-target-suggestion"><strong>' + (unique ? '推荐目标' : '目标并列，请选择') + '</strong>'
+        + explanation + (unique ? choose(result.seat, true)
+          : '<div class="room-ai-targets" role="group" aria-label="并列目标">' + candidates.map(seat => choose(seat)).join('') + '</div>')
+        + (priorityName ? '<p>首要目标 · ' + escape(priorityName) + ' <span aria-hidden="true">◎</span></p>' : '')
+        + '</div>' + details('按牌面处理', manual);
+    }
+
+    const note = {
+      target: '推荐目标',
+      choice: '目标并列，请选择',
+      routine: '没有合法目标，请核对是否执行惯用技',
+      zone: '区域目标，请按牌面确认区域',
+      multiple: '多个目标，请按牌面结算',
+      signature: '无目标，按牌面执行招牌技',
+      manual: '请按牌面核对本条目标条件',
+    }[result.kind];
+    const names = result.seats || (result.kind === 'target' ? [result.seat] : []);
+    const suggestion = '<div class="room-ai-target-suggestion"><strong>' + escape(note) + '</strong>' + explanation
+      + (names.length ? '<p>' + escape(names.map(seat => state.heroes[seat].name).join('、')) + '</p>' : '') + '</div>';
+    return (signature ? details('按招牌技目标栏推荐',
+      '<p>如果触发效果明确指定了目标，请直接选择对应泰坦。</p>' + suggestion) : suggestion) + manual;
   }
 
   function canOpenGuidedDefense(turn) {
@@ -1167,7 +1210,7 @@
       aiRouteId = '';
       aiManualMovement = false;
     }
-    let route;
+    let route, attackZone;
     let cueText = '';
     if (guideAvailable) {
       if (!step && host) {
@@ -1183,6 +1226,9 @@
         const current = signature ? { src: projection?.signature, label: '招牌技' } : projection?.ai;
         const targeting = ['target', 'hope-target', 'signature-target'].includes(step);
         const resolving = aiGuide.resolvesMovement(step);
+        const targetingRules = window.ATO_CYCLE1_TARGETING;
+        const targetCard = window.ATO_CYCLE1_TARGET_CARDS?.get(targetingRules?.cardId(current?.src));
+        const zonePreview = path => targetingRules?.zonePreview(state, targetCard, path, window.BattleLOS);
         const cue = window.ATO_AI_CARD_CUE?.(current?.src);
         if (targeting || resolving) {
           const targetName = targeting ? '待选目标' : state.heroes[turn.aiTarget]?.name || '按牌面裁定';
@@ -1201,7 +1247,7 @@
           }
         }
         if (resolving) guidance += statusOpenButton(turn.aiTarget);
-        if (targeting && host) guidance += renderAiTargetChoice(step);
+        if (targeting && host) guidance += renderAiTargetChoice(step, current?.src, targetCard);
         if (resolving && state.board) {
           guidance += '<button type="button" data-forced-context="ai"'
             + (Number.isInteger(turn.aiTarget) ? ' data-forced-seat="' + turn.aiTarget + '"' : '')
@@ -1219,8 +1265,13 @@
               + action('ai-manual-movement', '返回常规路线');
           } else {
             const routes = aiGuide.apostleRoutes(state, aiRange, window.BattleTerrain, window.BattleLOS);
+            if (targetCard?.zone) {
+              const includesTarget = path => Number(zonePreview(path)?.seats.includes(turn.aiTarget));
+              routes.sort((a, b) => includesTarget(b) - includesTarget(a));
+            } else {
+              guidance += '<label>有效射程（近战 1 格） <input data-ai-range type="number" min="1" max="20" value="' + aiRange + '"></label>';
+            }
             route = routes.find(path => path.id === aiRouteId) || routes[0];
-            guidance += '<label>有效射程（近战 1 格） <input data-ai-range type="number" min="1" max="20" value="' + aiRange + '"></label>';
             if (route) {
               guidance += '<div class="room-ai-route-options" role="group" aria-label="常规移动路线">' + routes.map((path, i) =>
                   '<button type="button" data-ai-route="' + path.id + '" aria-pressed="' + (route === path) + '">'
@@ -1243,6 +1294,15 @@
               guidance += '<p>已走路线无法按当前目标和射程继续推荐。请撤回不符的步数，或按牌面手动处理。</p>';
             }
             guidance += action('ai-manual-movement', '按牌面手动移动');
+          }
+        }
+        if (resolving && (host || turn.aiMovement || turn.aiManualMovementEnded)) {
+          attackZone = zonePreview(route);
+          if (attackZone) {
+            const names = attackZone.seats.map(seat => state.heroes[seat].name).join('、');
+            guidance += '<p class="room-ai-zone-summary"><strong>'
+              + (route ? '落点区域预览' : '当前区域预览') + '</strong> · '
+              + escape(names || '该区域内没有泰坦') + '</p>';
           }
         }
         if (host && canOpenGuidedDefense(turn)) {
@@ -1305,7 +1365,7 @@
     if (summary.textContent !== cueText) summary.textContent = cueText;
     summary.hidden = !cueText;
     turnBar.classList.toggle('has-card-cue', Boolean(cueText));
-    roomBoard?.setAiRoute(route);
+    roomBoard?.setAiRoute(route, attackZone?.cells);
     const next = (bonus ? '' : guidance) + responseOpenButton('ai') + actions + (step && !signatureActive ? '' : '<ul>' + roster + '</ul>') + hint;
     if (turnMarkup !== next) {
       turnMarkup = next;
@@ -1313,11 +1373,14 @@
       const bonusPickerOpen = body.querySelector('.room-turn-bonus')?.open;
       const conditionOpen = body.dataset.cueStep === planKey ? body.querySelector('.room-card-condition')?.open : undefined;
       body.dataset.cueStep = planKey;
+      const targetDetailsOpen = body.querySelector('.room-ai-target-details[open]')?.dataset.aiTargetContext;
       body.innerHTML = next;
       const conditions = body.querySelector('.room-card-condition');
       if (conditions && conditionOpen !== undefined) conditions.open = conditionOpen;
       const bonusPicker = body.querySelector('.room-turn-bonus');
       if (bonusPicker) bonusPicker.open = Boolean(bonusPickerOpen);
+      const targetDetails = body.querySelector('.room-ai-target-details');
+      if (targetDetails && targetDetails.dataset.aiTargetContext === targetDetailsOpen) targetDetails.open = true;
       if (!bonus) renderApostleFlow(body, step, guideAvailable);
     }
   }

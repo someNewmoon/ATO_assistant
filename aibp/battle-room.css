@@ -1072,6 +1072,16 @@ body.aibp-active-online-battle #heroBattleRoster { display: none; }
   background: var(--room-surface);
 }
 .room-hero-status h4 { grid-column: 1 / -1; margin: 0; }
+.battle-room button.room-kratos-option:not(:disabled) {
+  border-color: var(--folio-rule, #a9855a);
+  background: var(--folio-inset, #efe4d2);
+  color: var(--folio-ink, #38291f);
+}
+.battle-room button.room-kratos-option[data-kratos-applied] {
+  opacity: 1;
+  border-color: var(--folio-rule, #a9855a);
+  font-weight: 700;
+}
 .room-status-cards { display: grid; gap: .45rem; margin-top: .55rem; }
 .room-status-cards > header { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .room-status-cards h5 { margin: 0; }

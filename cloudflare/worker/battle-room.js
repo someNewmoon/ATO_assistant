@@ -5,6 +5,7 @@ import inventory from '../../technology/gear-inventory.js';
 import cardState from '../../aibp/room-card-state.js';
 import aiGuide from '../../aibp/ai-turn-guide.js';
 import roomDice from '../../aibp/room-dice.js';
+import kratosTables from '../../aibp/kratos-tables.js';
 import gearRolls from '../../aibp/gear-roll-profiles.js';
 import { roomProjection } from './room-projection.js';
 import { discardRoomAi, prepareRoomDeck, revealRoomAi, revealRoomBp, roomDeckProjection, settleRoomBp } from './room-deck.js';
@@ -171,7 +172,7 @@ const activityLabels = {
   'attack-declare': '宣告攻击', 'attack-check': '确认攻击命中结果', 'attack-first': '完成第一能力时段',
   'response-open': '开启响应窗口', 'response-use': '记录响应能力', 'response-close': '结束响应窗口',
   'turn-free': '记录自由行动', 'turn-hold': '调整回合收尾',
-  'attack-clear': '清空克拉托斯池', 'attack-finish': '结束本次作战', 'turn-spend': '以行动结算能力',
+  'attack-kratos': '放置克拉托斯标记', 'attack-clear': '清空克拉托斯池', 'attack-finish': '结束本次作战', 'turn-spend': '以行动结算能力',
   'turn-undo': '撤回上一步轮次行动', 'turn-phase': '切换轮次', 'turn-take': '开始英雄回合', 'turn-finish': '结束英雄回合',
   'board-move': '移动泰坦', 'board-undo-move': '撤回上一步', 'board-apostle-move': '移动骇物',
   'board-forced-effect': '结算非主动移动', 'board-ai-route': '执行推荐移动', 'board-ai-trample-confirm': '确认冲撞',
@@ -249,6 +250,10 @@ function recordBattleActivity(room, actor, body, previousProjection, resolution)
     const movement = room.turn.aiMovement;
     detail = movement.steps + ' 格' + (movement.pending ? ' · 待结算冲撞 ' + movement.crossedSeats.length + ' 位泰坦' : '');
   }
+  if (body.type === 'attack-kratos') {
+    const effects = kratosTables.forHero(hero)?.rows.find(([rage]) => rage === body.threshold)?.[1][body.option];
+    detail = effects?.map(effect => kratosTables.labels[effect]).join(' + ');
+  }
   if (body.type === 'attack-declare' && body.bonusId) label = '宣告奖励攻击';
   if (body.type === 'board-face') detail = { 0: '朝上', 90: '朝右', 180: '朝下', 270: '朝左' }[body.facing];
   if (body.type === 'priority-target') detail = body.locked ? '锁定' : '未锁定';
@@ -301,9 +306,9 @@ function attackActionPatch(room, body, previousRolls, previousDeckRevision) {
   if (type === 'attack-declare') {
     changes = { turn: room.turn, priorityTarget: priorityTarget(room), secondAbility: room.secondAbility ?? null };
     hero = { seat, fields: { stats: room.heroes[seat].stats } };
-  } else if (['attack-check', 'attack-clear'].includes(type)) {
+  } else if (['attack-check', 'attack-clear', 'attack-kratos'].includes(type)) {
     changes = { turn: room.turn };
-    if (type === 'attack-clear' || body.value === 'miss') changes.pool = room.pool;
+    if (type !== 'attack-check' || body.value === 'miss') changes.pool = room.pool;
   } else if (['attack-first', 'turn-spend', 'turn-free', 'turn-hold', 'response-open', 'response-use', 'response-close',
     'bonus-attack-start', 'bonus-attack-cancel', 'attack-finish'].includes(type)) {
     changes = { turn: room.turn, secondAbility: room.secondAbility ?? null };
@@ -415,7 +420,7 @@ export class BattleRoom extends DurableObject {
 
   view(room, actor) {
     const { secrets, trauma, squad, owner, battleStats, battleDeck, bpRequest, turnUndo, ...state } = room;
-    return { ok: true, room: { ...state, supportsGuidedAiDraw: true, canUndoTurn: actor.role === 'host' && canUndoTurn(room), heroes: room.heroes.map(hero => ({ ...hero, gear: hero.gear.map(item => ({
+    return { ok: true, room: { ...state, supportsGuidedAiDraw: true, supportsKratosPlacement: true, canUndoTurn: actor.role === 'host' && canUndoTurn(room), heroes: room.heroes.map(hero => ({ ...hero, gear: hero.gear.map(item => ({
       ...item, category: roomGearCategory(item.id),
     })) })), priorityTarget: priorityTarget(room), trauma: traumaView(room, actor),
       ...(battleDeck && { deckRevision: battleDeck.revision, bpSeat: battleDeck.bpSeat ?? null }),
@@ -1204,6 +1209,23 @@ export class BattleRoom extends DurableObject {
     if (type === 'attack-clear' && attack.stage === 'cleanup') {
       for (const key of poolKeys) room.pool[key] = 0;
       attack.stage = 'second';
+      return;
+    }
+    if (type === 'attack-kratos' && attack.stage === 'second' && attack.roll === body.roll) {
+      if (hero.condition === 'dead' || ['hatred', 'frenzy'].includes(hero.statusCards?.hatred)) {
+        reject('当前泰坦状态不能使用放置克拉托斯标记的能力。', 409);
+      }
+      const { threshold, option } = body;
+      const row = kratosTables.forHero(hero)?.rows.find(([rage]) => rage === threshold);
+      const effects = row && Number.isInteger(option) ? row[1][option] : null;
+      const markers = kratosTables.markerPlacement(effects);
+      if (threshold > hero.stats.rage || !markers) reject('此档尚未解锁，或此效果需按牌面处理。', 409);
+      if (Object.hasOwn(attack.kratosChoices || {}, threshold)) reject('该怒气档本次攻击已经选择过。', 409);
+      if (Object.entries(markers).some(([key, count]) => (room.pool[key] || 0) + count > 99)) {
+        reject('克拉托斯池已达上限。', 409);
+      }
+      for (const [key, count] of Object.entries(markers)) room.pool[key] = (room.pool[key] || 0) + count;
+      (attack.kratosChoices ||= {})[threshold] = option;
       return;
     }
     if (type === 'attack-finish' && ['miss', 'second'].includes(attack.stage)) {

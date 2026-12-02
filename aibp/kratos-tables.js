@@ -1,4 +1,6 @@
 (() => {
+  const inventory = typeof module !== "undefined" && module.exports
+    ? require("../technology/gear-inventory.js") : null;
   // Rage rows transcribed from the supplied Windows pack. Each nested option groups effects that resolve together.
   const tables = {
     AW0286: [
@@ -155,17 +157,17 @@
   };
 
   function forTitan(titan, kit, cycle) {
-    const inventory = window.ATO_GEAR_INVENTORY;
+    const gear = inventory || window.ATO_GEAR_INVENTORY;
     if (!titan) return null;
     // Current records have one explicit Kratos slot. Preserve catalog order for old battle snapshots.
     const explicit = Object.hasOwn(titan, 'kratosPatternId') || Object.hasOwn(kit || {}, 'kratosPatternId');
-    const patterns = explicit ? inventory.loadoutPatterns(titan, kit, cycle)
-      : inventory.TITAN_PATTERNS.filter(item => titan.patternIds?.includes(item.id));
+    const patterns = explicit ? gear.loadoutPatterns(titan, kit, cycle)
+      : gear.TITAN_PATTERNS.filter(item => titan.patternIds?.includes(item.id));
     const pattern = patterns.find(item => !item.track && Object.hasOwn(tables, item.id));
-    const type = inventory.titanType(titan)?.id;
+    const type = gear.titanType(titan)?.id;
     const base = type === 'spartan-dreamwalker' ? 'BW0974' : type;
     const rows = tables[pattern?.id || base];
-    return rows ? { rows, name: pattern?.name || inventory.titanLabel(titan), source: pattern ? '样式' : '泰坦底表' } : null;
+    return rows ? { rows, name: pattern?.name || gear.titanLabel(titan), source: pattern ? '样式' : '泰坦底表' } : null;
   }
 
   function forHero(hero) {
@@ -178,7 +180,7 @@
   }
 
   function preview(table, rage) {
-    const escape = window.ATO_HERO_CATALOG?.escape || (value => String(value).replace(/[&<>"']/g,
+    const escape = globalThis.window?.ATO_HERO_CATALOG?.escape || (value => String(value).replace(/[&<>"']/g,
       char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]));
     if (!table) return '<p class="titan-fitting-kratos">克拉托斯表尚无录入，请核对牌面。</p>';
     const hasRage = Number.isFinite(rage);
@@ -188,5 +190,15 @@
       + (hasRage ? ' · 怒气 ' + rage : '') + '</summary><ul>' + rows + '</ul></details>';
   }
 
-  window.ATO_KRATOS_TABLES = { forTitan, forHero, preview, labels, icons, glyphs };
+  function markerPlacement(effects) {
+    // These unconditional effects place one marker during the second ability window.
+    if (!effects?.length || effects.some(effect => !["opening", "break", "diversion"].includes(effect))) return null;
+    const counts = {};
+    for (const effect of effects) counts[effect] = (counts[effect] || 0) + 1;
+    return counts;
+  }
+
+  const api = { forTitan, forHero, preview, markerPlacement, labels, icons, glyphs };
+  if (inventory) module.exports = api;
+  else window.ATO_KRATOS_TABLES = api;
 })();

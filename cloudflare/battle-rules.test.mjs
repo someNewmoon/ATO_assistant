@@ -81,6 +81,44 @@ test('实体桌战远程席位由队员掷骰和改状态，房主只能同步�
   assert.equal(r.heroes[0].stats.rage, 1);
 });
 
+test('第二能力时段按生效克拉托斯表放标，每档只选一次，组合标记一起写入', () => {
+  const r = room();
+  r.board = api.setupRoomBoard({ apostle: 'HEKATON', level: 1 }, 2);
+  const attack = { roll: 'attack-roll', stage: 'first' };
+  r.turn = { phase: 'titans', seat: 0, finished: [], actions: { attack } };
+  const hero = r.heroes[0];
+  hero.titan = { typeId: 'tt_mazerunner', patternIds: ['AW0286'] };
+  hero.stats.rage = 3;
+  const place = (threshold, option = 0, fields = {}, actor = player) => reducer.apply(r, actor,
+    { type: 'attack-kratos', seat: 0, roll: attack.roll, threshold, option, ...fields });
+  assert.throws(() => place(1), /作战步骤/);
+  attack.stage = 'second';
+  assert.throws(() => place(1, 0, { roll: 'previous' }), /作战步骤/);
+  assert.throws(() => place(1, 0, {}, { role: 'player', seat: 1 }), /自己的英雄/);
+  assert.throws(() => place(2), /按牌面处理/);
+  assert.throws(() => place(6), /尚未解锁/);
+  for (const hatred of ['hatred', 'frenzy']) {
+    hero.statusCards = { hatred };
+    assert.throws(() => place(1), /泰坦状态/);
+    assert.equal(attack.kratosChoices, undefined);
+    assert.equal(r.pool.break, undefined);
+  }
+  delete hero.statusCards;
+  place(1);
+  assert.equal(r.pool.break, 1);
+  assert.throws(() => place(1, 1), /已经选择过/);
+  place(3, 1);
+  assert.equal(r.pool.opening, 1);
+  hero.titan = { typeId: 'gamechanger' };
+  r.turn.actions.attack = { roll: attack.roll, stage: 'second' };
+  r.pool.opening = 99;
+  assert.throws(() => place(1), /达到.*上限|已达上限/);
+  assert.equal(r.pool.break, 1);
+  r.pool.opening = 1;
+  place(1);
+  assert.deepEqual(r.pool, { opening: 2, break: 2 });
+});
+
 test('贯穿状态仅在对应战斗由房主或角色本人登记和弃除', () => {
   const r = room();
   r.board = { apostle: 'MIDASCORE' };

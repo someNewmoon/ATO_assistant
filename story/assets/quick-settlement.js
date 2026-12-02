@@ -10,7 +10,7 @@ window.ATO_MOUNT_QUICK_SETTLEMENT = function mountQuickSettlement(options = {}) 
           <button type="button" data-settlement-close autofocus>收起</button>
           <p id="storySettlementContext"></p>
         </header>
-        <fieldset aria-label="剧情结算数值"></fieldset>
+        <div class="story-settlement-body"><fieldset aria-label="剧情结算数值"></fieldset></div>
         <footer>
           <section id="storySettlementBill" aria-labelledby="storySettlementBillTitle" hidden>
             <h3 id="storySettlementBillTitle">本次变更</h3>

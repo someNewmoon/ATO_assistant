@@ -24,7 +24,7 @@
   const buttons = [...tooltip.querySelectorAll("[data-tool]")];
   const style = document.createElement("link");
   style.rel = "stylesheet";
-  style.href = `${root}story/assets/quick-settlement.css?v=20261202-d10-hero`;
+  style.href = `${root}story/assets/quick-settlement.css?v=20261203-wide`;
   if (!document.querySelector('link[href*="quick-settlement.css"]')) document.head.append(style);
 
   function load(path, api) {
@@ -57,7 +57,7 @@
         session,
         load("assets/story-doom-card-data.js", "ATO_STORY_DOOM_DATA"),
         load("assets/exploration-card-effects.js", "ATO_EXPLORATION_EFFECT_RULES"),
-        load("story/assets/quick-settlement.js?v=20261202-icons", "ATO_MOUNT_QUICK_SETTLEMENT"),
+        load("story/assets/quick-settlement.js?v=20261203-wide", "ATO_MOUNT_QUICK_SETTLEMENT"),
       ]);
       return openSettlement ||= window.ATO_MOUNT_QUICK_SETTLEMENT({
         root, title: "阿尔戈号快捷结算", beforeRead: options.beforeRead,

@@ -8,7 +8,8 @@
   --record-accent: #176c62;
   --record-blue: #285f9f;
   --record-red: #a03832;
-  width: min(53rem, calc(100% - 20px));
+  box-sizing: border-box;
+  width: min(92rem, calc(100% - 20px));
   max-width: none;
   max-height: 92dvh;
   border: 1px solid var(--record-line-strong);
@@ -40,10 +41,13 @@
 #storySettlement h3 { font-size: 0.95rem; margin: 0 0 6px; }
 #storySettlement p { font-size: 0.8rem; margin: 0; }
 #storySettlement header p { color: var(--record-muted); flex-basis: 100%; }
-#storySettlement fieldset {
-  overflow-y: auto;
+#storySettlement .story-settlement-body {
+  overflow: auto;
+  overscroll-behavior: contain;
   flex: 1 1 auto;
   min-height: 0;
+}
+#storySettlement fieldset {
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -129,6 +133,31 @@
 #storySettlementBill [data-delta=loss] { color: var(--record-red); }
 
 .story-settlement-save-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* The numeric tracks scroll within their own cards. Keep the form actions in view. */
+#storySettlement fieldset { align-content: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 720px) {
+  #storySettlement fieldset {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-areas: "diplomacy ship" "markers supplies";
+    align-items: start;
+  }
+  #storySettlement fieldset section:nth-of-type(1) { grid-area: diplomacy; }
+  #storySettlement fieldset section:nth-of-type(2) { grid-area: ship; }
+  #storySettlement fieldset section:nth-of-type(3) { grid-area: supplies; }
+  #storySettlement fieldset section:nth-of-type(4) { grid-area: markers; }
+  #storySettlementBill ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
+}
+@media (min-width: 1080px) {
+  #storySettlement fieldset {
+    grid-template-columns: minmax(0, 1.95fr) repeat(2, minmax(0, 1fr));
+    grid-template-areas: "diplomacy ship supplies" "diplomacy ship markers";
+  }
+}
+@media (max-height: 500px) {
+  #storySettlementBill ul { max-height: 12dvh; }
+  #storySettlement header, #storySettlement footer { padding-block: 4px; }
+}
 
 .campaign-toolbox {
   --toolbox-ink: #172b29;

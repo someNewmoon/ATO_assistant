@@ -1943,10 +1943,14 @@
   function teamActivity() {
     const recent = (state.activity || []).slice(0, 20);
     if (actor.role === 'viewer' || !recent.length) return '';
+    const lastMove = state.board?.lastForcedEffect;
+    const movementDetails = entry => lastMove && entry.id === lastMove.id
+      ? '<details><summary>查看移动详情</summary>' + window.ATO_FORCED_MOVEMENT_UI.logDetail(state, lastMove) + '</details>' : '';
     return '<section class="battle-room-rolls room-team-activity"><h3>队友操作</h3><ol>'
       + recent.map(entry => '<li>' + (entry.seat === null ? '' : rollAvatar(entry.seat))
-        + '<span><strong>' + escape(entry.by || '队友') + '</strong> · ' + escape(entry.label)
-        + (entry.detail ? '<span data-dice-activity="' + escape(entry.id) + '"> · ' + escape(entry.detail) + '</span>' : '') + '</span></li>').join('') + '</ol></section>';
+        + '<div><strong>' + escape(entry.by || '队友') + '</strong> · ' + escape(entry.label)
+        + (entry.detail ? '<span data-dice-activity="' + escape(entry.id) + '"> · ' + escape(entry.detail) + '</span>' : '')
+        + movementDetails(entry) + '</div></li>').join('') + '</ol></section>';
   }
 
   function rollCard(roll, latest, { quickFeedback = false, showBpControls = true, readOnly = false } = {}) {

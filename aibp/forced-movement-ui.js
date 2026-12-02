@@ -1,9 +1,45 @@
 (() => {
   const directionLabel = { 0: "上", 90: "右", 180: "下", 270: "左" };
 
+  const rules = window.ATO_FORCED_MOVEMENT;
+  const { escape } = window.ATO_HERO_CATALOG;
+
+  function modelLabel(room, seat) {
+    return seat === "apostle" ? "骇物" : room.heroes[seat]?.name || "泰坦";
+  }
+
+  function cellLabel(room, id, point) {
+    const size = id === "apostle" ? window.BattleTerrain.getApostleProfile(room.board.apostle, room.board.level)?.size ?? 1 : 1;
+    const { column, row } = rules.upperLeft(point, size);
+    return column + " 列 " + row + " 行" + (size > 1 ? "（左上占格）" : "");
+  }
+
+  function eventList(room, result) {
+    const named = (item, label) => '<li>' + escape(modelLabel(room, item.model)) + ' · ' + escape(label)
+      + '（' + cellLabel(room, item.model, item.point) + '）</li>';
+    const events = [
+      ...result.collisions.map(item => named(item, "冲撞，按牌面结算凶险和击倒")),
+      ...result.displaced.map(item => named({ model: item.model, point: item.to }, "移位")),
+      ...result.events.map(item => named(item, item.message)),
+      ...result.endSeats.map(seat => named({ model: seat, point: result.positions?.titans[seat]
+        || room.board.map.pieces.titans[seat] }, "骇物落点重叠，核对绝对击退")),
+    ];
+    return events.length ? '<ul class="room-forced-events">' + events.join("") + '</ul>' : '';
+  }
+
+  function pathMarkup(room, result, who, id) {
+    const path = result[who + "Path"];
+    return '<div><strong>' + (who === "source" ? "来源" : "目标") + ' · ' + escape(modelLabel(room, id))
+      + '</strong><span>' + cellLabel(room, id, path[0]) + ' → ' + cellLabel(room, id, path.at(-1)) + '</span>'
+      + '<small>' + (path.length - 1) + ' 格</small></div>';
+  }
+
+  function logDetail(room, move) {
+    return '<div class="room-forced-paths">' + pathMarkup(room, move, "source", move.source)
+      + pathMarkup(room, move, "target", move.target) + '</div>' + eventList(room, move);
+  }
+
   function create(mount, send, getState, triggerButton, receipt, showPreview, returnToDice) {
-    const rules = window.ATO_FORCED_MOVEMENT;
-    const { escape } = window.ATO_HERO_CATALOG;
     const editor = document.createElement("section");
     editor.className = "room-forced-editor";
     editor.hidden = true;
@@ -44,36 +80,6 @@
     const amountOutput = form.querySelector("[data-forced-amount]");
     let amount, suspendedTurn, boardStamp, previewMarkup;
     let trigger = "manual", bpResponseId, opener, choices, pendingId, previewAction, recordedError, displayedEffect;
-
-    function modelLabel(room, seat) {
-      return seat === "apostle" ? "骇物" : room.heroes[seat]?.name || "泰坦";
-    }
-
-    function cellLabel(room, id, point) {
-      const size = id === "apostle" ? window.BattleTerrain.getApostleProfile(room.board.apostle, room.board.level)?.size ?? 1 : 1;
-      const { column, row } = rules.upperLeft(point, size);
-      return column + " 列 " + row + " 行" + (size > 1 ? "（左上占格）" : "");
-    }
-
-    function eventList(room, result) {
-      const named = (item, label) => '<li>' + escape(modelLabel(room, item.model)) + ' · ' + escape(label)
-        + '（' + cellLabel(room, item.model, item.point) + '）</li>';
-      const events = [
-        ...result.collisions.map(item => named(item, "冲撞，按牌面结算凶险和击倒")),
-        ...result.displaced.map(item => named({ model: item.model, point: item.to }, "移位")),
-        ...result.events.map(item => named(item, item.message)),
-        ...result.endSeats.map(seat => named({ model: seat, point: result.positions?.titans[seat]
-          || room.board.map.pieces.titans[seat] }, "骇物落点重叠，核对绝对击退")),
-      ];
-      return events.length ? '<ul class="room-forced-events">' + events.join("") + '</ul>' : '';
-    }
-
-    function pathMarkup(room, result, who, id) {
-      const path = result[who + "Path"];
-      return '<div><strong>' + (who === "source" ? "来源" : "目标") + ' · ' + escape(modelLabel(room, id))
-        + '</strong><span>' + cellLabel(room, id, path[0]) + ' → ' + cellLabel(room, id, path.at(-1)) + '</span>'
-        + '<small>' + (path.length - 1) + ' 格</small></div>';
-    }
 
     function selected(element) {
       return element.value === "apostle" ? "apostle" : element.value === "" ? null : Number(element.value);
@@ -179,8 +185,7 @@
       if (!last) { receipt.replaceChildren(); return; }
       const absoluteButtons = actor.role === "host" ? last.endSeats : last.endSeats.filter(seat => seat === actor.seat);
       receipt.innerHTML = '<strong>上次非主动移动 · ' + rules.names[last.kind] + '</strong>'
-        + '<div class="room-forced-paths">' + pathMarkup(room, last, "source", last.source)
-        + pathMarkup(room, last, "target", last.target) + '</div>' + eventList(room, last)
+        + logDetail(room, last)
         + (room.closed || actor.role === "viewer" ? '' : absoluteButtons.filter(seat => room.heroes[seat]?.condition !== "dead").map(seat =>
           '<button type="button" data-forced-context="collision" data-forced-seat="' + seat + '">结算 '
           + escape(modelLabel(room, seat)) + ' 的绝对击退</button>').join(""));
@@ -278,5 +283,5 @@
     };
   }
 
-  window.ATO_FORCED_MOVEMENT_UI = { create };
+  window.ATO_FORCED_MOVEMENT_UI = { create, logDetail };
 })();

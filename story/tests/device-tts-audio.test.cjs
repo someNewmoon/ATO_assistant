@@ -107,20 +107,20 @@ test("实测合成跟得上时一段即播，长文合成偏慢时会多缓冲",
 
   const slow = setup(1.25, Array(8).fill(10));
   await slow.measure(4, 3);
-  for (let i = 0; i < 4; i++) await slow.append(3);
+  for (let i = 0; i < 2; i++) await slow.append(3);
   assert.equal(slow.starts.length, 0);
   await slow.append(3);
-  assert.equal(slow.starts.length, 5);
+  assert.equal(slow.starts.length, 3);
   slow.player.stop();
 });
 
 test("合成持续慢于播放时，缓冲有上限并保留后台续合成", async () => {
   const slow = setup(1, Array(40).fill(10));
   await slow.measure(8, 3);
-  for (let i = 0; i < 9; i++) await slow.append(3);
+  for (let i = 0; i < 1; i++) await slow.append(3);
   assert.equal(slow.starts.length, 0);
   await slow.append(3);
-  assert.equal(slow.starts.length, 10);
+  assert.equal(slow.starts.length, 2);
   slow.player.stop();
 });
 

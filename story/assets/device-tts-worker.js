@@ -137,6 +137,20 @@ function pcm16Wave({ audio, sampling_rate: rate }) {
   return new Blob([samples], { type: 'audio/wav' });
 }
 
+// Keep only locally generated clips. Keys are scoped to this model and voice revision.
+const audioCache = self.caches?.open('ato-kokoro-zh-audio-v1').catch(() => null);
+async function clipRequest(text, voice) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([voice, text])));
+  const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  return new Request(new URL('audio/' + key, pack));
+}
+
+async function rememberClip(cache, request, audio) {
+  await cache.put(request, new Response(audio));
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - 96)).map(key => cache.delete(key)));
+}
+
 self.addEventListener('message', ({ data }) => {
   if (data.type === 'cancel') {
     generation = Math.max(generation, data.generation);
@@ -147,17 +161,28 @@ self.addEventListener('message', ({ data }) => {
   queue = queue.then(async () => {
     if (data.generation !== generation) return;
     try {
+      const voice = voices[data.slot] || voices[0];
+      const cache = await audioCache;
+      const key = cache && await clipRequest(data.text, voice);
+      const saved = key && await cache.match(key).then(response => response?.blob()).catch(() => null);
+      if (data.generation !== generation) return;
+      if (saved?.size > 44) {
+        self.postMessage({ id: data.id, audio: saved, voice });
+        return;
+      }
       const synth = await loadModel();
       if (data.generation !== generation) return;
-      const voice = voices[data.slot] || voices[0];
       // Exclude model download, initialization and time waiting behind a canceled request.
       const started = performance.now();
       const audio = await synth.generate(data.text, { voice });
       const synthesisSeconds = (performance.now() - started) / 1000;
-      if (data.generation === generation) self.postMessage({
-        id: data.id, audio: pcm16Wave(audio), voice, synthesisSeconds,
+      if (data.generation !== generation) return;
+      const wav = pcm16Wave(audio);
+      self.postMessage({
+        id: data.id, audio: wav, voice, synthesisSeconds,
         audioSeconds: audio.audio.length / audio.sampling_rate,
       });
+      if (key) await rememberClip(cache, key, wav).catch(() => {});
     } catch (error) {
       if (data.generation === generation) self.postMessage({ id: data.id, error: String(error?.message || error) });
     }

@@ -1239,6 +1239,7 @@
         }
         if (host && canOpenGuidedDefense(turn)) {
           guidance += '<div class="room-ai-defense"><strong>攻击结算</strong>'
+            + evasionStatsMarkup(cardEvasion(current))
             + action('guide-defense', '去闪避／防御')
             + '<small>先核对剩余命中，再按牌面决定护甲和攻击后效果。</small></div>';
         }
@@ -1829,13 +1830,44 @@
   function readDiceDraft(seat, mode) {
     try {
       const draft = JSON.parse(storageGet(diceDraftKey(seat, mode))) || {};
-      return mode === 'power' && draft.attackContext !== powerDraftContext(seat) ? {} : draft;
+      const context = diceDraftContext(seat, mode);
+      return context && draft.attackContext !== context ? {} : draft;
     } catch { return {}; }
   }
 
   function saveDiceDraft(seat, mode, fields) {
-    const draft = mode === 'power' ? { ...fields, attackContext: powerDraftContext(seat) } : fields;
+    const context = diceDraftContext(seat, mode);
+    const draft = context ? { ...fields, attackContext: context } : fields;
     storageSet(diceDraftKey(seat, mode), JSON.stringify(draft));
+  }
+
+  function currentEvasionCard() {
+    const projection = state.projection;
+    return aiGuide.usesSignature(aiGuide.stepFor(state.turn?.aiGuide))
+      ? { src: projection?.signature, label: '当前招牌技' } : projection?.aiPending ? projection.ai : null;
+  }
+
+  function cardEvasion(card) {
+    return window.ATO_AI_CARD_CUE?.evasion?.(card?.src, state.projection?.tokens);
+  }
+
+  function evasionStatsMarkup(evasion) {
+    if (!evasion) return '';
+    const { dice: count, difficulty, baseDice, baseDifficulty } = evasion;
+    const modified = count !== baseDice || difficulty !== baseDifficulty;
+    return '<div class="room-evasion-stats"><strong>闪避骰 ' + count + ' 枚 · 闪避难度 ' + difficulty + '+</strong>'
+      + (modified ? '<small>牌面 ' + baseDice + ' 枚 · ' + baseDifficulty + '+，已计入骇物修正标记。</small>' : '')
+      + (count > dice.limits.d10 ? '<small>超过骰盘上限，请按牌面手动处理。</small>' : '')
+      + (evasion.condition ? '<small>' + escape(evasion.condition) + '</small>' : '')
+      + '<small>牌面条件和装备修正请按实际情况核对。</small></div>';
+  }
+
+  function diceDraftContext(seat, mode) {
+    if (mode === 'power') return powerDraftContext(seat);
+    if (mode !== 'dodge') return '';
+    const { aiDeck } = state.projection || {};
+    return JSON.stringify([state.squad?.battleNumber, state.round, currentEvasionCard()?.src,
+      aiDeck?.count, aiDeck?.discard, state.turn?.aiSignatureId]);
   }
 
   function powerDraftContext(seat) {
@@ -2344,9 +2376,7 @@
     }
     if (rollMode === 'power') return weaponPowerReference(seat);
     if (rollMode === 'dodge' || rollMode === 'defense') {
-      const trait = aiGuide.usesSignature(aiGuide.stepFor(state.turn?.aiGuide));
-      const projection = state.projection;
-      const card = trait ? { src: projection?.signature, label: '当前招牌技' } : projection?.aiPending ? projection.ai : null;
+      const card = currentEvasionCard();
       const defenseCards = hero.gear.map(item => {
         const keywords = gearRolls.defenseKeywords[item.id];
         return keywords || item.category?.split('_')[0] === 'armor' || /盾|shield/i.test(item.name)
@@ -2354,7 +2384,9 @@
             + (keywords ? '<small>' + escape(keywords.join(' · ')) + '</small>' : '<small>护甲按牌面</small>') + '</span></li>' : '';
       }).join('');
       return '<section class="room-roll-reference"><h4>本次闪避参考</h4>'
-        + (card?.src ? cardImage('/aibp/' + card.src, card.label || '当前指令技') : '<p>目前没有待结算的指令技。</p>')
+        + evasionStatsMarkup(cardEvasion(card))
+        + (card?.src ? cardImage('/aibp/' + card.src, window.ATO_AI_CARD_CUE?.(card.src)?.name || card.label || '当前指令技')
+          : '<p>目前没有待结算的指令技。</p>')
         + (defenseCards ? '<div class="room-defense-cards"><strong>格挡、加固与护甲装备</strong><ul>' + defenseCards + '</ul></div>' : '')
         + (rollMode === 'dodge' ? '<button type="button" data-roll-mode="defense">只投护甲</button>' : '')
         + '</section>';
@@ -2417,10 +2449,13 @@
     const titanDice = rollMode === 'power' ? titanPowerDice(seat) : {};
     const powerWeapon = rollMode === 'power' && attackForPower(seat)?.weapon;
     const basePower = powerWeapon && weaponPowerPool(gearRolls.weapons[powerWeapon], confirmedHits(seat), titanDice) || titanDice;
+    const evasion = rollMode === 'dodge' ? cardEvasion(currentEvasionCard()) : null;
     const fields = dice.modes[rollMode].kinds.map(kind => {
-      const label = kind === 'd10' ? '总数量（含 1 枚白色关键骰）' : dice.names[kind];
+      const label = kind === 'd10' ? (rollMode === 'dodge' ? '闪避骰数量（含 1 枚白色关键骰）' : '总数量（含 1 枚白色关键骰）') : dice.names[kind];
       const minimum = kind === 'd10' || kind === 'armor' ? 1 : 0;
-      return diceCountField(kind, label, minimum, dice.limits[kind], rollMode === 'defense' && kind === 'red' ? 1 : basePower[kind] ?? minimum);
+      const suggested = kind === 'd10' && evasion ? (evasion.dice <= dice.limits.d10 ? evasion.dice : '') : undefined;
+      return diceCountField(kind, label, minimum, dice.limits[kind],
+        rollMode === 'defense' && kind === 'red' ? 1 : suggested ?? basePower[kind] ?? minimum);
     }).join('');
     const attack = activeAttackFor(seat);
     const attackResult = rollMode === 'attack' ? attack?.roll : rollMode === 'power' ? attack?.powerRoll : null;
@@ -2446,7 +2481,8 @@
     const canSubmit = canSubmitRoll(seat);
     const rollLabel = canRevealBpWithPower(seat) ? '揭示并投掷威力' : '投掷' + dice.modes[rollMode].name;
     const form = '<form data-roll data-dice-seat="' + seat + '" class="battle-room-dice"'
-      + (rollMode === 'power' ? ' data-power-context="' + escape(powerDraftContext(seat)) + '"' : '') + '>'
+      + (rollMode === 'power' ? ' data-power-context="' + escape(powerDraftContext(seat)) + '"' : '')
+      + (rollMode === 'dodge' ? ' data-evasion-context="' + escape(diceDraftContext(seat, 'dodge')) + '"' : '') + '>'
       + (weapon ? '<input type="hidden" name="weapon" value="' + escape(weapon.id) + '">' : '')
       + '<div>' + fields + '<button type="submit"' + (canSubmit ? '' : ' disabled') + '>' + rollLabel + '</button></div>'
       + (!canSubmit ? '<p class="room-dice-help">'

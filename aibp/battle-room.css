@@ -796,6 +796,14 @@ body.room-viewer > .app > main { padding: 8px; }
 .room-ai-targets button { display: inline-flex; align-items: center; gap: .35rem; }
 .room-roll-reference { display: grid; gap: .45rem; }
 .room-roll-reference > div { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.room-evasion-stats, .room-roll-reference > .room-evasion-stats {
+  display: grid;
+  gap: .25rem;
+  padding: .5rem .65rem;
+  border-inline-start: 3px solid var(--folio-rule, #a77836);
+  background: var(--folio-inset, #efe4d2);
+  color: var(--folio-ink, #38291f);
+}
 .room-roll-reference ul { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
 .room-roll-reference .battle-room-card-art { max-width: 8rem; }
 .room-roll-reference .battle-room-card-art img { max-height: 8rem; }

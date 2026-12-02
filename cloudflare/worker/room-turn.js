@@ -1,3 +1,4 @@
+import forced from '../../aibp/forced-movement.js';
 import guide from '../../aibp/ai-turn-guide.js';
 import { ApiError } from './campaign.js';
 
@@ -58,7 +59,13 @@ function confirmInsertedSignature(room, action) {
     throw new ApiError(409, '请在骇物轮末或泰坦回合结算招牌技。');
   }
   if (value === 'signature-begin' && !turn.aiSignatureId) {
-    if (attackInProgress(turn) || (turn.actions && room.board?.titanMoves?.[turn.seat])) throw new ApiError(409, '请先结束正在结算的移动或作战，再执行招牌技。');
+    const response = action.bpResponseId && forced.bpResponse(room);
+    const attack = turn.bonusAttack || turn.actions?.attack;
+    const fromCard = response && response.id === action.bpResponseId && response.seat === action.seat
+      && (turn.bonusAttack?.seat ?? turn.seat) === action.seat && turn.phase === 'titans'
+      && ['power', 'cleanup'].includes(attack?.stage);
+    if (action.bpResponseId && !fromCard) throw new ApiError(409, '部位牌响应已变化，请重新打开。');
+    if ((attackInProgress(turn) && !fromCard) || (turn.actions && room.board?.titanMoves?.[turn.seat])) throw new ApiError(409, '请先结束正在结算的移动或作战，再执行招牌技。');
     if (!room.board || !room.projection?.signature) throw new ApiError(409, '本场招牌技尚未同步。');
     finishAiMovement(room);
     if (apostleEnd) turn.signatureReturnStep = endStep;
@@ -177,7 +184,8 @@ export function applyTurn(room, actor, action) {
   const { turn, round } = room;
   const { seat, type, value } = action;
   if (action.round !== round || action.phase !== (turn?.phase ?? null)) throw new ApiError(409, '轮次已更新，请重试。');
-  if (turn?.bonusAttack) throw new ApiError(409, '请先结束当前奖励攻击。');
+  const bonusSignature = type === 'ai-guide' && (value === 'signature-begin' && action.bpResponseId || turn?.aiSignatureId && guide.isInsertedSignature(value));
+  if (turn?.bonusAttack && !bonusSignature) throw new ApiError(409, '请先结束当前奖励攻击。');
   if (type === 'ai-guide') return confirmAiStep(room, actor, action);
   if (type === 'turn-phase') {
     if (actor.role !== 'host') throw new ApiError(403, '轮次由房主切换。');

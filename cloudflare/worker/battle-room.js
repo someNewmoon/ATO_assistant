@@ -864,6 +864,7 @@ export class BattleRoom extends DurableObject {
       return;
     }
     if (body.type === 'bp-request' || body.type === 'bp-settle') {
+      if (room.turn?.aiSignatureId) reject('请先完成当前招牌技。', 409);
       const seat = actor.role === 'player' ? actor.seat : body.seat;
       const reveal = body.type === 'bp-request';
       // The moderator may preview a card before a Titan has started its attack.
@@ -1227,13 +1228,14 @@ export class BattleRoom extends DurableObject {
       const range = gearRolls.range(item.id, body.range);
       if (!range) reject('请按武器牌面确认有效射程。', 409);
       if (!titanAttackTarget(room.board, seat, range)?.legal) reject('从当前站位无法同时满足有效射程和视线。', 409);
-      const declared = { stage: 'declared', weapon: item.id, range };
+      const before = hero.stats.rage;
+      if (before < 30) changeRage(room, hero, seat, 1);
+      const declared = { stage: 'declared', weapon: item.id, range, rageBefore: before, rageAfter: hero.stats.rage };
       if (bonus) Object.assign(bonus, declared);
       else {
         claimTurn(room, seat);
         (turn.actions ||= {}).attack = declared;
       }
-      if (hero.stats.rage < 30) changeRage(room, hero, seat, 1);
       return;
     }
     if (type === 'turn-spend') {

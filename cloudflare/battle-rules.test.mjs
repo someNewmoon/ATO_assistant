@@ -1846,3 +1846,22 @@ test('骇物轮末招牌技完成后返回原步骤', () => {
   act('signature-resolve', { signatureId: 's' });
   assert.deepEqual(r.turn, { phase: 'apostle', aiGuide: 'other' });
 });
+
+test('部位牌响应中插入招牌技，校验来源并保留普通或奖励攻击', () => {
+  for (const bonus of [false, true]) {
+    const r = room();
+    r.board = api.setupRoomBoard({ apostle: 'HEKATON', level: 1 }, 2);
+    r.projection = { signature: 'HEKATON', bpPending: true };
+    r.battleDeck = { revision: 7, bpSeat: 0 };
+    const attack = { seat: 0, stage: 'power', powerRoll: 'p', id: 'attack' };
+    r.turn = { phase: 'titans', seat: 0, ...(bonus ? { bonusAttack: attack } : { actions: { attack } }) };
+    const act = (value, data = {}) => reducer.apply(r, host, { phase: 'titans', round: 1, type: 'ai-guide', value, ...data });
+    assert.throws(() => act('signature-begin', { seat: 0, bpResponseId: 'pending:6' }));
+    act('signature-begin', { id: 'sig', seat: 0, bpResponseId: 'pending:7' });
+    assert.throws(() => reducer.apply(r, host, { type: 'bp-settle', round: 1, seat: 0 }), /招牌技/);
+    act('signature-target', { signatureId: 'sig', target: 1 });
+    act('signature-resolve', { signatureId: 'sig' });
+    assert.equal(attack.stage, 'power');
+    assert.equal(r.turn.aiSignatureId, undefined);
+  }
+});

@@ -307,7 +307,10 @@
         const badge = document.createElement("span");
         badge.className = "battle-piece-turn-badge";
         badge.dataset.condition = status.condition || "standing";
-        badge.textContent = [status.rank ? "✓" + status.rank : status.current ? "▶" : "", condition === "站立" ? "立" : condition].filter(Boolean).join(" ");
+        badge.textContent = [status.rank ? "✓" + status.rank : status.current ? "▶" : "", condition === "站立" ? "" : condition].filter(Boolean).join(" ");
+        if (condition === "站立") {
+          badge.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="3.2" r="1.3"/><path d="M8 6v5m-3-3 3-2 3 2M6 14l2-3 2 3"/></svg>');
+        }
         badge.setAttribute("aria-hidden", "true");
         marker.appendChild(badge);
         marker.title += " · " + condition + (status.rank ? " · 第 " + status.rank + " 位，已结束回合" : status.current ? " · 行动中" : "");

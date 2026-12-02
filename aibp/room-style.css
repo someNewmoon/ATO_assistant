@@ -744,3 +744,13 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
 .room-board-departed { margin:.35rem 0; font-weight:600; }
 .room-hit-review { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); align-items:start; gap:.65rem; }
 .room-hit-review .room-attack-progress { margin:0; }
+
+.battle-piece-turn-badge svg { vertical-align:middle; width:1em; height:1em; }
+.room-power-card .room-bp-group { display:grid; gap:.3rem; margin-top:.45rem; padding-top:.45rem; border-top:1px solid #ae9369; }
+.room-power-card .room-bp-group h5 { margin:0; font-size:.9rem; color:inherit; }
+.room-power-card .room-bp-helpers button { justify-self:start; }
+
+#room-dice > .room-dice-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+.room-dice-steps { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.22em; font:500 .76rem/1.45 system-ui,sans-serif; }
+.room-dice-steps > span { padding:.1em .3em; }
+.room-dice-steps > span[aria-current] { color:#fff2d3; background:linear-gradient(#54432c,#322a23); border-bottom:2px solid #c69950; font-weight:700; }

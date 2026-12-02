@@ -196,8 +196,7 @@
     }
     if (state.squad?.phase === 'battle') roomVoyage();
     if (state.squad && (state.closed || state.squad.phase !== 'battle')) {
-      if (actor.role === 'host' && !state.closed && state.squad.phase === 'story' && state.squad.recap
-          && state.squad.recap.battleNumber === state.squad.battleNumber) {
+      if (hasHostRecap()) {
         if (state.board) window.setAibpRoomBattleLevel?.(state.board.apostle, state.board.level);
         const finalDeck = state.hostBattleDeck;
         if (finalDeck && finalDeck.revision !== hostDeckRevision
@@ -2702,6 +2701,12 @@
     for (const continuation of content.querySelectorAll('[data-recap-continue]')) continuation.hidden = !complete;
   }
 
+  function hasHostRecap() {
+    const squad = state.squad;
+    return actor.role === 'host' && !state.closed && squad?.phase === 'story'
+      && squad.recap && squad.recap.battleNumber === squad.battleNumber;
+  }
+
   function renderRecap() {
     if (content.querySelector('[data-squad-loot-recap]')) return syncVoyageRecap();
     dock.hidden = true;
@@ -3297,6 +3302,11 @@
   }
 
   function render() {
+    // Card art can arrive after the room has already switched to its recap.
+    if (state.squad && (state.closed || state.squad.phase !== 'battle')) {
+      if (hasHostRecap()) renderRecap();
+      return;
+    }
     if (traumaDialog.open) updateHitTraumaPreview();
     if (state.tableBoss) return renderTableRemote();
     const { role } = actor;

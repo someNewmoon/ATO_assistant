@@ -233,3 +233,20 @@
     text-overflow: ellipsis;
   }
 }
+
+[data-fitting-mode="battle"] .titan-fitting-stage {
+  padding: clamp(.45rem,1.5cqw,1rem); border: 3px double #ab8654;
+  background: linear-gradient(90deg,#25271fe8,#3a372bd6 50%,#25271fe8),
+    url("/assets/argo-bronze/cycle-i-armory.webp") center / cover;
+}
+[data-fitting-mode="battle"] .titan-fitting-group h5,
+[data-fitting-mode="battle"] .titan-fitting-stage figcaption { color: #fff0cb; text-shadow: 0 1px 2px #21180e; }
+[data-fitting-mode="battle"] .titan-fitting-group h5 { border-bottom: 1px solid #ae9163; padding-block: .3rem; }
+[data-fitting-mode="battle"] .titan-fitting-empty { color: #ead9ba; border-color: #a08b69; }
+[data-fitting-mode="battle"] .titan-fitting-card { border: 1px solid #b09872; border-radius: 2px; background: #faf2e1; color: #372b1d; }
+[data-fitting-mode="battle"] .titan-fitting-card[aria-pressed="true"] {
+  color: #fff1cc; background: url("/assets/argo-bronze/grain.svg"),#34483d;
+  border-color: #c9a366; box-shadow: inset 0 0 0 2px #34483d, inset 0 0 0 3px #a98b59;
+}
+[data-fitting-mode="battle"] .titan-fitting-preview { border: 3px double #9a805b; background: #f4e8d1; }
+[data-fitting-mode="battle"] .titan-fitting-preview header { padding: .35rem; width: 100%; box-sizing: border-box; color: #38281a; border-bottom: 1px solid #b29770; }

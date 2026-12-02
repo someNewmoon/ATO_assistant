@@ -168,8 +168,8 @@
       + '</h4><div class="squad-gear">' + group.items.map(gearCard).join('') + '</div></section>').join('');
     const memories = hero.mnemos.map(item => '<figure data-prep-memory="' + e(item.id) + '"><img alt="" loading="lazy" hidden>'
       + '<figcaption>' + e(item.name) + '</figcaption></figure>').join('');
-    return '<section class="squad-panel squad-player-kit"><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装')
-      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-review-scroll="' + e(draft?.reviewScroll || '') + '" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
+    return '<section class="squad-panel squad-player-kit"><header class="kit-identity">' + portrait(hero)
+      + '<div><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装') + '</h2><strong>' + e(hero.name) + '</strong></div></header><form data-form="kit" class="squad-form" data-review-scroll="' + e(draft?.reviewScroll || '') + '" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
       + '">'
       + (squad.phase === 'prep' ? '<div class="squad-row"><button type="button" data-action="ready">确认已准备</button>'
         + '<span data-kit-ready-status role="status"></span></div>' : '')
@@ -495,7 +495,7 @@
     if (pending) return;
     pending = true;
     if (room && !room.closed) updateReadyControls();
-    try { await task(); show(''); }
+    try { const message = await task(); show(typeof message === 'string' ? message : ''); }
     catch (error) { show(error.message); }
     finally { pending = false; if (room && !room.closed) updateReadyControls(); }
   }
@@ -639,7 +639,13 @@
       }
       const seat = ownSeat();
       if (form.dataset.form === 'kit') {
-        return action('squad-kit', { seat, base: JSON.parse(form.dataset.base), kit: kitDraft(form) });
+        await action('squad-kit', { seat, base: JSON.parse(form.dataset.base), kit: kitDraft(form) });
+        if (typeof BroadcastChannel === 'function') {
+          const channel = new BroadcastChannel('ato-record-sync-v1');
+          channel.postMessage({ section: 'record' });
+          channel.close();
+        }
+        return '配装已保存到战役军械库。';
       }
       const check = fields.get('kind') === 'check';
       return action('squad-roll', { seat, sides: check ? 10 : Number(fields.get('kind')), count: check ? 1 : Number(fields.get('count')),

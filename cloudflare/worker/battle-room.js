@@ -614,6 +614,38 @@ export class BattleRoom extends DurableObject {
   }
 
   async submitAction(room, actor, body, sender) {
+    if (body.type === 'squad-kit' && room.squad && this.campaigns) {
+      if (!room.owner) reject('请先由房主将小队绑定到战役存档。', 409);
+      // Serialize the cross-object write with seat changes and battle starts.
+      const result = await this.ctx.blockConcurrencyWhile(async () => {
+        try {
+          const latest = this.load();
+          if (latest.revision !== room.revision) reject('小队已更新，请重新核对配装。', 409);
+          if (actor.role === 'viewer' || latest.closed) reject('当前无法保存配装。', 403);
+          if (typeof body.id !== 'string' || !/^[a-f0-9-]{36}$/.test(body.id)) reject('操作编号无效。');
+          if (this.sql.exec('SELECT 1 FROM actions WHERE id = ?', body.id).toArray().length) return { data: this.view(latest, actor) };
+          const preview = structuredClone(latest);
+          this.apply(preview, actor, body);
+          const heroId = latest.heroes[body.seat].id;
+          const kit = inventory.normalizeLoadout(preview.squad.stock.loadouts[heroId]);
+          const base = latest.squad.campaignLoadouts ? latest.squad.campaignLoadouts[heroId] : body.base;
+          const remote = await this.campaigns.getByName(latest.owner.account).fetch('https://campaign.internal/squad-kit', {
+            method: 'POST', body: JSON.stringify({ roomId: latest.id, profile: latest.owner.profile, heroId, base, kit }),
+          });
+          if (!remote.ok) {
+            const failure = await remote.json().catch(() => ({}));
+            if (failure.campaignStock && syncCampaignStock(latest, failure.campaignStock)) {
+              latest.revision++; this.save(latest); this.publish(latest);
+            }
+            reject(failure.error || '军械库同步失败，请重试。', remote.status);
+          }
+          (latest.squad.campaignLoadouts ||= {})[heroId] = kit;
+          return { data: this.action(latest, actor, body, latest.secrets.players.slice(), undefined, sender) };
+        } catch (error) { return { error }; }
+      });
+      if (result.error) throw result.error;
+      return result.data;
+    }
     let savedTrauma;
     if (actor.role === 'host' && room.owner && this.campaigns && !room.closed
         && body.type === 'squad-start' && room.squad?.phase === 'prep' && body.battleNumber === room.squad.battleNumber) {

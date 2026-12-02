@@ -138,3 +138,33 @@ button,.squad-action{cursor:pointer}button:disabled{opacity:.52;cursor:default}.
 .squad-ready-roster{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:0;padding:0}
 .squad-ready-roster li{display:inline-flex;align-items:center;gap:.4rem;padding:.25rem .5rem;border:1px solid var(--squad-line,#ad9676)}
 .squad-ready-roster img{width:1.6rem;height:1.6rem;border-radius:50%;object-fit:cover}
+
+.squad-player-kit {
+  border: 3px double #987a50;
+  border-radius: 3px;
+  background: linear-gradient(#f7efdeef,#f2e7d4f7), url("../assets/argo-bronze/grain.svg");
+}
+.kit-identity {
+  display: flex; align-items: center; gap: 1rem;
+  padding: 1rem clamp(.9rem, 3vw, 2rem) 1.35rem;
+  border: 1px solid #9b7c4f;
+  color: #fff0cc;
+  background: url("../assets/argo-bronze/meander.svg") bottom left / auto 8px repeat-x,
+    linear-gradient(100deg,#28261ef5 10%,#2b281edb 43%,#332b1c66),
+    url("../assets/argo-bronze/cycle-i-armory.webp") center 48% / cover;
+}
+.kit-identity img { width: 3.4rem; height: 3.9rem; object-fit: cover; object-position: top; border: 2px solid #d1af76; }
+.kit-identity h2 { margin: 0 0 .2rem; font: bold clamp(1.3rem,3vw,1.75rem)/1.15 var(--folio-serif,serif); color: #fff0cc; }
+.kit-identity strong { color: #ead6af; }
+.squad-player-kit .squad-form { margin-top: .8rem; }
+.squad-player-kit .squad-kit-titan {
+  border: 1px solid #ba9a70; border-inline-start: 3px solid #8c683b;
+  padding: .85rem; background: url("../assets/argo-bronze/grain.svg"),#eaddc4;
+}
+.squad-player-kit [data-gear-group] > h4 { border-bottom: 3px double #b19770; padding-bottom: .3rem; font-family: var(--folio-serif,serif); }
+.squad-player-kit .squad-gear-card { background: #fff8eb; border: 1px solid #cbb99c; border-radius: 2px; }
+.squad-player-kit .squad-gear-card:has(input:checked) {
+  color: #233c32; border-color: #43604e; background: linear-gradient(135deg,#e2eddf,#f4efdf);
+  box-shadow: inset 0 3px #496451;
+}
+.squad-player-kit .squad-gear-card:focus-within { outline: 2px solid #775423; outline-offset: 1px; }

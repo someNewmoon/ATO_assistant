@@ -114,6 +114,14 @@ test("实测合成跟得上时一段即播，长文合成偏慢时会多缓冲",
   slow.player.stop();
 });
 
+test("首句足够覆盖紧接的短句时，后续长段不拖延起播", async () => {
+  const sample = setup(1, [12, 4, 48]);
+  await sample.measure(3, 3);
+  await sample.append(3.5);
+  assert.equal(sample.starts.length, 1);
+  sample.player.stop();
+});
+
 test("合成持续慢于播放时，缓冲有上限并保留后台续合成", async () => {
   const slow = setup(1, Array(40).fill(10));
   await slow.measure(8, 3);

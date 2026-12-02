@@ -91,6 +91,13 @@
       playTime += units * audioPerUnit / rate;
     }
     if (!synthTime) return 0;
+    // Start from the first clip when it can cover the next synthesis.
+    // Keep a larger reserve for subsequent refills on slower devices.
+    if (next === 1 && !rebuffered && observed.audio > 0 && plan[next]) {
+      const following = plan[next];
+      if (hasCachedClip(following.text, following.slot)) return 0;
+      return Math.min(6, (fixedSynthesisSeconds + following.units * secondsPerUnit) * 1.05);
+    }
     // If the device is far below real time, use a bounded lead and refill as needed.
     return Math.min(lead + (rebuffered ? 3 : 1), rebuffered ? 40 : 6);
   }

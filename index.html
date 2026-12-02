@@ -1700,6 +1700,12 @@
       background: rgba(30, 38, 35, 0.42);
     }
 
+    #adventureRollDialog { max-height: 90dvh; overflow-y: auto; }
+    .adventure-node-award { margin-block: .8rem; border-block: 1px solid #ad8954; padding-block: .5rem; }
+    .adventure-node-award h3 { margin: .2rem 0 .45rem; }
+    .adventure-node-award fieldset { border: 1px solid #bca482; margin: .35rem 0; }
+    .adventure-node-award label { display: block; padding: .2rem; }
+    .adventure-node-award .node-change { margin-inline-start: .65rem; font-variant-numeric: tabular-nums; }
     #theatreRestoreDialog, #adventureRollDialog, #doomAdvanceDialog {
       width: min(28rem, calc(100vw - 28px));
       padding: 18px;
@@ -3102,6 +3108,10 @@
         <ul class="adventure-roll-slots"></ul>
         <div data-roll-note hidden></div>
       </section>
+      <section class="adventure-node-award" hidden>
+        <h3 data-node-title></h3><div data-node-rows></div>
+        <label><input type="checkbox" data-node-skip> 本次不增加节点</label>
+      </section>
       <div class="adventure-roll-actions">
         <button type="submit" class="secondary" value="cancel">取消</button>
         <button type="submit" class="secondary" value="reroll">重骰</button>
@@ -3175,7 +3185,7 @@
   <script src="./assets/exploration-card-conditions.js?v=20261125-story-references"></script>
   <script src="./assets/exploration-card-options.js?v=20261117-resource-types1"></script>
   <script src="./assets/exploration-card-choices.js?v=20261013-next-choices12"></script>
-  <script src="./assets/exploration-card-delays.js?v=20261126-settlement-review"></script>
+  <script src="./assets/exploration-card-delays.js?v=20261203-card-battle"></script>
   <script src="./hero/hero-catalog.js?v=20261126-exploration"></script>
   <script src="./assets/exploration-card-resources.js?v=20261018-card-audit1"></script>
   <script src="./technology/negotiation-rules.js?v=20261117-resource-types1"></script>
@@ -8063,20 +8073,7 @@
       };
     }
 
-    function chooseMnemosProgress(source, rows, instructions = "请选择本次增加节点的旧忆卡。", title = "选择旧忆卡") {
-      const dialog = document.getElementById("mnemosChoiceDialog");
-      if (typeof dialog?.showModal !== "function") {
-        window.alert("当前浏览器不支持 dialog 弹窗。请使用新版 Chrome / Edge。");
-        return null;
-      }
-      const form = dialog.querySelector("form");
-      const rowList = document.getElementById("mnemosChoiceRows");
-      const submit = document.getElementById("mnemosChoiceConfirm");
-      document.getElementById("mnemosChoiceTitle").textContent = title;
-      document.getElementById("mnemosChoiceSource").textContent = source;
-      document.getElementById("mnemosChoiceInstructions").textContent = instructions;
-      rowList.replaceChildren();
-
+    function renderMnemosRows(rowList, rows) {
       const appendChoiceLabel = (element, choice) => {
         if (choice.portrait) {
           const image = document.createElement("img");
@@ -8119,6 +8116,23 @@
         });
         rowList.append(group);
       });
+    }
+
+    function chooseMnemosProgress(source, rows, instructions = "请选择本次增加节点的旧忆卡。", title = "选择旧忆卡") {
+      const dialog = document.getElementById("mnemosChoiceDialog");
+      if (typeof dialog?.showModal !== "function") {
+        window.alert("当前浏览器不支持 dialog 弹窗。请使用新版 Chrome / Edge。");
+        return null;
+      }
+      const form = dialog.querySelector("form");
+      const rowList = document.getElementById("mnemosChoiceRows");
+      const submit = document.getElementById("mnemosChoiceConfirm");
+      document.getElementById("mnemosChoiceTitle").textContent = title;
+      document.getElementById("mnemosChoiceSource").textContent = source;
+      document.getElementById("mnemosChoiceInstructions").textContent = instructions;
+      rowList.replaceChildren();
+
+      renderMnemosRows(rowList, rows);
 
       const choices = rows.filter(row => row.cards.length > 1).length;
       const updateSubmit = () => {
@@ -8141,6 +8155,47 @@
         }, { once: true });
         dialog.showModal();
       });
+    }
+
+    function mnemosTagRows(tagId, heroState) {
+      const proposals = [];
+
+      heroState.heroes.forEach(hero => {
+        for (const { type, groups, ids, progress, tags, trackLength } of [
+          { type: "mnemos", groups: HERO_CYCLES, ids: hero.mnemos, progress: hero.mnemosProgress,
+            tags: MNEMOS_CARD_TAGS, trackLength: mnemosTrackLength },
+          { type: "fated", groups: HERO_MNEMOS_GROUPS, ids: hero.fatedMnemos, progress: hero.fatedProgress,
+            tags: FATED_CARD_TAGS, trackLength: () => 3 },
+        ]) {
+          const matching = new Set(groups.flatMap(cycleId => ids?.[cycleId] || []));
+          const cards = [...matching].filter(cardId => tags[cardId]?.includes(tagId)).map(cardId => ({
+            cardId, current: Math.max(0, Number(progress?.[cardId]) || 0), max: trackLength(cardId),
+          })).filter(card => card.current < card.max);
+          if (cards.length) proposals.push({ hero, type, cards });
+        }
+      });
+
+      if (!proposals.length) return [];
+
+      const heroDisplayName = (hero) => {
+        const argonauts = [["odys","奥德修斯·零"],["circe","喀耳刻卫"],["phenelope","珀涅罗珀"],["telebac","忒勒巴科斯"],["herakleides","赫拉克莱德斯"],["olympia","奥林匹亚"],["leocules","莱奥库勒斯"],["raz","拉兹"],["fisher","费舍尔"],["hypatia","希帕提亚"],["anakreon","阿纳克里翁"],["anathea","安纳忒亚"],["orphan","DMT的孤儿"],["aster","阿斯特"],["dastan","达斯坦"],["aktisaeos","阿克提赛俄斯"],["oleander","欧利安德"],["omorfos","欧莫弗斯"]];
+        if (hero.customName) return hero.customName;
+        const found = argonauts.find(a => a[0] === hero.argonaut);
+        return found ? found[1] : (hero.playerName || "英雄");
+      };
+
+      return proposals.map(({ hero, type, cards }) => ({
+        name: `${heroDisplayName(hero)} · ${type === "fated" ? "宿命" : "旧忆"}`,
+        cards: cards.map(({ cardId, current, max }) => {
+          const fated = type === "fated";
+          const cardName = (fated ? FATED_CARD_NAMES[cardId] : MNEMOS_CARD_NAMES[cardId]) || cardId;
+          return {
+            cardName, progressLabel: `${current} → ${current + 1} / ${max}`,
+            label: `「${cardName}」(${fated ? "宿命" : "回忆"}) ${current} → ${current + 1}/${max}`,
+            change: { heroId: hero.id, type, cardId, max },
+          };
+        }),
+      }));
     }
 
     function applyMnemosTagToHeroes(tagId, hubTitle, boxLabel) {
@@ -8167,44 +8222,8 @@
       if (!heroState || !Array.isArray(heroState.heroes) || !heroState.heroes.length) return;
 
       const tagZh = MNEMOS_TAG_ZH[tagId] || tagId;
-      const proposals = [];
-
-      heroState.heroes.forEach(hero => {
-        for (const { type, groups, ids, progress, tags, trackLength } of [
-          { type: "mnemos", groups: HERO_CYCLES, ids: hero.mnemos, progress: hero.mnemosProgress,
-            tags: MNEMOS_CARD_TAGS, trackLength: mnemosTrackLength },
-          { type: "fated", groups: HERO_MNEMOS_GROUPS, ids: hero.fatedMnemos, progress: hero.fatedProgress,
-            tags: FATED_CARD_TAGS, trackLength: () => 3 },
-        ]) {
-          const matching = new Set(groups.flatMap(cycleId => ids?.[cycleId] || []));
-          const cards = [...matching].filter(cardId => tags[cardId]?.includes(tagId)).map(cardId => ({
-            cardId, current: Math.max(0, Number(progress?.[cardId]) || 0), max: trackLength(cardId),
-          })).filter(card => card.current < card.max);
-          if (cards.length) proposals.push({ hero, type, cards });
-        }
-      });
-
-      if (!proposals.length) return;
-
-      const heroDisplayName = (hero) => {
-        const argonauts = [["odys","奥德修斯·零"],["circe","喀耳刻卫"],["phenelope","珀涅罗珀"],["telebac","忒勒巴科斯"],["herakleides","赫拉克莱德斯"],["olympia","奥林匹亚"],["leocules","莱奥库勒斯"],["raz","拉兹"],["fisher","费舍尔"],["hypatia","希帕提亚"],["anakreon","阿纳克里翁"],["anathea","安纳忒亚"],["orphan","DMT的孤儿"],["aster","阿斯特"],["dastan","达斯坦"],["aktisaeos","阿克提赛俄斯"],["oleander","欧利安德"],["omorfos","欧莫弗斯"]];
-        if (hero.customName) return hero.customName;
-        const found = argonauts.find(a => a[0] === hero.argonaut);
-        return found ? found[1] : (hero.playerName || "英雄");
-      };
-
-      const rows = proposals.map(({ hero, type, cards }) => ({
-        name: `${heroDisplayName(hero)} · ${type === "fated" ? "宿命" : "旧忆"}`,
-        cards: cards.map(({ cardId, current, max }) => {
-          const fated = type === "fated";
-          const cardName = (fated ? FATED_CARD_NAMES[cardId] : MNEMOS_CARD_NAMES[cardId]) || cardId;
-          return {
-            cardName, progressLabel: `${current} → ${current + 1} / ${max}`,
-            label: `「${cardName}」(${fated ? "宿命" : "回忆"}) ${current} → ${current + 1}/${max}`,
-            change: { heroId: hero.id, type, cardId, max },
-          };
-        }),
-      }));
+      const rows = mnemosTagRows(tagId, heroState);
+      if (!rows.length) return;
       let progressChanges;
       if (rows.some(({ cards }) => cards.length > 1)) {
         progressChanges = await chooseMnemosProgress(`定数框标签【${tagZh}】 · ${hubTitle} · ${boxLabel}`, rows,
@@ -9043,7 +9062,7 @@
       return true;
     }
 
-    function setSurveyConstant(groupId, itemId, boxId, checked, recordSlot = "") {
+    function setSurveyConstant(groupId, itemId, boxId, checked, recordSlot = "", nodesReviewed = false) {
       ensureTodaySurveyConstants();
       const interactionVersion = beginSurveyConstantInteraction(groupId, itemId, boxId);
       state.surveyConstantsTouchedDay = surveyConstantsDayKey();
@@ -9100,7 +9119,7 @@
         if (hub) {
           const box = hub.boxes.find(b => b[0] === boxId);
           const tag = box?.[3];
-          if (tag) {
+          if (tag && !nodesReviewed) {
             const cycleId = currentCycleConfig().id;
             const dayKey = surveyConstantsDayKey();
             beginSurveyConstantMnemosSync();
@@ -9369,6 +9388,30 @@
         return face;
       });
       tray.replaceChildren(...faces);
+      const award = preview?.award;
+      const area = dialog.querySelector(".adventure-node-award");
+      const rowList = area.querySelector("[data-node-rows]");
+      const skip = area.querySelector("[data-node-skip]");
+      const confirm = dialog.querySelector('button[value="confirm"]');
+      rowList.replaceChildren();
+      area.hidden = !award?.rows.length;
+      skip.checked = false;
+      if (!area.hidden) {
+        area.querySelector("[data-node-title]").textContent = `【${award.label}】旧忆节点 · 每组选一张`;
+        renderMnemosRows(rowList, award.rows);
+      }
+      const updateAward = () => {
+        rowList.querySelectorAll("fieldset").forEach(group => { group.disabled = skip.checked; });
+        const selection = new FormData(dialog.querySelector("form"));
+        const changes = (award?.rows || []).map(({ cards }, i) => cards.length === 1 ? cards[0].change
+          : cards.find(card => card.change.cardId === selection.get(`mnemos-${i}`))?.change);
+        if (award) award.changes = skip.checked ? [] : changes;
+        confirm.disabled = !skip.checked && changes.some(change => !change);
+      };
+      area.onchange = updateAward;
+      updateAward();
+      // Validation is handled by the confirm control; reroll and cancel remain available.
+      dialog.querySelector("form").noValidate = true;
       dialog.returnValue = "cancel";
       dialog.showModal();
       const actions = dialog.querySelector(".adventure-roll-actions");
@@ -9395,6 +9438,11 @@
               if (!stillCurrent() || state !== rollState) return;
               if (choice === "reroll") continue;
               if (choice !== "confirm") return;
+              const award = plan.preview?.award;
+              if (award?.changes.length) {
+                if (!await saveHeroMnemosToServer(award.heroState, award.changes, award.target)) return;
+                if (!stillCurrent()) return;
+              }
               state.latestAdventureRoll = { key, day: state.day, ...plan.result, route: plan.route };
             }
             pendingAdventureRoll = { key, context, route: plan.route, sync: plan.sync };
@@ -9469,12 +9517,21 @@
         if (!selection) throw new Error("当前剧情卡牌可用的分支已用完，请核对冒险记录轨。");
         const { hub, track, recordSlot, slot, reset, faces } = selection;
         const action = { cycle, day: normalizeCampaignDay(state.day, cycle), adventure: hub.title, box: slot, recordSlot };
+        const tag = hub.boxes.find(box => box[0] === slot)?.[3];
+        let award;
+        if (tag) {
+          const target = heroProgressTarget();
+          const heroState = await readLatestHeroState(target);
+          assertHeroProgressTarget(target);
+          award = { target, heroState, label: MNEMOS_TAG_ZH[tag] || tag,
+            rows: heroState?.heroes ? mnemosTagRows(tag, heroState) : [], changes: [] };
+        }
         return {
           sync: () => syncAdventureActionToArgoRecord(action),
           route: { bgm: "hub", chapter: surveyHubChapterKey(data, hub.id), entry: surveyStoryEntryId(slot) },
           result: { faces, title: surveyHubTargetLabel(data, { itemId: hub.id, boxId: slot }) || hub.title },
           preview: {
-            title: "阿尔戈号冒险记录轨",
+            award, title: "阿尔戈号冒险记录轨",
             branch: { hub, selectedBox: slot, checkedBoxes: values.hubs?.[hub.id] || {} },
             slots: track.map(item => ({ ...item,
               label: item.id.startsWith("mid") ? `空白格 ${item.id.slice(3)}` : adventureSlotLabel(item.id),
@@ -9484,7 +9541,7 @@
           },
           mark() {
             for (const id of reset) delete values.hubs[hub.id][id];
-            setSurveyConstant("hubs", hub.id, slot, true, recordSlot);
+            setSurveyConstant("hubs", hub.id, slot, true, recordSlot, Boolean(award));
           },
         };
       });
@@ -10379,7 +10436,22 @@
         ...(timeline ? [{ key: day + ":timeline", label: "定时战斗", href: getStoryHref({ module: "battle" }) }] : []),
         ...(nemesis ? [{ key: day + ":nemesis", label: "宿敌战斗", href: nemesis.href }] : []),
       ];
+      const receipts = explorationDelayRules()?.getQueue(cachedArgoRecord || {}, currentCycleConfig().id, ["ready"]) || [];
+      for (const receipt of receipts) {
+        const reference = explorationBattleReference(receipt);
+        if (!reference) continue;
+        encounters.push({ key: day + ":card:" + receipt.receiptId, receiptId: receipt.receiptId,
+          label: `第 ${receipt.scheduledDay} 日 · ${receipt.cardName} · ${receipt.label}`, href: getStoryHref({ key: reference.key }) });
+      }
       return encounters.map(item => ({ ...item, saved: state.voyageEncounters?.[item.key] }));
+    }
+
+    async function settleCardEncounter(key) {
+      const prefix = String(state.day) + ":card:";
+      if (!key.startsWith(prefix)) return;
+      const cycle = currentCycleConfig().id;
+      await mutateExplorationRecord(record => explorationDelayRules().completeCardBattle(record, cycle, key.slice(prefix.length)),
+        "登记探索卡战斗结算");
     }
 
     async function leaveVoyage(href, step, encounter = "", insideGesture = true, explorationRound = "") {
@@ -10403,7 +10475,7 @@
       await voyage.navigate(voyage.resumeUrl(entry) || voyage.carry(href, entry), insideGesture, { sameTab: entry.sameTab });
     }
 
-    function wireFlowVoyageLink(anchor, stepId, scene, explorationRound = "") {
+    function wireFlowVoyageLink(anchor, stepId, scene, explorationRound = "", encounter = "") {
       if (scene) {
         anchor.dataset.bgmStage = scene;
         anchor.title = [anchor.title, "自动模式下临时切换背景音乐；手动锁定时保持当前音乐"].filter(Boolean).join("；");
@@ -10412,7 +10484,7 @@
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         if (scene) window.ATO_BGM?.setScene?.(scene);
-        void leaveVoyage(anchor.href, stepId, "", true, explorationRound).catch(error => window.alert(error.message));
+        void leaveVoyage(anchor.href, stepId, encounter, true, explorationRound).catch(error => window.alert(error.message));
       });
     }
 
@@ -10447,6 +10519,9 @@
             const context = voyageContext("encounter", item.key);
             if (!ownsDashboardWriteLease() || !window.confirm("确认「" + item.label + "」已打完并处理战利品？此操作只登记遭遇状态。")) return;
             if (!sameVoyage(context) || state.voyageEncounters?.[item.key]?.result) return;
+            external.disabled = true;
+            try { await settleCardEncounter(item.key); }
+            catch (error) { external.disabled = false; window.alert(error.message); return; }
             (state.voyageEncounters ||= {})[item.key] = { ...item.saved, result: "external" };
             saveState();
             if (!await flushCampaignSave()) window.alert("实桌战登记待同步，请保持页面打开。");
@@ -10477,6 +10552,8 @@
             focusFlowStep(step);
             return;
           }
+          try { await settleCardEncounter(entry.encounter); }
+          catch (error) { status.textContent = "登记失败，刷新此页可重试。" + error.message; return; }
           state.voyageEncounters[entry.encounter] = { id: entry.id, battle: entry.battle, result: entry.result };
           saveState();
           if (!await flushCampaignSave()) {
@@ -11083,6 +11160,7 @@
           if (timelineEnd && options.completeReady === true) {
             for (const receipt of rules.getQueue(result.record, cycleId, ["ready"])) {
               if (["tech-disable", "return-exploration-card"].includes(receipt.kind)) continue;
+              if (receipt.kind === "end-step-battle" || receipt.trigger === "card-battle-start") continue;
               if (receipt.trigger === "timeline-battle-start" && receipt.timelineEventId !== options.eventId) continue;
               result.record = rules.complete(result.record, receipt.receiptId).record;
               result.changed = true;
@@ -11196,7 +11274,8 @@
         if (automatic) actions.className = "exploration-settle-actions";
         const destination = explorationBattleReference(item);
         if (destination && item.conditionState === true && !effects.skipped[item.id] && receipt?.status !== "done") {
-          const link = createExplorationStoryLink(destination, "explore", explorationRoundId(entry));
+          const link = createExplorationStoryLink(destination, "explore", explorationRoundId(entry),
+            receipt?.status === "ready" ? String(state.day) + ":card:" + receipt.receiptId : "");
           if (link) actions.appendChild(link);
         }
         if (effects.skipped[item.id]) {
@@ -11290,7 +11369,7 @@
         text.textContent = `${technologyReferenceText(item.techKey, rules.effectLabel(item))}${item.status === "ready" ? " · 到期待处理" : ""}`;
         row.append(title, text);
         const destination = explorationBattleReference(item);
-        const link = destination && createExplorationStoryLink(destination, stepId);
+        const link = destination && item.status !== "ready" && createExplorationStoryLink(destination, stepId);
         if (link) row.appendChild(link);
         if (item.cycleId === "c4" && item.cardId === "9327" && item.id === "manual:2" && /\/3\+$/.test(item.badge || "")) {
           text.textContent += " · 旧登记条件已更正为命运 ≥8，请核对此安排";
@@ -13262,13 +13341,13 @@
       return reference ? { ...reference, scene: "encounter" } : null;
     }
 
-    function createExplorationStoryLink(reference, stepId, roundId = "") {
+    function createExplorationStoryLink(reference, stepId, roundId = "", encounter = "") {
       if (!currentCycleConfig().storyBook) return null;
       const link = document.createElement("a");
       link.className = "exploration-story-link";
       link.href = getStoryHref({ key: reference.key });
       link.textContent = reference.label;
-      wireFlowVoyageLink(link, stepId, reference.scene || "story", roundId);
+      wireFlowVoyageLink(link, stepId, reference.scene || "story", roundId, encounter);
       return link;
     }
 
@@ -15215,8 +15294,12 @@
           items.push({ step: "survey", label: rest ? "勘察 · 确认休整冒险" : "勘察 · 确认分支冒险" });
         }
       }
-      if (!completed.encounter) {
-        for (const item of todayEncounters().filter(item => !item.saved?.result)) {
+      {
+        for (const item of todayEncounters().filter(item => !item.saved?.result && (!completed.encounter || item.receiptId))) {
+          if (completed.encounter && item.receiptId) {
+            items.push({ step: "encounter", label: item.label, encounter: item });
+            continue;
+          }
           items.push({ step: "encounter", label: "遭遇 · " + item.label + "待结算" });
         }
       }
@@ -15242,7 +15325,11 @@
       title.textContent = items.length ? `今日待结算 · ${items.length} 项` : "今日待结算 · 暂无提示";
       list.replaceChildren();
       const activeIndex = activeFlowStepIndex();
-      for (const { step, targetId, label } of items) {
+      for (const { step, targetId, label, encounter } of items) {
+        if (encounter) {
+          list.append(...encounterControls([encounter]).children);
+          continue;
+        }
         const row = document.createElement("li");
         const text = document.createElement("span");
         text.textContent = label;

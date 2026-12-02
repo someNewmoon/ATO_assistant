@@ -184,7 +184,7 @@ const activityLabels = {
   stat: '调整三曲盘', 'titan-marker': '调整泰坦标记', condition: '调整泰坦状态', 'status-card': '调整状态牌', gear: '使用装备', 'gear-card': '调整装备卡', 'gear-ready-all': '回正所有横置卡牌',
   'mnemos-card': '调整旧忆卡', 'pattern-card': '调整样式卡牌', 'argo-use': '使用阿尔戈能力', 'argo-undo': '撤回阿尔戈能力',
   'ai-request': '揭示 AI', 'bp-settle': '结算部位牌', 'bp-request': '揭示部位牌', 'trauma-draw': '抽取创伤或结算受击', 'trauma-resolve': '结算创伤', 'pool-clear': '清空克拉托斯池',
-  roll: '掷骰', pool: '调整克拉托斯池', end: '结束战斗', reroll: '重掷骰子', convert: '转换威力骰', 'roll-wounds': '记录击破结果',
+  roll: '掷骰', pool: '调整克拉托斯池', end: '结束战斗', 'supplement-power': '补投威力骰', reroll: '重掷骰子', convert: '转换威力骰', 'roll-wounds': '记录击破结果',
 };
 
 function recordBattleActivity(room, actor, body, previousProjection, resolution) {
@@ -263,7 +263,7 @@ function recordBattleActivity(room, actor, body, previousProjection, resolution)
   if (body.type === 'priority-target') detail = body.locked ? '锁定' : '未锁定';
   if (body.type === 'condition') detail = { standing: '站立', down: '倒地', rising: '起身', dead: '死亡' }[hero.condition];
   if (body.type === 'turn-phase') detail = room.turn.phase === 'titans' ? '泰坦轮次' : '骇物轮次';
-  if (body.type === 'roll' || body.type === 'reroll' || body.type === 'convert') {
+  if (body.type === 'supplement-power' || body.type === 'roll' || body.type === 'reroll' || body.type === 'convert') {
     const roll = room.rolls.find(entry => entry.id === (body.type === 'roll' ? body.id : body.roll));
     if (!roll) return;
     seat = roll.seat;
@@ -316,7 +316,7 @@ function attackActionPatch(room, body, previousRolls, previousDeckRevision) {
   } else if (['attack-first', 'turn-spend', 'turn-free', 'turn-hold', 'response-open', 'response-use', 'response-close',
     'bonus-attack-start', 'bonus-attack-cancel', 'attack-finish'].includes(type)) {
     changes = { turn: room.turn, secondAbility: room.secondAbility ?? null };
-  } else if (['roll', 'reroll', 'convert'].includes(type)) {
+  } else if (['roll', 'reroll', 'convert', 'supplement-power'].includes(type)) {
     rolls = { latest: room.rolls[0] };
     if (type === 'roll') {
       changes = { turn: room.turn, secondAbility: room.secondAbility ?? null };
@@ -783,7 +783,7 @@ export class BattleRoom extends DurableObject {
   apply(room, actor, body, savedTrauma) {
     if (room.tableBoss) {
       const allowed = actor.role === 'host' ? ['room-projection', 'end']
-        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'trauma-draw', 'trauma-resolve', 'status-card',
+        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'supplement-power', 'trauma-draw', 'trauma-resolve', 'status-card',
           'gear-card', 'mnemos-card', 'pattern-card', 'gear-ready-all'];
       if (!allowed.includes(body.type) || (body.type === 'room-projection' && body.deck)) {
         reject('此操作不适用于实体桌战远程席位。', 403);
@@ -1122,6 +1122,7 @@ export class BattleRoom extends DurableObject {
         setRollWounds(room, roll, body.value);
         break;
       }
+      case 'supplement-power':
       case 'reroll':
       case 'convert':
         this.changeRoll(room, seat, body);
@@ -1411,6 +1412,17 @@ export class BattleRoom extends DurableObject {
     if (attack && ((roll.id === attack.roll && attack.stage !== 'rolled')
       || (roll.id === attack.powerRoll && attack.stage !== 'power'))) {
       reject('该次投掷的结果已经确认。', 409);
+    }
+    if (body.type === 'supplement-power') {
+      if (!roomDice.canSupplementPower(room, roll)) reject('这次威力投掷已结算或已切换。', 409);
+      const kind = body.kind;
+      if (!roomDice.modes.power.kinds.includes(kind) || roll.dice.filter(die => die.kind === kind).length >= roomDice.limits[kind]) {
+        reject('该颜色威力骰已达上限或类型无效。');
+      }
+      const result = this.diceResult(kind);
+      roll.dice.push({ id: crypto.randomUUID(), kind, ...result, original: result.face, supplemental: true });
+      this.promoteRoll(room, roll);
+      return;
     }
     if (body.type === 'reroll') {
       if (roll.mode === 'defense') reject('护甲投掷不能重掷。');

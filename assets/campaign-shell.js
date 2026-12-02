@@ -9,6 +9,29 @@
       + '<a class="art-sidebar-tab art-sidebar-home" href="/#dashboard" data-page-router-ignore="true"><span aria-hidden="true">▦</span>主控台</a>'
       + '<a class="art-sidebar-tab art-sidebar-settings" href="/#settings" data-page-router-ignore="true"><span aria-hidden="true">⚙</span>设置</a>';
     sidebar.querySelector('.art-sidebar-settings').before(links);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'art-sidebar-collapse';
+    toggle.dataset.dashboardReadonlyAllowed = '';
+    sidebar.id = 'campaignSidebar';
+    toggle.setAttribute('aria-controls', sidebar.id);
+    function apply(collapsed) {
+      document.body.classList.toggle('art-nav-compact', collapsed);
+      toggle.textContent = collapsed ? '»' : '« 折叠';
+      toggle.title = collapsed ? '展开导航' : '折叠导航';
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+    }
+    let collapsed = false;
+    try { collapsed = localStorage.getItem('ato-nav-compact') === '1'; } catch {}
+    apply(collapsed);
+    toggle.addEventListener('click', () => {
+      collapsed = !document.body.classList.contains('art-nav-compact');
+      apply(collapsed);
+      try { localStorage.setItem('ato-nav-compact', collapsed ? '1' : '0'); } catch {}
+    });
+    for (const link of sidebar.querySelectorAll('a')) link.title ||= link.textContent.trim();
+    sidebar.append(toggle);
     return sidebar;
   }
 

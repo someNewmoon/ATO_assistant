@@ -1073,3 +1073,13 @@ body[data-theme-module="second-screen"]:not([data-theme-dark]) .squad-projection
 @media screen and (max-width: 650px) {
   body[data-cycle="c1"] #appShell.art-dashboard-shell #dateTrackList { --calendar-columns: 3; margin-inline: 6px; }
 }
+
+.art-sidebar .art-sidebar-collapse { background:transparent; border:1px solid #9e875e; color:#ffdfa3; line-height:1.5; cursor:pointer; }
+body.art-nav-compact.art-module-shell, body.art-nav-compact #appShell.art-dashboard-shell { --art-sidebar-width:42px; }
+body.art-nav-compact .art-sidebar { padding-inline:2px; }
+body.art-nav-compact .art-sidebar :is(.art-sidebar-tab,.record-card-link) { font-size:0; justify-content:center; gap:0; padding-inline:0; }
+body.art-nav-compact .art-sidebar .art-sidebar-brand { min-height:32px; padding:2px; }
+body.art-nav-compact .art-sidebar .art-sidebar-crest { width:100%; }
+body.story-speaking.art-module-shell { --art-module-inset:0px; padding-inline-start:0; grid-template-columns:minmax(0,1fr); }
+body.story-speaking > :is(.art-sidebar,.sidebar,.campaign-toolbox) { display:none !important; }
+body.story-speaking > main.reader { grid-column:1/-1; width:min(100%,64rem); margin-inline:auto; box-sizing:border-box; }

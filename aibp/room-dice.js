@@ -128,6 +128,15 @@
     return roll?.bpOutcome === undefined ? roll : undefined;
   }
 
+  function canSupplementPower(room, roll) {
+    if (!roll || roll.mode !== 'power' || roll.wounds !== undefined || room.closed || room.turn?.responseWindow
+        || room.turn?.aiSignatureId || !canAdjustRoll(roll, room.turn, room.round) || pendingPowerRoll(room, roll.seat)?.id !== roll.id) return false;
+    const bonus = room.turn?.bonusAttack;
+    if (roll.bonusId !== bonus?.id) return false;
+    const attack = bonus || room.turn?.actions?.attack;
+    return !attack || (attack.stage === 'power' && attack.powerRoll === roll.id);
+  }
+
   function canUseBodyPart(room, seat, owner) {
     return owner == null || owner === seat || Boolean(pendingPowerRoll(room, seat) && !pendingPowerRoll(room, owner));
   }
@@ -156,5 +165,5 @@
     }));
   }
 
-  return { faces, names, limits, modes, naturalFace, remainingFace, canReroll, canAttackNormally, canAdjustRoll, faceIndex, faceLabel, rollSummary, woundResults, criticalLabel, pipMarkup, faceMarkup, storyFaces, rollOwner, pendingPowerRoll, canUseBodyPart, responseSource, latestByHero, reactionGroups };
+  return { faces, names, limits, modes, naturalFace, remainingFace, canReroll, canAttackNormally, canAdjustRoll, faceIndex, faceLabel, rollSummary, woundResults, criticalLabel, pipMarkup, faceMarkup, storyFaces, rollOwner, pendingPowerRoll, canSupplementPower, canUseBodyPart, responseSource, latestByHero, reactionGroups };
 });

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8').replace(/\r\n/g, '\n');
 const clone = value => JSON.parse(JSON.stringify(value));
 const functions = ['heroProgressTarget', 'assertHeroProgressTarget', 'readLatestHeroState',
-  'applyMnemosTagToHeroes', 'confirmMnemosTagForHeroes', 'applyHeroProgressChanges', 'saveHeroMnemosToServer'].map(name => {
+  'mnemosTagRows', 'applyMnemosTagToHeroes', 'confirmMnemosTagForHeroes', 'applyHeroProgressChanges', 'saveHeroMnemosToServer'].map(name => {
   const match = source.match(new RegExp('^    (?:async )?function ' + name + '\\([^]*?^    }', 'm'));
   assert.ok(match, name);
   return match[0];

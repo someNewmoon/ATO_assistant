@@ -1816,3 +1816,33 @@ test('旧普通小队先核对已有入账，航行场次仍由稳定来源直�
   act('recording'); act('loot');
   assert.throws(() => act('legacy-unposted'));
 });
+
+test('补投威力保留原骰和攻击阶段，限制颜色、数量和已结算结果', () => {
+  const r = room();
+  r.turn = { phase: 'titans', seat: 0, finished: [], actions: { attack: { stage: 'power', powerRoll: 'p' } } };
+  const original = { id: 'old', kind: 'red', face: 2, original: 2 };
+  const roll = { id: 'p', round: 1, seat: 0, mode: 'power', dice: [{ ...original }] };
+  r.rolls.push(roll);
+  const extra = kind => reducer.apply(r, player, { type: 'supplement-power', seat: 0, roll: 'p', kind });
+  extra('black');
+  assert.deepEqual(roll.dice[0], original);
+  assert.equal(roll.dice[1].supplemental, true);
+  assert.equal(r.turn.actions.attack.stage, 'power');
+  assert.throws(() => extra('crit'));
+  for (let i = 1; i < dice.limits.black; i++) extra('black');
+  assert.throws(() => extra('black'));
+  roll.bpOutcome = 1;
+  assert.throws(() => extra('white'));
+});
+
+test('骇物轮末招牌技完成后返回原步骤', () => {
+  const r = room();
+  r.board = api.setupRoomBoard({ apostle: 'HEKATON', level: 1 }, 2);
+  r.projection = { signature: 'HEKATON', aiPending: false };
+  r.turn = { phase: 'apostle', aiGuide: 'other' };
+  const act = (value, data = {}) => reducer.apply(r, host, { phase: 'apostle', round: 1, type: 'ai-guide', value, ...data });
+  act('signature-begin', { id: 's' });
+  act('signature-target', { signatureId: 's', target: 1 });
+  act('signature-resolve', { signatureId: 's' });
+  assert.deepEqual(r.turn, { phase: 'apostle', aiGuide: 'other' });
+});

@@ -52,11 +52,16 @@ function validAiTarget(room, target) {
 function confirmInsertedSignature(room, action) {
   const { turn } = room;
   const { value, target, signatureId } = action;
-  if (turn?.phase !== 'titans') throw new ApiError(409, '请在泰坦回合结算临时招牌技。');
+  const endStep = guide.stepFor(turn?.aiGuide);
+  const apostleEnd = turn?.phase === 'apostle' && ['other', 'ready'].includes(endStep) && !room.projection?.aiPending;
+  if (turn?.phase !== 'titans' && !apostleEnd && !(turn?.phase === 'apostle' && turn.aiSignatureId)) {
+    throw new ApiError(409, '请在骇物轮末或泰坦回合结算招牌技。');
+  }
   if (value === 'signature-begin' && !turn.aiSignatureId) {
     if (attackInProgress(turn) || (turn.actions && room.board?.titanMoves?.[turn.seat])) throw new ApiError(409, '请先结束正在结算的移动或作战，再执行招牌技。');
     if (!room.board || !room.projection?.signature) throw new ApiError(409, '本场招牌技尚未同步。');
     finishAiMovement(room);
+    if (apostleEnd) turn.signatureReturnStep = endStep;
     turn.aiSignatureId = action.id;
     turn.aiGuide = 'signature-target';
     delete turn.aiTarget;
@@ -70,7 +75,9 @@ function confirmInsertedSignature(room, action) {
     }
     if (value === 'signature-resolve') {
       finishAiMovement(room);
-      delete turn.aiGuide;
+      if (turn.signatureReturnStep) turn.aiGuide = turn.signatureReturnStep;
+      else delete turn.aiGuide;
+      delete turn.signatureReturnStep;
       delete turn.aiTarget;
       delete turn.aiSignatureId;
       return;

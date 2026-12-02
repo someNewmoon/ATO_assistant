@@ -2474,7 +2474,7 @@
   <script src="../assets/mobile/play.js?v=20261114-theatre-return" defer></script>
   <link rel="stylesheet" href="room-recap.css?v=20261125-critical">
   <link rel="stylesheet" href="battle-room.css?v=20261202-battle-parity">
-  <link rel="stylesheet" href="table-battle.css?v=20261203-reset">
+  <link rel="stylesheet" href="table-battle.css?v=20261203-contrast">
   <link rel="stylesheet" href="room-style.css?v=station1-20261202-round-clearance">
   <link rel="stylesheet" href="../assets/titan-fitting.css?v=5">
   <link rel="stylesheet" href="./die-cube.css?v=3">
@@ -4042,7 +4042,10 @@
     };
 
     window.getAibpTimelineEscalation = async source => {
-      if (!source || source.encounter !== `${source.day}:timeline`) return 0;
+      if (!source) return 0;
+      const cardPrefix = source.day + ":card:";
+      const cardBattle = source.encounter?.startsWith(cardPrefix);
+      if (!cardBattle && source.encounter !== `${source.day}:timeline`) return 0;
       const response = await fetch("../api/campaign-state.php", { cache: "no-store", signal: AbortSignal.timeout(8000) });
       const payload = await response.json();
       const campaign = payload.campaign;
@@ -4052,12 +4055,18 @@
       if (!response.ok || !payload.ok || payload.user?.id !== source.accountId
           || dashboard?.activeProfileId !== source.profileId || profile?.activeCycleId !== source.cycle
           || !state || String(state.day) !== source.day) {
-        throw new Error("无法核对定时战斗的探索效果，请从当前航行重新开启。");
+        throw new Error("无法核对战斗的探索效果，请从当前航行重新开启。");
       }
       const record = campaign.sections.record;
       const buckets = record?.users || record?.accounts;
       const day = Number(source.day) || 0;
-      return window.ATO_EXPLORATION_DELAY_RULES.timelineEscalation(buckets ? buckets[source.profileId] : record,
+      const activeRecord = buckets ? buckets[source.profileId] : record;
+      if (cardBattle) {
+        const { battle, modifiers } = window.ATO_EXPLORATION_DELAY_RULES.cardBattleGroup(activeRecord, source.cycle, source.encounter.slice(cardPrefix.length));
+        if (battle.status !== "ready") throw new Error("这场探索卡战斗已经结算。");
+        return modifiers.filter(item => item.modifier === "escalate").reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      }
+      return window.ATO_EXPLORATION_DELAY_RULES.timelineEscalation(activeRecord,
         source.cycle, day, `${source.cycle}:D${day}:timeline`);
     };
 
@@ -10440,7 +10449,7 @@
   <script src="ps/other/resouce/bp_resource_map_c4_c5.js?v=20261018a" defer></script>
   <script src="c45_specials.js?v=room-bp-20261118-battle-recap" defer></script>
   <script src="bp_loot_calculator_addon.js?v=20261203-pursuer-reset" defer></script>
-  <script src="../assets/exploration-card-delays.js?v=20261126-settlement-review" defer></script>
+  <script src="../assets/exploration-card-delays.js?v=20261203-card-battle" defer></script>
   <script src="table-battle.js?v=20261202-online-entry" defer></script>
   <script src="../story/data/english-source-data.js?v=20261011-english4" defer></script>
   <script src="../assets/ato-terms.js?v=20261110-loop-terms" defer></script>

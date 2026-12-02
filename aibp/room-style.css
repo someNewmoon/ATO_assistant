@@ -719,3 +719,19 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
   .room-dock-pool > summary { justify-content:space-between; gap:.1rem; }
   .room-dock-pool > summary .battle-room-marker { font-size:0; }
 }
+
+.room-dock-pool #room-kratos-pool {
+  padding: .65rem .85rem .85rem;
+  border: 3px double #af915e;
+  color: #f8eed9;
+  background: repeating-linear-gradient(125deg, transparent 0 7px, #f9dfa40a 7px 8px), #302b24;
+}
+.room-dock-pool #room-kratos-pool > header { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.55rem; }
+.room-dock-pool #room-kratos-pool h3 { margin:0; font-size:1rem; color:#ffdfa3; }
+.room-dock-pool #room-kratos-pool > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr)); gap:.38rem; }
+.room-dock-pool #room-kratos-pool > div > div { display:flex; align-items:center; justify-content:space-between; padding:.27rem .4rem; gap:.3rem; border:1px solid #89734e; background:linear-gradient(110deg,#504434,#373027); }
+.room-dock-pool .battle-room-counter { display:inline-flex; align-items:center; gap:.32rem; color:#fff5de; font-variant-numeric:tabular-nums; }
+.room-dock-pool .battle-room-counter button { min-width:1.75rem; min-height:1.75rem; padding:0; color:#302614; border:1px solid #e4c783; background:linear-gradient(#faefd4,#dfcc9f); }
+.room-dock-pool .battle-room-counter button:disabled { opacity:.48; }
+.room-dock-pool .battle-room-counter strong { min-width:1.1em; text-align:center; }
+.room-dock-pool button:focus-visible { outline:2px solid #ffda76; outline-offset:2px; }

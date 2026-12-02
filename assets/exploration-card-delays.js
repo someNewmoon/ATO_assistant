@@ -275,6 +275,26 @@
     return { record: next, receipts, reminders, actions, changed, summary: receipts.map((item) => effectLabel(item)).join("；") || "没有新到期的延迟效果" };
   }
 
+  function cardBattleGroup(record, cycle, receiptId) {
+    const queue = getQueue(record, cycle);
+    const battle = queue.find(item => item.receiptId === receiptId && item.kind === "end-step-battle");
+    if (!battle || !["ready", "done"].includes(battle.status)) throw new Error("探索卡战斗尚未到期或已撤销。");
+    const modifiers = queue.filter(item => item.trigger === "card-battle-start" && battle.sourceKey
+      && item.sourceKey === battle.sourceKey && item.battle === battle.battle && ["waiting", "ready"].includes(item.status));
+    return { battle, modifiers };
+  }
+
+  function completeCardBattle(record, cycle, receiptId) {
+    const { battle, modifiers } = cardBattleGroup(record, cycle, receiptId);
+    if (battle.status === "done") return { record, changed: false };
+    const result = complete(record, receiptId);
+    const ids = new Set(modifiers.map(item => item.receiptId));
+    for (const item of result.record.explorationDelays.queue) {
+      if (item.cycleId === cycle && ids.has(item.receiptId)) item.status = "done";
+    }
+    return result;
+  }
+
   function complete(record, receiptId) {
     const next = clone(object(record) ? record : {});
     const state = stateOf(next);
@@ -295,5 +315,5 @@
     return { record: next, receipt: clone(receipt), changed: true, summary: `${effectLabel(receipt)}：已撤销安排` };
   }
 
-  return { delayed, schedule, process, complete, cancel, getQueue, getTechLock, isTechDisabled, effectLabel, timelineEscalation };
+  return { delayed, schedule, process, complete, completeCardBattle, cardBattleGroup, cancel, getQueue, getTechLock, isTechDisabled, effectLabel, timelineEscalation };
 });

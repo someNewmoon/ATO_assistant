@@ -1407,6 +1407,7 @@
   }
 
   function updateSpeechControls() {
+    document.body.classList.toggle("story-speaking", isSpeaking);
     ttsButton.textContent = isSpeaking ? "停止" : "朗读";
     if (!ttsPauseButton) return;
     ttsPauseButton.hidden = !isSpeaking;

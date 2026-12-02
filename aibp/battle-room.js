@@ -1337,7 +1337,10 @@
           } else if (step === 'hope-resolve' || step === 'signature-resolve') controls = guideAction(step, '招牌技已结算');
           else if (!targeting) {
             if (step === 'other') controls = canGuideDraw ? drawAi('揭示额外 AI', 'extra') : guideAction('extra', '结算额外 AI');
-            if (step === 'other' && hope) controls += guideAction('hope', '希望终结 · 执行招牌技');
+            if (projection?.signature && !projection.aiPending && (step === 'ready' || step === 'other' && !hope)) {
+              controls = guideAction('signature-begin', '结算招牌技') + controls;
+            }
+            if (step === 'other' && hope) controls = guideAction('hope', '结算招牌技 · 希望终结') + controls;
             else controls += action('turn-phase', '结束骇物轮次', ' data-value="titans"');
           }
         }
@@ -1417,7 +1420,7 @@
       progress.append(item);
     }
     flow.append(progress);
-    if (current === 3 || current === 4) {
+    if (current === 3) {
       const checklist = document.createElement('section');
       checklist.className = 'room-style-ai-checklist';
       checklist.id = 'room-style-ai-checklist';
@@ -1435,27 +1438,11 @@
       }
       checklist.append(label, list);
       const controls = body.querySelector('.room-turn-controls');
-      if (current === 4 && controls) {
-        const hint = document.createElement('p');
-        hint.textContent = '如有遗漏，先在掷骰区选对应泰坦，再补结算本张指令技的效果。';
-        const defense = document.createElement('button');
-        defense.type = 'button';
-        defense.textContent = '打开闪避／防御';
-        defense.addEventListener('click', () => {
-          const dice = root.querySelector('#room-dice');
-          const mode = dice?.querySelector('[data-roll-mode="dodge"]');
-          if (!mode) return;
-          turnWindow.open = false;
-          mode.click();
-          switchCombatView('dice');
-        });
-        checklist.append(hint, defense);
-      }
       if (controls) {
         const settle = document.createElement('button');
         settle.className = 'room-style-ai-settle';
         settle.type = 'button';
-        settle.textContent = '结算指令技';
+        settle.textContent = aiGuide.usesSignature(step) ? '招牌技结算顺序' : '结算指令技';
         settle.setAttribute('aria-controls', checklist.id);
         const update = open => {
           checklist.hidden = !open;
@@ -2089,13 +2076,18 @@
       : roll.extraAttack ? (roll.mode === 'attack' ? '额外攻击' : '额外攻击威力') : mode;
     const heading = '<h4>' + rollAvatar(roll.seat) + escape(roll.hero) + (rollLabel ? ' · ' + rollLabel : '')
       + ' <small>第 ' + roll.round + ' 轮</small></h4>';
+    const supplement = editable && dice.canSupplementPower(state, roll)
+      ? '<details class="room-supplement"><summary>补投漏掉的威力骰</summary>'
+        + dice.modes.power.kinds.map(kind => '<button type="button" data-action="supplement-power" data-kind="' + kind + '"' + attrs
+          + (roll.dice.filter(die => die.kind === kind).length >= dice.limits[kind] ? ' disabled' : '')
+          + '>补投 1 枚' + dice.names[kind] + '</button>').join('') + '</details>' : '';
     const rerollControls = rerollable && roll.dice.some(dice.canReroll) ? '<div class="room-reroll-controls" data-dice-reveal><button type="button" data-action="reroll"' + attrs
         + (selection?.size ? '' : ' disabled') + '>重掷所选骰子' + (selection?.size ? '（' + selection.size + '）' : '') + '</button>'
         + (['attack', 'dodge'].includes(roll.mode) ? '<div class="room-reroll-fate">'
           + marker('../hero/assets/tri_fate.png', '命运') + buttons('stat', 'fate', state.heroes[roll.seat].stats.fate, roll.seat, '命运', 30, true)
           + '</div>' : '') + '</div>' : '';
     return '<li class="room-roll" data-motion-roll="' + escape(roll.id) + '">' + (quickFeedback ? '<div class="room-roll-head">' + heading + feedback + '</div>' : heading)
-      + rerollControls + '<div class="room-dice-results">' + faces + '</div><p data-dice-reveal>' + rollSummary(roll) + '</p>'
+      + supplement + rerollControls + '<div class="room-dice-results">' + faces + '</div><p data-dice-reveal>' + rollSummary(roll) + '</p>'
       + (editable && (attackFollowup || followup) ? '<button type="button" data-dice-reveal data-roll-followup="'
         + (followup ? 'defense' : 'power') + '"' + attrs + '>' + (followup ? '仍受命中时结算护甲' : '命中后准备投掷威力骰') + '</button>' : '')
       + result + (quickFeedback ? '' : feedback) + '</li>';
@@ -3862,6 +3854,11 @@
     }
     if (action === 'roll-reaction') {
       send({ id: crypto.randomUUID(), type: action, roll: rollId, value: value === 'clear' ? null : value });
+      return;
+    }
+    if (action === 'supplement-power') {
+      button.disabled = true;
+      send({ id: crypto.randomUUID(), type: action, seat: Number(seat), roll: rollId, kind: button.dataset.kind });
       return;
     }
     if (action === 'reroll' || action === 'convert') {

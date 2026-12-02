@@ -7,6 +7,12 @@
   background: var(--folio-sheet, #f7efe1);
 }
 
+#tableBattleBar {
+  background: repeating-linear-gradient(124deg, transparent 0 7px, rgb(222 190 131 / 5%) 7px 8px), #302a22;
+}
+#tableBattleBar h3 { color: #ffdda0; }
+#tableBattleBar p { color: #f6ead4; }
+
 .table-battle-bar[hidden],
 :is(#newCampaignButton, #continueCampaignBattle)[hidden],
 body[data-table-battle] :is(#newCampaignButton, #resetApostleDeck, #bpLootButton, #battleRoomToggle,

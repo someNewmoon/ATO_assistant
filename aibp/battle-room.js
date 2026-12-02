@@ -66,6 +66,7 @@
   let writing = false;
   let failedAction = null;
   let pendingAttackDeclaration;
+  let pendingFinish = null;
   let actionRetry;
   let actionRetryDelay = 1500;
   const actions = [];
@@ -170,7 +171,6 @@
     if (state?.revision === data.room.revision && actor) return;
     const first = !actor;
     const prior = state;
-    const wasFighting = prior?.squad?.phase === 'battle';
     state = data.room;
     actor = data.actor;
     window.ATO_BATTLE_ASSETS?.refreshZoomMarkers();
@@ -203,7 +203,6 @@
         if (finalDeck && finalDeck.revision !== hostDeckRevision
             && window.setAibpRoomBattleDeck?.(finalDeck.data)) hostDeckRevision = finalDeck.revision;
         renderRecap();
-        if (wasFighting) void window.openAibpLoot?.();
         return;
       }
       if (params.get('embed') === '1') return;
@@ -2423,7 +2422,30 @@
     syncVoyageRecap();
   }
 
+  async function followFinishedBattle(action) {
+    if (pendingFinish?.id !== action.id) return;
+    const { choice } = pendingFinish;
+    pendingFinish = null;
+    if (actor?.role !== 'host' || state.closed || state.squad?.phase !== 'story'
+        || state.squad.recap?.battleNumber !== action.battleNumber) return;
+    if (choice === 'loot') {
+      await window.openAibpLoot?.();
+    } else if (choice === 'skip-return') {
+      const trip = roomVoyage();
+      if (!trip || !trip.voyage.settle(trip.entry, trip.battle, 'skip')
+          || trip.voyage.read(trip.entry.id)?.result !== 'skip') {
+        syncVoyageRecap();
+        say('战利品状态已更新，请在复盘中核对后返航。');
+        return;
+      }
+      await trip.voyage.navigate(trip.voyage.returnUrl(trip.entry), false, { sameTab: trip.entry.sameTab === true });
+    }
+  }
+
   function finishSquadBattle() {
+    if (pendingFinish || root.querySelector('.room-battle-finish[open]')) return;
+    const battleNumber = state.squad?.battleNumber;
+    const trip = roomVoyage();
     const dialog = document.createElement('dialog');
     dialog.className = 'room-trauma-dialog room-battle-finish';
     dialog.innerHTML = '<form><h3>结束战斗</h3><p>已按部位牌结算累计损伤。</p><ul>'
@@ -2432,18 +2454,24 @@
       + state.heroes.map((hero, seat) => '<label>' + escape(hero.name)
         + '<input type="number" min="0" max="999" step="1" name="damage-' + seat
         + '" placeholder="' + (state.damageBySeat?.[seat] ?? 0) + '"></label>').join('')
-      + '</details><footer><button type="button" data-cancel>取消</button><button type="submit">结束战斗并结算</button></footer></form>';
+      + '</details><footer><button type="submit" value="recap">结束并查看复盘</button>'
+      + (window.openAibpLoot ? '<button type="submit" value="loot">结束并计算战利品</button>' : '')
+      + (trip && !trip.entry.result ? '<button type="submit" value="skip-return">跳过战利品并返航</button>' : '')
+      + '<button type="button" data-cancel>取消</button></footer></form>';
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     dialog.querySelector('form').onsubmit = event => {
       event.preventDefault();
+      if (pendingFinish || actor?.role !== 'host' || state.closed || state.squad?.phase !== 'battle'
+          || state.squad.battleNumber !== battleNumber) { dialog.close(); return; }
       const fields = new FormData(event.currentTarget);
       const damage = state.heroes.map((_, seat) => {
         const value = fields.get('damage-' + seat);
         return value === '' ? null : Number(value);
       });
+      pendingFinish = { id: crypto.randomUUID(), choice: event.submitter?.value || 'recap' };
       dialog.close();
-      send({ id: crypto.randomUUID(), type: 'end', ...(damage.some(value => value !== null) && { damage }) });
+      send({ id: pendingFinish.id, type: 'end', ...(damage.some(value => value !== null) && { damage }) });
     };
     root.append(dialog);
     dialog.showModal();
@@ -3157,6 +3185,9 @@
         }
         actionRetryDelay = 1500;
         say('');
+        if (action.id === pendingFinish?.id) {
+          void followFinishedBattle(action).catch(() => say('战斗已结束。请从复盘继续结算或返航。'));
+        }
         if (timing) {
           const revision = result.room?.revision ?? result.roomPatch?.revision;
           saveActionTiming(timing, 'confirmed', {
@@ -3177,6 +3208,7 @@
             projectionRetry = setTimeout(syncProjection, 3000);
           }
         } else if (error instanceof RejectedAction) {
+          if (action.id === pendingFinish?.id) pendingFinish = null;
           if (action.id === turnAiAction) turnAiAction = null;
           if (error.status === 409 && ['ai-request', 'ai-guide', 'ai-guide-discard', 'turn-undo', 'bp-request', 'bp-settle',
             'board-forced-effect', 'attack-declare', 'turn-take', 'turn-finish'].includes(action.type)) await refreshRoomState();
@@ -3670,9 +3702,9 @@
         + (available ? configFields(available) : '')
         + '<fieldset class="room-prep-checklist"><legend>开战核对</legend>'
         + '<p>确认队员的泰坦、装备及旧忆，三曲盘沿用剧情数值。创伤牌库沿用<a href="/aibp/trauma" target="_blank" rel="noopener">存档配置</a>。</p>'
-        + '<label><input name="confirmed" type="checkbox" required>已核对配装、牌堆、地形、站位和本场特殊设置</label>'
+        + '<p>开战前核对牌堆、地形、站位和本场特殊设置。</p>'
         + (data.room.squad.cycle === 'c1' ? '<label><input type="checkbox" name="tutorial"> 教程战</label>' : '')
-        + '</fieldset><div class="room-prep-actions"><button type="submit">用当前骇物开战</button> <a href="' + escape(back)
+        + '</fieldset><div class="room-prep-actions"><button type="submit">确认设置并开战</button> <a href="' + escape(back)
         + '">返回小队</a></div><p data-prep-status role="status" aria-live="polite"></p></form>';
       const form = content.querySelector('[data-prepare-battle]');
       const levelSelect = document.getElementById('apostleLevelSelect');
@@ -3693,8 +3725,7 @@
       window.addEventListener('aibp-room-projection', showBoss);
       const submitStatus = form.querySelector('[data-prep-status]');
       form.addEventListener('invalid', event => {
-        submitStatus.textContent = event.target.name === 'confirmed'
-          ? '请先勾选已核对配装、牌堆和本场特殊设置。' : event.target.validationMessage;
+        submitStatus.textContent = event.target.validationMessage;
       }, true);
       form.addEventListener('submit', async event => {
         event.preventDefault();

@@ -474,7 +474,9 @@ body.aibp-room-only > .app > main > :not(#battleRoom, .room-style-dock) { displa
 .room-battle-finish form { display: grid; gap: .55rem; }
 .room-battle-finish label { display: flex; gap: .5rem; justify-content: space-between; align-items: center; }
 .room-battle-finish input { width: 7rem; }
-.room-battle-finish footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
+.room-battle-finish footer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .45rem; }
+.room-battle-finish footer button { min-height: 2.75rem; }
+.room-battle-finish button[value="recap"] { border-inline-start: .25rem solid #966523; font-weight: 700; }
 
 .room-wound-result { display: grid; justify-items: start; gap: .35rem; margin-block: .45rem; }
 .room-wound-result > div { display: flex; flex-wrap: wrap; gap: .35rem; }

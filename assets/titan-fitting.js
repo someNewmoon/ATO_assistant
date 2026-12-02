@@ -255,5 +255,5 @@
     }
   }, true);
 
-  window.ATO_TITAN_FITTING = { render, assets, artGear, artMemory, part };
+  window.ATO_TITAN_FITTING = { render, portrait, assets, artGear, artMemory, part };
 })();

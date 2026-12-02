@@ -180,3 +180,22 @@ button,.squad-action{cursor:pointer}button:disabled{opacity:.52;cursor:default}.
   .squad-player-kit .squad-kit-titan { grid-template-columns: 1fr; }
   .squad-kit-titan > img { grid-row: 1; justify-self: center; width: 100%; max-width: 14rem; max-height: 12rem; }
 }
+.squad-player-kit .squad-kit-titan { grid-template-columns: minmax(0,1fr); }
+.squad-kit-titan > .kit-stage {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.55fr) minmax(0,1fr);
+  align-items:center; gap:.35rem; padding:.65rem .35rem;
+  border-block:3px double #a78b59;
+  background:url("../assets/argo-bronze/grain.svg"),radial-gradient(ellipse,#756950,#332f29);
+}
+.kit-stage figure { margin:0; text-align:center; color:#fff0cd; }
+.kit-stage figure img { width:100%; height:clamp(8rem,22vw,18rem); object-fit:contain; }
+.kit-stage figcaption { font-size:.83rem; }
+.kit-stage > div { display:grid; gap:.65rem; }
+.kit-stage .kit-slot { display:grid; text-align:start; gap:.2rem; padding:.45rem; width:100%; min-height:3.3rem;
+  background:url("../assets/argo-bronze/grain.svg"),#eee3ce; color:#3e3225; border:3px double #a38252; overflow-wrap:anywhere; }
+.kit-slot span { font-size:.8rem; }
+.kit-stage .kit-slot[aria-pressed="true"] { background:url("../assets/argo-bronze/grain.svg"),#284239; color:#fff4df; border-color:#e4bc78; }
+.kit-supply [data-kit-all] { float:right; }
+@container (min-width: 680px) {
+  .kit-workbench { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
+}

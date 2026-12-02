@@ -197,7 +197,19 @@ export class CampaignAccount extends DurableObject {
       if (request.method !== 'POST') throw new ApiError(405, 'This action requires POST.');
       const payload = await readPayload(request);
       checkAccount(user, payload);
-      return this.storage.transactionSync(() => this.saveCampaign(url, action, user, payload));
+      const saved = this.storage.transactionSync(() => this.saveCampaign(url, action, user, payload));
+      if ((payload.section ?? url.searchParams.get('section')) === 'record' || action === 'ascend-gear'
+          || (action === 'import-sections' && payload.sections?.record)) {
+        const rooms = payload.userId
+          ? this.sql.exec('SELECT profile, room FROM owned_squads WHERE profile = ?', payload.userId)
+          : this.sql.exec('SELECT profile, room FROM owned_squads');
+        for (const { room, profile } of rooms.toArray()) {
+          this.ctx.waitUntil(this.roomEnv.BATTLE_ROOMS.getByName(room).fetch('https://battle-room.internal/refresh-stock', {
+            method: 'POST', body: JSON.stringify({ account: id, profile }),
+          }).then(reply => { if (!reply.ok) console.error('Squad inventory refresh failed', reply.status); }));
+        }
+      }
+      return saved;
     } catch (error) {
       return errorResponse(error);
     }

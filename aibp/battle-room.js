@@ -247,7 +247,8 @@
     const mySecond = second && second.id !== lastSecondAbility
       && (actor.role === 'player' ? actor.seat === second.seat : actor.role === 'host' && rollSeat === second.seat);
     if (mySecond && !first && !activeAttackFor(second.seat)) {
-      const target = content.querySelector('#room-kratos-pool');
+      stickyPool.open = true;
+      const target = stickyPool.querySelector('#room-kratos-pool');
       if (!combatTabs.hidden) switchCombatView('dice');
       else target?.scrollIntoView({ block: 'start' });
       target?.focus({ preventScroll: true });
@@ -945,6 +946,10 @@
   quick.prepend(jump);
 
   dock.classList.add('room-style-dock');
+  const stickyPool = document.createElement('details');
+  stickyPool.className = 'room-dock-pool';
+  stickyPool.innerHTML = '<summary></summary><div class="room-dock-pool-controls"></div>';
+  dock.append(stickyPool);
   root.before(dock);
   const dockContainer = dock.parentElement;
   const toolsLayout = new ResizeObserver(() => {
@@ -3368,10 +3373,15 @@
           + '</strong> · 先结算响应与激化，再清空旧标记（按卡文保留例外），之后加入本次标记。</p>'
         + (canFinishTurn ? '<button type="button" data-action="turn-finish" data-seat="' + second.seat + '">结束回合</button>' : '') : '')
       + '<div>' + pool + '</div></section>';
-    const poolByDice = edit && (personal || !!own || showFirstAbility);
+    if (edit) {
+      renderMarkup(stickyPool.firstElementChild, '<strong>克拉托斯池</strong>' + Object.entries(poolNames).map(([key, name]) =>
+        '<span title="' + name + '">' + marker('images/battle-markers/' + key + '.webp', name)
+        + '<b>' + state.pool[key] + '</b></span>').join(''));
+      renderMarkup(stickyPool.lastElementChild, poolSection);
+    } else stickyPool.lastElementChild.replaceChildren();
     const showHistory = edit && (!personal || state.activity?.length);
     renderSections(content, [
-      goal, !personal && !poolByDice && poolSection,
+      goal, !edit && poolSection,
       edit && '<section class="room-dice-panel" id="room-dice"></section>',
       ownHeading, own && heroTabs, own, !edit && argoAbilities(),
       !edit && state.board && '<details class="room-jump-panel"><summary>骇物面板</summary><div data-closed-apostle></div></details>',
@@ -3382,7 +3392,7 @@
         + (roomVoyage() ? ' <a data-room-voyage-return data-page-router-ignore="true" href="'
           + escape(window.ATO_VOYAGE.returnUrl(roomVoyage().entry)) + '">返回航行</a>' : '') + '</p>',
     ]);
-    if (edit) renderDicePanel(content.querySelector('#room-dice'), poolByDice ? poolSection : '');
+    if (edit) renderDicePanel(content.querySelector('#room-dice'), '');
     renderCombatTabs(personal);
     renderPilotView();
     const history = showHistory && content.querySelector('.room-battle-history');
@@ -3691,7 +3701,15 @@
   }
   turnWindow.addEventListener('click', event => openStatusFrom(event) || openResponseFrom(event));
 
-  root.addEventListener('click', async event => {
+  root.addEventListener('click', handleRoomClick);
+  stickyPool.addEventListener('click', handleRoomClick);
+  async function handleRoomClick(event) {
+    if (event.target.closest('a[href="#room-kratos-pool"]')) {
+      event.preventDefault();
+      stickyPool.open = true;
+      stickyPool.querySelector('section')?.focus({ preventScroll: true });
+      return;
+    }
     if (openStatusFrom(event) || openResponseFrom(event)) return;
     const boardLink = event.target.closest('a[href="#room-movement"]');
     if (boardLink && !combatTabs.hidden) {
@@ -3714,7 +3732,7 @@
       return;
     }
     const button = event.target.closest('button');
-    if (!button || (!summary.contains(button) && !content.contains(button) && !toolsBody.contains(button) && !turnWindow.contains(button))) return;
+    if (!button || (!summary.contains(button) && !content.contains(button) && !toolsBody.contains(button) && !turnWindow.contains(button) && !stickyPool.contains(button))) return;
     if (button.dataset.rollSeat !== undefined && actor?.role === 'host') {
       const selected = Number(button.dataset.rollSeat);
       if (state.heroes[selected] && selected !== rollSeat) {
@@ -3895,7 +3913,7 @@
       }
       void send({ id: crypto.randomUUID(), type: action, key, seat: Number(seat), delta: Number(delta) });
     }
-  });
+  }
 
   content.addEventListener('submit', async event => {
     event.preventDefault();

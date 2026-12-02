@@ -476,6 +476,28 @@ export class BattleRoom extends DurableObject {
     return response({ ...this.view(room, { role: 'host' }), keys }, 201);
   }
 
+  async refreshStock(request) {
+    const { account, profile } = await request.json();
+    return this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        const room = this.load();
+        if (!room.closed && room.squad && room.squad.phase !== 'battle'
+            && room.owner?.account === account && room.owner.profile === profile) {
+          const url = new URL('https://campaign.internal/battle-setup');
+          url.searchParams.set('profile', profile);
+          const reply = await this.campaigns.getByName(account).fetch(url);
+          if (!reply.ok) return response({ ok: false }, 503);
+          if (syncCampaignStock(room, (await reply.json()).campaignStock)) {
+            room.revision++;
+            this.save(room);
+            this.publish(room);
+          }
+        }
+        return response({ ok: true });
+      } catch (error) { return errorResponse(error); }
+    });
+  }
+
   async linkOwner(request) {
     const { account, profile, saveName, keys, abilityOptions, storyStats, campaignStock } = await request.json();
     const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
@@ -523,6 +545,7 @@ export class BattleRoom extends DurableObject {
     try {
       if (url.hostname === 'battle-room.internal' && request.method === 'POST') {
         if (url.pathname === '/create') return await this.create(request);
+        if (url.pathname === '/refresh-stock') return await this.refreshStock(request);
         if (url.pathname === '/link-owner') return await this.linkOwner(request);
         if (url.pathname === '/retire-legacy') return this.retireLegacy();
       }

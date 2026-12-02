@@ -334,11 +334,11 @@
   // state the tab cannot adopt (another cycle or deep link), or when the browser
   // blocks the synchronous window.open.
   async function focusOrSync(url, options = {}) {
-    if (!options.insideGesture) return focusOrNavigate(url, options);
+    if (!options.insideGesture) return options.keepCurrent ? false : focusOrNavigate(url, options);
     const module = moduleFromUrl(url);
     const absolute = new URL(url, window.location.href).href;
     if (isSingleWindowMode() || !channel || !module || module === currentModule) {
-      window.location.href = absolute;
+      if (!options.keepCurrent) window.location.href = absolute;
       return false;
     }
     // Reuse a known window when available. A named tab without a handle can
@@ -362,7 +362,7 @@
       }
     }
     if (openModuleTab(absolute, module)) return true;
-    window.location.href = absolute;
+    if (!options.keepCurrent) window.location.href = absolute;
     return false;
   }
 

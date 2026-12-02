@@ -121,32 +121,52 @@
       + e(hero.player || '待认领') + '</small></div></div>' + loadoutText(kit.titan, kit.gear);
   }
 
-  function prepForm(seat) {
+  // Carry transient choices only while the server still confirms the same owner,
+  // phase and saved kit. A takeover, a new fight or another save starts a new form.
+  function readKitDraft(form, scope) {
+    if (!form || form.dataset.scope !== scope) return null;
+    const selected = new Map();
+    for (const check of form.querySelectorAll('input[name^="gear:"]:checked')) {
+      selected.set(check.name.slice(5), check.closest('article').querySelector('[data-gear-count]').value);
+    }
+    const focus = document.activeElement;
+    return {
+      selected, search: form.querySelector('[data-kit-search]').value,
+      selectedOnly: form.elements.selectedOnly.checked,
+      titanId: form.elements.titanId.value, panelId: form.elements.titanPanelId.value,
+      focusName: form.contains(focus) ? focus.name : '',
+    };
+  }
+
+  function prepForm(seat, scope, draft) {
     const squad = room.squad;
     const kit = squad.loadouts[seat];
     const hero = room.heroes[seat];
-    const options = squad.titans.map(titan => '<option value="' + e(titan.id) + '"' + (titan.id === kit.titanId ? ' selected' : '')
+    const titanId = draft ? draft.titanId : kit.titanId;
+    const panelId = draft ? draft.panelId : kit.titanPanelId;
+    const options = squad.titans.map(titan => '<option value="' + e(titan.id) + '"' + (titan.id === titanId ? ' selected' : '')
       + '>' + e(inventory.titanLabel(titan)) + ' · 库存 ' + titan.count + (titan.crippled ? ' · 残废' : '') + '</option>').join('');
     const panels = inventory.DREAMWALKER_PANELS.map(panel => '<option value="' + e(panel.id) + '"'
-      + (panel.id === kit.titanPanelId ? ' selected' : '') + '>' + e(panel.name) + '</option>').join('');
-    const equipment = squad.gear.filter(item => item.count > 0);
+      + (panel.id === panelId ? ' selected' : '') + '>' + e(panel.name) + '</option>').join('');
+    const equipment = squad.gear.filter(item => item.count > 0 || draft?.selected.has(item.id));
     const stocked = new Set(equipment.map(item => item.id));
     const missing = Object.entries(kit.gear).filter(([id]) => !stocked.has(id)).reduce((sum, [, count]) => sum + count, 0);
     const gearCard = item => {
-      const count = kit.gear[item.id] || 0;
+      const checked = draft ? draft.selected.has(item.id) : Boolean(kit.gear[item.id]);
+      const count = draft ? draft.selected.get(item.id) : kit.gear[item.id];
       return '<article class="squad-gear-card"><label><input type="checkbox" name="gear:' + e(item.id)
-        + '"' + (count ? ' checked' : '') + '>'
+        + '"' + (checked ? ' checked' : '') + '>'
         + '<img data-gear-image hidden alt="" loading="lazy"><span>' + e(item.name) + '</span></label>'
         + '<small class="squad-sub" data-stock="' + e(item.id) + '"></small>'
-        + '<span class="squad-gear-owners"></span><label hidden>数量 <input data-gear-count type="number" min="1"'
-        + ' value="' + (count || 1) + '"></label></article>';
+        + '<span class="squad-gear-owners"></span><label hidden>数量 <input data-gear-count name="qty:' + e(item.id) + '" type="number" min="1"'
+        + ' value="' + e(count ?? 1) + '"></label></article>';
     };
     const gear = inventory.groupGear(equipment, item => item.category).map(group => '<section data-gear-group><h4>' + group.label
       + '</h4><div class="squad-gear">' + group.items.map(gearCard).join('') + '</div></section>').join('');
     const memories = hero.mnemos.map(item => '<figure data-prep-memory="' + e(item.id) + '"><img alt="" loading="lazy" hidden>'
       + '<figcaption>' + e(item.name) + '</figcaption></figure>').join('');
     return '<section class="squad-panel squad-player-kit"><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装')
-      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-base="' + e(JSON.stringify(kit))
+      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
       + '"><div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
       + '<label data-titan-panel>梦行者面板 <select name="titanPanelId"><option value="">默认</option>' + panels + '</select></label>'
       + '</div><img data-prep-titan alt="" hidden></div>'
@@ -154,8 +174,9 @@
       + '<section data-prep-patterns hidden><h3>样式卡牌</h3><div class="squad-reference-cards"></div></section>'
       + '<section><h3>装备 <span class="squad-sub" data-equipped-count></span></h3>'
       + (missing ? '<p class="squad-sub">原配装有 ' + missing + ' 件装备库存为零。保存时会卸下这些装备。</p>' : '')
-      + '<label>搜索装备<input type="search" data-kit-search placeholder="按名称或编号查找"></label>'
-      + (gear || '<p>军械库暂无装备。</p>') + '</section>'
+      + '<label class="squad-choice"><input type="checkbox" name="selectedOnly"' + (draft?.selectedOnly ? ' checked' : '') + '><span>只看已选</span></label>'
+      + '<label>搜索装备<input type="search" name="gearSearch" data-kit-search value="' + e(draft?.search || '') + '" placeholder="按名称或编号查找"></label>'
+      + gear + '<p class="squad-sub" data-kit-empty role="status" hidden></p></section>'
       + '<button type="submit">保存配装</button></form></section>';
   }
 
@@ -184,6 +205,8 @@
       const check = form.elements.namedItem('gear:' + item.id);
       const count = card.querySelector('[data-gear-count]');
       const countLabel = count.closest('label');
+      const conflict = check.checked && Math.max(1, Number(count.value)) > cap;
+      check.setCustomValidity(conflict ? item.name + ' 可用数量不足，请调整数量或取消选择。' : '');
       check.disabled = cap === 0 && !check.checked;
       count.max = Math.max(cap, 1);
       countLabel.hidden = cap <= 1 && Number(count.value) <= 1;
@@ -195,7 +218,7 @@
       if (path && image.getAttribute('src') !== '../' + path) image.src = '../' + path;
       image.hidden = !path;
       label.textContent = '库存 ' + item.count + ' · 可给你 ' + Math.max(0, item.count - reserved)
-        + (reserved > item.count ? ' · 已超库存' : '');
+        + (conflict ? ' · 请调整选择' : reserved > item.count ? ' · 已超库存' : '');
       const owners = label.nextElementSibling;
       const markup = holders.map(holder => '<span title="' + e(holder.name) + '">' + portrait(holder)
         + e(holder.name) + ' ×' + holder.count + '</span>').join('');
@@ -249,10 +272,12 @@
     }
     const squad = room.squad, seat = ownSeat();
     phaseLabel.textContent = phases[squad.phase];
-    const key = JSON.stringify([squad.phase, squad.hostSeat, squad.battleNumber, room.title, room.publicLobby,
-      room.heroes.map(hero => hero.player), squad.loadouts[seat], squad.recap?.battleNumber,
+    const kitScope = JSON.stringify([squad.phase, squad.battleNumber, actor.role, seat, room.heroes[seat]?.id, squad.loadouts[seat]]);
+    const key = JSON.stringify([kitScope, squad.hostSeat, room.title, room.publicLobby,
+      room.heroes.map(hero => hero.player), squad.recap?.battleNumber,
       squad.titans, squad.gear?.map(item => [item.id, item.name, item.count > 0, Boolean(item.holders?.length)])]);
     if (renderKey !== key) {
+      const draft = readKitDraft(content.querySelector('[data-form="kit"]'), kitScope);
       renderKey = key;
       const isHost = actor.role === 'host';
       const hero = room.heroes[seat];
@@ -269,11 +294,12 @@
         + (isHost ? hostControls() : '<section class="squad-panel">' + anchor(api.link('/ss/', id),
           '打开剧情投屏', ' target="_blank" rel="noopener"') + '</section>') + claim + personal + fight
         + (squad.phase === 'battle' ? '' : api.recapMarkup(squad.recap))
-        + (hero && squad.phase !== 'battle' ? rollForm() : '') + (hero && squad.phase !== 'battle' ? prepForm(seat) : '')
+        + (hero && squad.phase !== 'battle' ? rollForm() : '') + (hero && squad.phase !== 'battle' ? prepForm(seat, kitScope, draft) : '')
         + (isHost ? '<details class="squad-roster"' + (content.querySelector('.squad-roster')?.open ? ' open' : '')
           + '><summary>管理小队席位</summary><ul class="squad-log" data-roster></ul></details>' : '')
         + '<section class="squad-panel"><h2>队伍记录</h2><ol class="squad-log" data-team-log></ol></section></div>';
       syncFields();
+      if (draft?.focusName) content.querySelector('[data-form="kit"]')?.elements.namedItem(draft.focusName)?.focus({ preventScroll: true });
     }
     updatePrepStock();
     const statePanel = content.querySelector('[data-story-stats]');
@@ -344,17 +370,30 @@
   }
 
   function filterPrepGear(form) {
-    const query = form.querySelector('[data-kit-search]')?.value.trim().toLowerCase() || '';
+    const search = form.querySelector('[data-kit-search]');
+    const query = search.value.trim().toLowerCase();
+    const selectedOnly = form.elements.selectedOnly.checked;
+    search.closest('label').hidden = selectedOnly;
+    let kinds = 0, units = 0, shown = 0;
     for (const group of form.querySelectorAll('[data-gear-group]')) {
       const cards = [...group.querySelectorAll('.squad-gear-card')];
       for (const card of cards) {
         const check = card.querySelector('input[type="checkbox"]');
-        card.hidden = ![check.name.slice(5), card.querySelector('label span')?.textContent].join(' ').toLowerCase().includes(query);
+        if (check.checked) {
+          kinds++;
+          units += Math.max(0, card.querySelector('[data-gear-count]').valueAsNumber || 0);
+        }
+        const name = card.querySelector('label span').textContent;
+        const matches = (check.name.slice(5) + ' ' + name).toLowerCase().includes(query);
+        card.hidden = selectedOnly ? !check.checked : !matches;
+        if (!card.hidden) shown++;
       }
       group.hidden = !cards.some(card => !card.hidden);
     }
-    const count = form.querySelectorAll('input[name^="gear:"]:checked').length;
-    form.querySelector('[data-equipped-count]').textContent = '已选择 ' + count + ' 种';
+    form.querySelector('[data-equipped-count]').textContent = '已选择 ' + kinds + ' 种 · ' + units + ' 件';
+    const empty = form.querySelector('[data-kit-empty]');
+    empty.hidden = shown > 0;
+    if (!shown) empty.textContent = selectedOnly ? '尚未选择装备。' : query ? '没有匹配的装备。' : '军械库暂无装备。';
   }
 
   function accept(data) {
@@ -407,6 +446,7 @@
 
   content.addEventListener('input', event => {
     if (event.target.matches('[data-kit-search]')) filterPrepGear(event.target.form);
+    if (event.target.matches('[data-gear-count]')) updatePrepStock();
   });
   content.addEventListener('change', () => {
     syncFields();

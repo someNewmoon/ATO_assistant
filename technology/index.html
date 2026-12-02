@@ -1160,7 +1160,7 @@ button.gear-group-name:hover {
     </div>
   </div>
 </div>
-  <script src="../assets/page-focus-router.js?v=20261125-no-blank"></script>
+  <script src="../assets/page-focus-router.js?v=20261202-preserve-form"></script>
   <script src="../assets/voyage-return.js?v=1"></script>
   <script src="../assets/campaign-session.js?v=20260917"></script>
   <script src="../assets/campaign-notes.js?v=20261015"></script>
@@ -2309,6 +2309,7 @@ function editArsenalLoadout(heroId, catalog) {
   const draft = inventory.normalizeLoadout(base);
   const stock = inventory.normalize(record.arsenal);
   draft.titanId = inventory.titanIdFor(record, draft.titanId);
+  const initialDraft = JSON.stringify(inventory.normalizeLoadout(draft));
   const assignments = inventory.assignedLoadouts(record, gearRecordHeroes);
   const legacy = !record.loadouts?.[heroId] && Object.entries(record.loadouts || {}).filter(([id]) => /^[1-4]$/.test(id));
   let migration;
@@ -2345,7 +2346,7 @@ function editArsenalLoadout(heroId, catalog) {
         </label>
         <details data-loadout-trauma hidden open>
           <summary>样式卡牌与创伤表</summary>
-          <small><a href="../record/">去泰坦管理调整样式或面板</a></small>
+          <button type="button" class="tool-btn" data-manage-titan>去泰坦管理调整样式或面板</button>
           <div class="loadout-trauma-grid" data-trauma-track aria-label="创伤表"></div>
           <small data-trauma-source></small>
         </details>
@@ -2372,6 +2373,11 @@ function editArsenalLoadout(heroId, catalog) {
           <p class="arsenal-message" role="status"></p>
           <button type="button" class="tool-btn" data-close-loadout>取消</button>
           <button type="submit" class="tool-btn">保存配装</button>
+        </div>
+        <div data-leave-loadout hidden>
+          <p>配装有未保存的改动。可以保存后前往泰坦管理，或继续编辑。</p>
+          <button type="button" class="tool-btn" data-stay-loadout>继续编辑</button>
+          <button type="submit" class="tool-btn" data-save-and-manage>保存并前往泰坦管理</button>
         </div>
       </fieldset>
     </form>`;
@@ -2564,6 +2570,32 @@ function editArsenalLoadout(heroId, catalog) {
     if (dialog.isConnected) renderFitting();
   });
   dialog.querySelector('[data-close-loadout]').addEventListener('click', () => dialog.close());
+  const manageTitan = dialog.querySelector('[data-manage-titan]');
+  const leavePrompt = dialog.querySelector('[data-leave-loadout]');
+  const stay = dialog.querySelector('[data-stay-loadout]');
+  const recordUrl = new URL('../record/', document.baseURI).href;
+  const router = window.ATO_PAGE_ROUTER;
+  function enterTitanManager() {
+    if (router?.focusOrNavigate) return router.focusOrNavigate(recordUrl);
+    location.assign(recordUrl);
+  }
+  manageTitan.addEventListener('click', async () => {
+    if (fields.disabled) return;
+    const dirty = Boolean(migration) || JSON.stringify(inventory.normalizeLoadout(draft)) !== initialDraft;
+    if (!dirty && (!router?.focusOrSync || router.isSinglePageMode())) {
+      await enterTitanManager();
+      return;
+    }
+    // A named tab can open immediately without closing this editor.
+    const opened = await router?.focusOrSync?.(recordUrl, { insideGesture: true, keepCurrent: dirty });
+    if (!dirty || opened || !dialog.open) return;
+    leavePrompt.hidden = false;
+    stay.focus();
+  });
+  stay.addEventListener('click', () => {
+    leavePrompt.hidden = true;
+    manageTitan.focus();
+  });
   const updateFittingRecord = () => {
     if (!dialog.open || fields.disabled || activeAccountId !== profileId || gearRecordUserId !== profileId
         || campaignSession.accountId !== accountId || campaignSession.changed) return;
@@ -2598,6 +2630,9 @@ function editArsenalLoadout(heroId, catalog) {
       arsenalMessageError = false;
       dialog.close();
       renderGearInventoryView();
+      if (event.submitter?.hasAttribute('data-save-and-manage')) {
+        await enterTitanManager();
+      }
     } catch (error) {
       message.textContent = String(error.message || error);
     } finally {

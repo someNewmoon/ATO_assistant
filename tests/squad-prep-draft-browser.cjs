@@ -1,0 +1,116 @@
+// Run with Playwright installed, or set PLAYWRIGHT_MODULE to a local installation.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, '../aibp/squad.js'), 'utf8');
+
+(async () => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' });
+  try {
+    // Both clients operate on a memory-only fixture. Deliver snapshots in the
+    // same order as squad-link's state, join and subscription callbacks.
+    const players = [{ id: 'a', player: '房主', name: '甲' }, { id: 'b', player: '', name: '乙' }];
+    const emptyKit = () => ({ titanId: '', gear: {} });
+    const room = { id: 'room', revision: 1, title: '备战验收', publicLobby: false,
+      heroes: players.map(p => ({ ...p, skills: {}, mnemos: [] })),
+      squad: { phase: 'prep', hostSeat: 0, language: 'official', cycle: 'c1', battleNumber: 0,
+        titans: [{ id: 't', count: 1, name: '撼地者' }],
+        gear: [{ id: 'k', name: '船材剑', category: 'arm', count: 2, holders: [] }],
+        checks: [], loadouts: [emptyKit(), emptyKit()] } };
+    const actors = [{ role: 'host' }, { role: 'player', seat: 1 }];
+    const contexts = [], pages = [];
+    function snapshot(client) { return { actor: actors[client], room: structuredClone(room) }; }
+    async function publish() {
+      room.revision++;
+      await Promise.all(pages.map((page, i) => page.evaluate(data => window.receive?.(data), snapshot(i))));
+    }
+    for (const client of [0, 1]) {
+      const ctx = await browser.newContext();
+      contexts.push(ctx);
+      await ctx.route('**/*', route => route.fulfill({ contentType: 'text/html',
+        body: '<main><span id="squadPhase"></span><p id="squadStatus"></p><div id="squadContent"></div></main>' }));
+      const page = await ctx.newPage(); pages.push(page);
+      await page.exposeFunction('requestFixture', async (action, fields) => {
+        if (action === 'lobby') return { squad: true, heroes: room.heroes, language: 'official', title: '备战验收' };
+        if (action === 'join') { room.heroes[fields.seat].player = fields.player; await publish(); }
+        if (action === 'action') {
+          assert.equal(fields.type, 'squad-kit');
+          const seat = client === 0 ? room.squad.hostSeat : actors[client].seat;
+          assert.equal(fields.seat, seat); assert.deepEqual(fields.base, room.squad.loadouts[seat]);
+          const kit = fields.kit;
+          room.squad.loadouts[seat] = kit;
+          room.squad.gear[0].holders = room.heroes.flatMap((hero, i) => {
+            const count = room.squad.loadouts[i].gear.k;
+            return count ? [{ id: hero.id, name: hero.name, count }] : [];
+          });
+          await publish();
+        }
+        return snapshot(client);
+      });
+      await page.goto('https://squad.invalid/?squad=room' + (client ? '#invite=dummy' : ''));
+      await page.evaluate(isHost => {
+        window.ATO_SQUAD_LINK = {
+          validKey: () => false, read: () => isHost ? { token: 'host' } : null, link: () => '/?squad=room',
+          recapMarkup: () => '', language() {}, save() {}, forget() {}, home: async () => null,
+          request: (_id, action, _token, fields) => window.requestFixture(action, fields),
+          connect: (_id, _token, accept) => { window.receive = accept; return () => {}; },
+        };
+        window.ATO_HERO_CATALOG = { escape: s => String(s).replaceAll('&','&amp;').replaceAll('"','&quot;'), heroPortrait: () => '' };
+        window.ATO_GEAR_INVENTORY = { DREAMWALKER_PANELS: [], loadoutTitan: t => t, titanLabel: t => t.name,
+          loadoutPatterns: () => [], titanType: () => null, titanArtwork: () => null,
+          groupGear: items => [{label:'武器',items}], baseGearId: s => s };
+        window.fetch = async () => ({ ok: true, json: async () => ({}) });
+      }, !client);
+      await page.addScriptTag({content:script});
+    }
+    const [host, member] = pages;
+    const gear = page => page.locator('input[name="gear:k"]');
+    const qty = page => page.locator('[data-gear-count]');
+    const review = host.getByRole('checkbox', { name: '只看已选' });
+    const search = host.locator('[data-kit-search]');
+    const empty = host.locator('[data-kit-empty]');
+    const count = host.locator('[data-equipped-count]');
+    await review.check();
+    assert.equal(await empty.textContent(), '尚未选择装备。');
+    assert.equal(await empty.isVisible(), true);
+    await review.uncheck();
+    await host.locator('[name=titanId]').selectOption('t');
+    await gear(host).check(); await qty(host).fill('2'); await search.fill('x-unmatched');
+    assert.equal(await count.textContent(), '已选择 1 种 · 2 件');
+    assert.equal(await empty.textContent(), '没有匹配的装备。');
+    assert.equal(await empty.isVisible(), true);
+    await review.check();
+    assert.equal(await gear(host).isVisible(), true);
+    assert.equal(await search.isVisible(), false);
+    assert.equal(await empty.isVisible(), false);
+    await member.locator('[name=player]').fill('队友'); await member.locator('input[name=seat][value="1"]').check();
+    await member.getByRole('button',{name:'认领并加入'}).click();
+    await member.locator('[data-form=kit]').waitFor();
+    assert(await gear(host).isChecked(), '队友认领另一席后仍保留已选装备');
+    assert.equal(await qty(host).inputValue(), '2');
+    assert.equal(await review.isChecked(), true);
+    await review.uncheck();
+    assert.equal(await search.inputValue(), 'x-unmatched');
+    assert.equal(await empty.isVisible(), true);
+    await search.fill('船材');
+    assert.equal(await host.locator('[name=titanId]').inputValue(), 't');
+    await gear(member).check();
+    await member.getByRole('button',{name:'保存配装'}).click();
+    await host.getByText('乙 ×1').waitFor();
+    assert.equal(await gear(host).evaluate(input => input.validity.customError), true);
+    assert.equal(room.squad.loadouts[0].gear.k, undefined, '冲突和提示不应写入存档');
+    await qty(host).fill('1');
+    assert.equal(await gear(host).evaluate(input => input.validity.valid), true);
+    await host.getByRole('button',{name:'保存配装'}).click();
+    await member.getByText('甲 ×1').waitFor();
+    assert.equal(room.squad.loadouts[0].gear.k, 1);
+    assert.equal(room.squad.loadouts[1].gear.k, 1);
+    room.squad.hostSeat = null;
+    await publish();
+    assert.equal(await host.locator('[data-form=kit]').count(), 0);
+    room.squad.phase = 'battle'; await publish();
+    assert.equal(await member.locator('[data-form=kit]').count(), 0);
+    console.log('PASS: second-seat claim, draft fields, live inventory conflict, explicit save, loss of seat, transition to battle');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -214,6 +214,7 @@
     const form = content.querySelector('[data-form="kit"]');
     if (!form || room.squad.phase !== 'prep') return;
     const pick = ({ titanId, titanPanelId, gear }) => JSON.stringify([titanId, titanPanelId || '', gear]);
+    form.querySelector('[type="submit"]').disabled = pending;
     const saved = JSON.parse(form.dataset.base);
     const modified = pick(kitDraft(form)) !== pick(saved);
     const ready = room.squad.ready?.[ownSeat()] === true;
@@ -493,6 +494,7 @@
   async function run(task) {
     if (pending) return;
     pending = true;
+    if (room && !room.closed) updateReadyControls();
     try { await task(); show(''); }
     catch (error) { show(error.message); }
     finally { pending = false; if (room && !room.closed) updateReadyControls(); }

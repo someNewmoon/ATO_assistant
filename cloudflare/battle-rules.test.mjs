@@ -122,7 +122,10 @@ test('第二能力时段按生效克拉托斯表放标，每档只选一次，�
     assert.equal(r.pool.break, undefined);
   }
   delete hero.statusCards;
-  place(1);
+  assert.throws(() => place(1, 0, { table: 'tt_mazerunner' }), /表已变化/);
+  assert.equal(r.pool.break, undefined);
+  place(1, 0, { table: 'AW0286' });
+  assert.equal(attack.kratosTables[1], 'AW0286');
   assert.equal(r.pool.break, 1);
   assert.throws(() => place(1, 1), /已经选择过/);
   place(3, 1);

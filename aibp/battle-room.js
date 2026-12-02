@@ -2178,13 +2178,14 @@
       && attack?.stage === 'second' && hero.condition !== 'dead' && !state.turn?.responseWindow && !state.turn?.aiSignatureId;
     function rowMarkup([threshold, options]) {
       const chosen = attack?.kratosChoices?.[threshold];
+      const sameTable = !attack?.kratosTables?.[threshold] || attack.kratosTables[threshold] === table.id;
       return '<li' + (threshold === unlocked.at(-1)?.[0] ? ' class="room-kratos-latest"' : '') + '><strong>怒气 ' + threshold
         + '</strong><div class="room-kratos-options">' + options.map((effects, option) => {
           const markers = kratos.markerPlacement(effects);
           const interactive = state.supportsKratosPlacement && attack?.stage === 'second' && markers;
-          const applied = option === chosen;
+          const applied = sameTable && option === chosen;
           const start = interactive ? '<button type="button" class="room-kratos-option" data-kratos-threshold="' + threshold
-            + '" data-kratos-option="' + option + '" data-seat="' + seat + '"'
+            + '" data-kratos-option="' + option + '" data-kratos-table="' + escape(table.id) + '" data-seat="' + seat + '"'
             + (applied ? ' data-kratos-applied' : '') + (!canPlace || chosen !== undefined ? ' disabled' : '') + '>'
             : '<span class="room-kratos-option">';
           return start + effects.map(effect => {
@@ -2196,7 +2197,7 @@
             return '<span class="room-kratos-effect">' + visual + '<span>' + label + '</span></span>';
           }).join('<b class="room-kratos-plus" aria-label="加">+</b>')
             + (interactive ? (applied ? '<small>已放置</small>' : '') + '</button>' : '</span>');
-        }).join('<small class="room-kratos-or">或</small>') + '</div></li>';
+        }).join('<small class="room-kratos-or">或</small>') + (sameTable ? '' : '<small>本档已按先前的表放置</small>') + '</div></li>';
     }
     return '<section class="room-kratos-reminder" aria-label="克拉托斯表能力">'
       + '<h4>克拉托斯表 · ' + escape(table.source + ' · ' + table.name) + '</h4><p aria-live="polite">当前怒气 ' + rage
@@ -3694,7 +3695,8 @@
       const attack = activeAttackFor(seat);
       if (button.disabled || attack?.stage !== 'second') return;
       send({ id: crypto.randomUUID(), type: 'attack-kratos', seat, roll: attack.roll,
-        threshold: Number(button.dataset.kratosThreshold), option: Number(button.dataset.kratosOption), ...bonusContext(seat) });
+        threshold: Number(button.dataset.kratosThreshold), option: Number(button.dataset.kratosOption),
+        table: button.dataset.kratosTable, ...bonusContext(seat) });
       return;
     }
     if (button.dataset.statusCard) {

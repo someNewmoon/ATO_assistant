@@ -1219,7 +1219,9 @@ export class BattleRoom extends DurableObject {
         reject('当前泰坦状态不能使用放置克拉托斯标记的能力。', 409);
       }
       const { threshold, option } = body;
-      const row = kratosTables.forHero(hero)?.rows.find(([rage]) => rage === threshold);
+      const table = kratosTables.forHero(hero);
+      if (body.table !== undefined && body.table !== table?.id) reject('生效的克拉托斯表已变化，请重新核对选项。', 409);
+      const row = table?.rows.find(([rage]) => rage === threshold);
       const effects = row && Number.isInteger(option) ? row[1][option] : null;
       const markers = kratosTables.markerPlacement(effects);
       if (threshold > hero.stats.rage || !markers) reject('此档尚未解锁，或此效果需按牌面处理。', 409);
@@ -1229,6 +1231,7 @@ export class BattleRoom extends DurableObject {
       }
       for (const [key, count] of Object.entries(markers)) room.pool[key] = (room.pool[key] || 0) + count;
       (attack.kratosChoices ||= {})[threshold] = option;
+      (attack.kratosTables ||= {})[threshold] = table.id;
       return;
     }
     if (type === 'attack-finish' && ['miss', 'second'].includes(attack.stage)) {

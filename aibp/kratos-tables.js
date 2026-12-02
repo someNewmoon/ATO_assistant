@@ -166,8 +166,9 @@
     const pattern = patterns.find(item => !item.track && Object.hasOwn(tables, item.id));
     const type = gear.titanType(titan)?.id;
     const base = type === 'spartan-dreamwalker' ? 'BW0974' : type;
-    const rows = tables[pattern?.id || base];
-    return rows ? { rows, name: pattern?.name || gear.titanLabel(titan), source: pattern ? '样式' : '泰坦底表' } : null;
+    const id = pattern?.id || base;
+    const rows = tables[id];
+    return rows ? { id, rows, name: pattern?.name || gear.titanLabel(titan), source: pattern ? '样式' : '泰坦底表' } : null;
   }
 
   function forHero(hero) {

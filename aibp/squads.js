@@ -4,6 +4,15 @@
   const content = document.querySelector('#squadContent');
   const status = document.querySelector('#squadStatus');
   const show = message => { status.textContent = message; };
+  const back = new URLSearchParams(location.search).get('battleReturn');
+  const destination = back && URL.canParse(back, location.origin) ? new URL(back, location.origin) : null;
+  const battleReturn = destination?.origin === location.origin && destination.pathname === '/aibp/'
+    && destination.searchParams.get('onlineBattle') === '1' ? destination : null;
+  const continueBattle = id => {
+    const url = new URL(battleReturn);
+    url.searchParams.set('storySquad', id);
+    return url.href;
+  };
   const link = (id, title) => '<a class="squad-action primary" href="' + e(api.link('/aibp/squad', id)) + '">' + e(title) + '</a>';
 
   function remember({ id, credentials }) {
@@ -18,7 +27,9 @@
       if (home.squad) {
         show('');
         content.innerHTML = '<section class="squad-panel squad-stack"><h2>' + e(home.squad.title) + '</h2><p class="squad-sub">房主 '
-          + e(home.hostName) + ' · 存档 ' + e(home.saveName) + '</p>' + link(remember(home.squad), '进入小队') + '</section>';
+          + e(home.hostName) + ' · 存档 ' + e(home.saveName) + '</p>'
+          + (battleReturn ? '<a class="squad-action primary" href="' + e(continueBattle(remember(home.squad))) + '">继续进入战斗备战</a>'
+            : link(remember(home.squad), '进入小队')) + '</section>';
         if (recent?.id === home.squad.id) void api.home(recent).catch(() => {});
         return;
       }
@@ -77,7 +88,7 @@
           const data = await result.json();
           if (!result.ok) throw new Error(data.error || '创建失败。');
           const id = remember({ id: data.room.id, credentials: { token: data.keys.host, keys: data.keys } });
-          location.assign(api.link('/aibp/squad', id));
+          location.assign(battleReturn ? continueBattle(id) : api.link('/aibp/squad', id));
         } catch (error) {
           show(error.message);
           button.disabled = false;

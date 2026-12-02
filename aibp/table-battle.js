@@ -9,6 +9,7 @@
   const deck = window.AIBP_TABLE_DECK;
   const voyage = window.ATO_VOYAGE;
   const start = document.getElementById('newCampaignButton');
+  const onlineButton = document.getElementById('battleRoomToggle');
   const resume = document.getElementById('continueCampaignBattle');
   const entryStatus = document.getElementById('campaignBattleStatus');
   const bar = document.getElementById('tableBattleBar');
@@ -449,11 +450,12 @@
     target.searchParams.set(active ? 'battle' : 'squad', online.id);
     target.searchParams.set('apostle', active ? online.room.board.apostle : selection.boss);
     if (!active) target.searchParams.set('startLevel', String(selection.level));
+    target.searchParams.delete('onlineBattle');
     target.hash = '';
     location.assign(target);
   }
 
-  async function routeBattle(continueOnly = false) {
+  async function routeBattle(continueOnly = false, onlineOnly = false) {
     context = await readContext();
     const current = saved(context.key);
     const source = voyage?.current();
@@ -468,6 +470,7 @@
       entryStatus.textContent = '当前没有进行中的战斗。';
       return;
     }
+    if (onlineOnly && onlineActive) return goOnline(context.online);
     if (current?.voyage === source?.id && source?.result && current?.stage === 'settled') return openTable(current);
     if (onlineActive || tableActive) {
       showEntryButtons(current);
@@ -483,6 +486,19 @@
         });
       }
       return goOnline(online, selection);
+    }
+    if (onlineOnly) {
+      const target = new URL('/aibp/squads', location.origin);
+      const back = new URL('/aibp/', location.origin);
+      for (const key of ['voyage', 'storyReturn']) {
+        if (route.searchParams.has(key)) back.searchParams.set(key, route.searchParams.get(key));
+      }
+      back.searchParams.set('apostle', selection.boss);
+      back.searchParams.set('startLevel', String(selection.level));
+      back.searchParams.set('onlineBattle', '1');
+      target.searchParams.set('battleReturn', back.pathname + back.search);
+      location.assign(target);
+      return;
     }
     prep.querySelector('[data-table-boss]').textContent = selection.label;
     prep.returnValue = 'cancel';
@@ -518,7 +534,7 @@
   async function run(action) {
     if (busy) return;
     busy = true;
-    start.disabled = resume.disabled = true;
+    start.disabled = resume.disabled = onlineButton.disabled = true;
     entryStatus.textContent = '';
     try {
       await action();
@@ -526,7 +542,7 @@
       (battle ? status : entryStatus).textContent = error.message || '战斗页面暂时无法操作，请重试。';
     } finally {
       busy = false;
-      start.disabled = resume.disabled = false;
+      start.disabled = resume.disabled = onlineButton.disabled = false;
     }
   }
 
@@ -570,6 +586,7 @@
   controls.resume.addEventListener('click', () => void run(() => setStage('play')));
   controls.finish.addEventListener('click', () => void run(finish));
   resume.addEventListener('click', () => void run(() => routeBattle(true)));
+  onlineButton.addEventListener('click', () => void run(() => routeBattle(false, true)));
 
   window.addEventListener('storage', event => {
     if (event.key !== context?.key) return;
@@ -630,5 +647,9 @@
   }
 
   window.addEventListener('focus', () => { if (!battle) void run(refresh); });
-  void run(refresh);
+  if (route.searchParams.get('onlineBattle') === '1') {
+    route.searchParams.delete('onlineBattle');
+    history.replaceState(null, '', route);
+    void run(() => routeBattle(false, true));
+  } else void run(refresh);
 })();

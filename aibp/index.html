@@ -3595,7 +3595,8 @@
     let currentApostle = initialApostle();
     const prepParams = new URLSearchParams(location.search);
     const requestedPrepLevel = prepParams.get("startLevel");
-    let onlinePrepLevel = prepParams.has("squad") && /^(?:[0-9]|10)$/.test(requestedPrepLevel || "")
+    let onlinePrepLevel = (prepParams.has("squad") || prepParams.get("onlineBattle") === "1")
+      && /^(?:[0-9]|10)$/.test(requestedPrepLevel || "")
       ? { apostle: currentApostle, level: Number(requestedPrepLevel) } : null;
     let heliosAccessGranted = false;
     let heliosAccountId = "";
@@ -10398,7 +10399,7 @@
   <script src="c45_specials.js?v=room-bp-20261118-battle-recap" defer></script>
   <script src="bp_loot_calculator_addon.js?v=20261202-confirm-outcome" defer></script>
   <script src="../assets/exploration-card-delays.js?v=20261126-settlement-review" defer></script>
-  <script src="table-battle.js?v=20261129-remote-seat" defer></script>
+  <script src="table-battle.js?v=20261202-online-entry" defer></script>
   <script src="../story/data/english-source-data.js?v=20261011-english4" defer></script>
   <script src="../assets/ato-terms.js?v=20261110-loop-terms" defer></script>
   <script src="../assets/english-terms.js?v=20261011-english4" defer></script>

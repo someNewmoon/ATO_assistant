@@ -1183,8 +1183,16 @@ export class BattleRoom extends DurableObject {
     }
     if ((!bonus && turn.seat !== seat) || !attack) reject('当前没有待结算的作战。', 409);
     if (type === 'attack-check' && attack.stage === 'rolled' && body.roll === attack.roll) {
-      if (body.value === 'hit') attack.stage = 'first';
-      else if (body.value === 'miss') {
+      if (body.value === 'hit') {
+        if (body.hits !== undefined) {
+          const roll = room.rolls.find(entry => entry.id === attack.roll);
+          if (!Number.isInteger(body.hits) || body.hits < 1 || body.hits > (roll?.dice.length ?? 0)) {
+            reject('请按本次攻击骰填写实际命中数。');
+          }
+          attack.hits = body.hits;
+        }
+        attack.stage = 'first';
+      } else if (body.value === 'miss') {
         for (const key of poolKeys) room.pool[key] = 0;
         attack.stage = 'miss';
       } else reject('请选择命中或完全失手。');

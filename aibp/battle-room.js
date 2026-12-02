@@ -2151,6 +2151,23 @@
       : attack?.stage === 'bp' && readyForPower;
   }
 
+  function confirmedHits(seat) {
+    const active = activeAttackFor(seat);
+    return active?.roll && active.roll === attackForPower(seat)?.id ? active.hits : undefined;
+  }
+
+  function weaponPowerPool(profile, hits, titanDice) {
+    if (!profile?.[1] || !Number.isInteger(hits) || hits < 1) return null;
+    const total = gearRolls.power(profile[1], profile[2] || '', hits, titanDice);
+    for (const [lower, higher] of [['red', 'black'], ['black', 'white']]) {
+      const excess = Math.max(0, total[lower] - dice.limits[lower]);
+      const upgrades = Math.ceil(excess / 2);
+      total[lower] -= upgrades * 2;
+      total[higher] += upgrades;
+    }
+    return total.white <= dice.limits.white ? total : null;
+  }
+
   function weaponPowerReference(seat) {
     const attack = attackForPower(seat);
     const item = attack ? state.heroes[seat].gear.find(gear => gear.id === attack.weapon) : selectedWeapon(seat);
@@ -2161,6 +2178,8 @@
     const expression = (value) => text(gearRolls.power(value, '', 1));
     const titanSummary = text(titanDice);
     const titanLine = titanSummary ? '<p>泰坦面板 · ' + titanSummary + '（每次威力投掷加一次）</p>' : '';
+    const hits = confirmedHits(seat);
+    const pool = weaponPowerPool(profile, hits, titanDice);
     const heading = item ? '激活武器 · ' + escape(item.name) : '威力骰';
     const summary = !item ? '<p>攻击时选择武器后，这里会显示该次攻击的武器面板。</p>'
       : profile?.[1] ? '<p>每次命中 · ' + expression(profile[1])
@@ -2168,10 +2187,12 @@
         : '<p>武器威力请按牌面填写。</p>';
     return '<section class="room-roll-reference" data-power-context="' + escape(powerDraftContext(seat)) + '"><h4>'
       + heading + '</h4><div>' + (item ? gearCardReference(item) : '') + '<div>' + titanLine + summary
-      + (profile?.[1] ? diceCountField('weaponHits', '命中数', 0, attack?.dice.length ?? dice.limits.d10, 0, '次')
+      + (profile?.[1] ? diceCountField('weaponHits', '命中数', 1, attack?.dice.length ?? dice.limits.d10, hits ?? '', '次')
         + ' <button type="button" data-fill-weapon-power>' + (titanSummary ? '带入泰坦与武器威力骰' : '带入武器威力骰') + '</button>'
         + '<small>' + (titanSummary ? '其他能力与牌面修正请手动补入。' : '泰坦面板骰及其他修正请按牌面补入。')
-        + '原始威力单独计入。</small><p data-weapon-power-status role="status"></p>' : '')
+        + '原始威力单独计入。</small><p data-weapon-power-status role="status">'
+        + (hits ? '已确认 ' + hits + ' 次命中。' + (pool ? (pool.raw ? '另计 ' + pool.raw + ' 原始威力。' : '')
+          : '请按牌面调整骰池。') : '请填写实际命中数。') + '</p>' : '')
       + '</div></div></section>';
   }
 
@@ -2229,13 +2250,8 @@
     const status = reference.querySelector('[data-weapon-power-status]');
     const hits = Number(hitInput.value);
     const titanDice = titanPowerDice(seat);
-    const total = gearRolls.power(profile[1], profile[2] || '', hits, titanDice);
-    for (const [lower, higher] of [['red', 'black'], ['black', 'white']]) {
-      const excess = Math.max(0, total[lower] - dice.limits[lower]);
-      total[lower] -= Math.ceil(excess / 2) * 2;
-      total[higher] += Math.ceil(excess / 2);
-    }
-    if (total.white > dice.limits.white) {
+    const total = weaponPowerPool(profile, hits, titanDice);
+    if (!total) {
       status.textContent = '超出白骰上限，请按规则手动调整。';
       return;
     }
@@ -2244,8 +2260,7 @@
     saveDiceDraft(seat, 'power', counts);
     restoreDiceDraft(form, seat);
     const applied = Object.keys(titanDice).length ? '已带入泰坦与武器骰。' : '已带入武器骰。';
-    status.textContent = hits === 0 ? '命中数为 0，本次无需投掷威力。'
-      : applied + (total.raw ? '另计 ' + total.raw + ' 原始威力。' : '');
+    status.textContent = applied + (total.raw ? '另计 ' + total.raw + ' 原始威力。' : '');
   }
 
   function titanAttackControls(seat) {
@@ -2255,8 +2270,10 @@
     const finishLabel = bonus ? '结束奖励攻击' : '结束作战';
     const control = (type, label, value = '') => '<button type="button" data-titan-attack="' + type
       + '" data-seat="' + seat + '" data-value="' + value + '"' + (state.turn?.responseWindow ? ' disabled' : '') + '>' + label + '</button>';
+    const attackRoll = state.rolls.find(roll => roll.id === attack.roll);
     const controls = {
       rolled: '<small>核对精准、关键命中和重掷后确认结果。</small>'
+        + diceCountField('confirmedHits', '实际命中数', 1, attackRoll?.dice.length ?? dice.limits.d10, 1, '次')
         + control('attack-check', '确认有命中', 'hit') + control('attack-check', '确认完全失手', 'miss'),
       first: '<small>在下方结算第一能力时段的效果。</small>' + control('attack-first', '第一能力时段结算完毕'),
       power: '<small>核对威力、潜力与永世力场，按牌面处理当前攻击的骇物响应，再确认部位牌结果。需要开启新一次攻击的招牌技在本次作战结束后执行。</small>',
@@ -2274,7 +2291,9 @@
   function renderDicePanel(panel, powerPool) {
     const seat = actor.role === 'host' ? rollSeat : actor.seat;
     const previousForm = panel.querySelector('form[data-roll]');
-    const basePower = rollMode === 'power' ? titanPowerDice(seat) : {};
+    const titanDice = rollMode === 'power' ? titanPowerDice(seat) : {};
+    const powerWeapon = rollMode === 'power' && attackForPower(seat)?.weapon;
+    const basePower = powerWeapon && weaponPowerPool(gearRolls.weapons[powerWeapon], confirmedHits(seat), titanDice) || titanDice;
     const fields = dice.modes[rollMode].kinds.map(kind => {
       const label = kind === 'd10' ? '总数量（含 1 枚白色关键骰）' : dice.names[kind];
       const minimum = kind === 'd10' || kind === 'armor' ? 1 : 0;
@@ -2456,7 +2475,7 @@
         + '" placeholder="' + (state.damageBySeat?.[seat] ?? 0) + '"></label>').join('')
       + '</details><footer><button type="submit" value="recap">结束并查看复盘</button>'
       + (window.openAibpLoot ? '<button type="submit" value="loot">结束并计算战利品</button>' : '')
-      + (trip && !trip.entry.result ? '<button type="submit" value="skip-return">跳过战利品并返航</button>' : '')
+      + (trip && !trip.entry.result ? '<button type="submit" value="skip-return">跳过战利品并返回航行</button>' : '')
       + '<button type="button" data-cancel>取消</button></footer></form>';
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
@@ -3284,7 +3303,7 @@
 
   content.addEventListener('input', event => {
     const input = event.target;
-    if (input.matches('input[name="weaponHits"]')) updateDiceSteps(input);
+    if (input.matches('input[name="weaponHits"], input[name="confirmedHits"]')) updateDiceSteps(input);
     if (input.form?.matches('[data-roll]')) {
       updateDiceSteps(input);
       const seat = actor.role === 'host' ? rollSeat : actor.seat;
@@ -3381,7 +3400,11 @@
       const type = button.dataset.titanAttack;
       const attack = activeAttackFor(seat);
       if (!attack || actions.some(action => action.type === type)) return;
-      send({ id: crypto.randomUUID(), type, seat, value: button.dataset.value, roll: attack.roll, ...bonusContext(seat) });
+      const hitField = type === 'attack-check' && button.dataset.value === 'hit'
+        && button.closest('.room-attack-progress').querySelector('[name="confirmedHits"]');
+      if (hitField && !hitField.reportValidity()) return;
+      send({ id: crypto.randomUUID(), type, seat, value: button.dataset.value, roll: attack.roll,
+        ...(hitField && { hits: hitField.valueAsNumber }), ...bonusContext(seat) });
       if (type === 'attack-finish') switchCombatView('board');
       return;
     }

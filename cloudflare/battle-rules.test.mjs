@@ -1399,7 +1399,12 @@ test('奖励攻击独立于回合行动，支持骇物轮次、取消、触发�
     assert.throws(() => act('turn-phase', { value: 'titans' }, host), /结束当前奖励攻击/);
     assert.throws(() => act('roll', { bonusId: 'bonus', seat: 0, mode: 'attack', counts: { d10: 1 } }, host), /当前奖励攻击/);
     action('roll', { id: 'attack', mode: 'attack', weapon: 'AJ0185', counts: { d10: 2 } });
-    action('attack-check', { roll: 'attack', value: 'hit' });
+    for (const hits of [0, 1.5, 3]) {
+      assert.throws(() => action('attack-check', { roll: 'attack', value: 'hit', hits }), /实际命中数/);
+    }
+    const hits = phase === 'titans' ? 2 : undefined;
+    action('attack-check', { roll: 'attack', value: 'hit', hits });
+    assert.equal(r.turn.bonusAttack.hits, hits);
     const power = { id: 'power', mode: 'power', parentRoll: 'attack', counts: { red: 1 }, revealBp: true };
     assert.throws(() => action('roll', power), /揭示本次攻击/);
     action('attack-first');

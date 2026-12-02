@@ -4,7 +4,7 @@ import los from '../../aibp/battle_los.js';
 import guide from '../../aibp/ai-turn-guide.js';
 import forcedMovement from '../../aibp/forced-movement.js';
 import { ApiError, object } from './campaign.js';
-import { attackInProgress, canClaimTurn, claimTurn, finishSpentTurn, forcedTitanMove } from './room-turn.js';
+import { attackInProgress, canClaimTurn, claimTurn, finishSpentTurn, forcedTitanMove, rejectKnockdown } from './room-turn.js';
 
 const H = 14;
 const W = 20;
@@ -201,6 +201,7 @@ export function applyRoomBoard(room, actor, body) {
     const forced = response && body.ability === true ? false : forcedTitanMove(room, body);
     const ability = body.ability === true && !forced;
     const normal = !forced && !ability && room.turn?.phase === 'titans';
+    if (body.type === 'board-move' && !forced) rejectKnockdown(room.heroes[seat]);
     if (normal && (room.turn.seat !== seat && !canClaimTurn(room, seat))) {
       fail('普通移动须在该泰坦可行动的回合执行。', 409);
     }

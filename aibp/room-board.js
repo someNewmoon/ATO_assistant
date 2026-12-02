@@ -62,6 +62,7 @@
 
     const canEdit = () => actor?.role === "host" && !room.closed;
     const canMove = seat => !room.closed && room.heroes[seat]?.condition !== "dead" && (canEdit() || (actor.role === "player" && actor.seat === seat));
+    const isDown = seat => room.heroes[seat]?.condition === "down";
     const activeAttack = () => actions.inProgress(room.turn);
     const actingSeat = () => room.turn?.bonusAttack?.seat ?? room.turn?.seat
       ?? (actor.role === "player" ? actor.seat : actions.hostSeat());
@@ -87,6 +88,13 @@
           || turn.finished.includes(seat));
       if (actionPanel.hidden) return;
       const moving = currentMovement(seat);
+      if (isDown(seat) && !bonus) {
+        const blocked = '<p role="status">倒地期间无法主动移动、攻击或执行自由行动。</p>'
+          + (moving && !moving.forced ? '<button type="button" data-action-entry="end-move">结束已有移动</button>' : '')
+          + (turn.actions?.hold ? '<button type="button" data-action-entry="hold">待办已处理，允许收尾</button>' : '');
+        if (actionMarkup !== blocked) actionPanel.innerHTML = actionMarkup = blocked;
+        return;
+      }
       const activeMove = moving?.move;
       const weapon = actions.weapon(seat);
       const attack = bonus || turn.actions?.attack;
@@ -389,7 +397,7 @@
         forcedByPhase: () => room.turn?.phase === "apostle" && !room.turn.responseWindow,
         normalSpeed: actions.speed,
         boardWeapon: seat => actor.role === "viewer" ? { range: room.board.los?.weapon } : actions.weapon(seat),
-        canExecuteMove: (seat, forced, ability) => forced || ability || canMoveNormally(seat),
+        canExecuteMove: (seat, forced, ability) => forced || !isDown(seat) && (ability || canMoveNormally(seat)),
         getTitanMovement: (seat, forced, ability) =>
           (forced ? room.board.forcedTitanMoves : ability ? room.board.abilityTitanMoves : room.board.titanMoves)?.[seat],
         onTitanEndMove(seat, move, forced, ability) {
@@ -486,7 +494,7 @@
         const livingRoster = room.heroes.map(hero => hero.condition === 'dead' ? null : hero.name);
         const nextBoardStamp = room.board === previous ? boardStamp : JSON.stringify(room.board);
         const selectedSeat = actingSeat();
-        const stateKey = JSON.stringify([actor.role, room.closed, room.turn, room.priorityTarget, livingRoster,
+        const stateKey = JSON.stringify([actor.role, room.closed, room.turn, room.priorityTarget, livingRoster, room.heroes.map(hero => hero.condition),
           Number.isInteger(selectedSeat) ? room.heroes[selectedSeat]?.gear : null, room.deckRevision, room.projection?.bpPending]);
         if (nextBoardStamp === boardStamp && stateKey === stamp) return;
         boardStamp = nextBoardStamp;
@@ -574,7 +582,7 @@
         return true;
       },
       openResponseMovement(seat) {
-        if (!control || !room.turn?.responseWindow || !canMove(seat)) return false;
+        if (!control || !room.turn?.responseWindow || !canMove(seat) || isDown(seat)) return false;
         const opened = control.openTitanMovement(seat, true, false) !== false;
         if (opened) grid.scrollIntoView({ block: "start" });
         return opened;

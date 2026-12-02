@@ -8,7 +8,7 @@ import roomDice from '../../aibp/room-dice.js';
 import gearRolls from '../../aibp/gear-roll-profiles.js';
 import { roomProjection } from './room-projection.js';
 import { discardRoomAi, prepareRoomDeck, revealRoomAi, revealRoomBp, roomDeckProjection, settleRoomBp } from './room-deck.js';
-import { applyTurn, attackInProgress, claimTurn, finishSpentTurn, recordAbility, finishAiMovement, setTurnPhase, captureTurnUndo, canUndoTurn, undoTurn } from './room-turn.js';
+import { applyTurn, attackInProgress, claimTurn, finishSpentTurn, rejectKnockdown, recordAbility, finishAiMovement, setTurnPhase, captureTurnUndo, canUndoTurn, undoTurn } from './room-turn.js';
 import { battleRecap, battleStats, countReaction, setRollWounds } from './room-recap.js';
 import battleConfig from '../../technology/battle-config.js';
 import techDictionary from '../../technology/tech_card_dictionary.min.json';
@@ -686,6 +686,7 @@ export class BattleRoom extends DurableObject {
     const previousProjection = room.projection;
     const previousRolls = body.type === 'roll' ? room.rolls.slice() : null;
     const previousDeckRevision = room.battleDeck?.revision;
+    const previousConditions = room.heroes.map(hero => hero.condition);
     const undoWasAvailable = canUndoTurn(room);
     const turnUndo = captureTurnUndo(room, actor, body);
     this.apply(room, actor, body, savedTrauma);
@@ -701,9 +702,10 @@ export class BattleRoom extends DurableObject {
     previousPlayers.forEach((key, seat) => {
       if (key && key !== room.secrets.players[seat]) this.revokeSeat(seat);
     });
+    const changedCondition = body.type !== 'condition' && room.heroes.some((hero, seat) => hero.condition !== previousConditions[seat]);
     const combat = combatPatch(room, body);
-    const patch = combat ? { data: combat } : attackActionPatch(room, body, previousRolls, previousDeckRevision)
-      || cardActionPatch(room, body, previousDeckRevision);
+    const patch = changedCondition ? null : (combat ? { data: combat } : attackActionPatch(room, body, previousRolls, previousDeckRevision)
+      || cardActionPatch(room, body, previousDeckRevision));
     if (patch && (undoWasAvailable || turnUndo)) {
       (patch.data.roomPatch.room ||= {}).canUndoTurn = Boolean(turnUndo);
     }
@@ -989,6 +991,9 @@ export class BattleRoom extends DurableObject {
       }
       case 'condition':
         if (!conditions.includes(body.value)) reject('未知英雄状态。');
+        if (body.value === 'down' && hero.condition !== 'down'
+            && room.turn?.phase === 'titans' && room.turn.seat === seat) hero.knockdownRound = room.round;
+        else if (body.value !== 'down') delete hero.knockdownRound;
         hero.condition = body.value;
         if (hero.condition === 'dead') {
           if (room.turn?.seat === seat && !room.turn.responseWindow) {
@@ -1084,6 +1089,7 @@ export class BattleRoom extends DurableObject {
       if (!Number.isInteger(seat) || !room.heroes[seat] || room.heroes[seat].condition === 'dead') {
         reject('请选择可以响应的泰坦。', 403);
       }
+      rejectKnockdown(room.heroes[seat]);
       recordAbility(window.used, seat, body.name);
       return;
     }
@@ -1099,6 +1105,7 @@ export class BattleRoom extends DurableObject {
   applyTitanAction(room, hero, seat, body) {
     const turn = room.turn;
     const { type, bonusId } = body;
+    if (['attack-declare', 'turn-spend', 'turn-free', 'bonus-attack-start'].includes(type)) rejectKnockdown(hero);
     if (!room.board || !turn || turn.aiSignatureId) reject('当前无法结算泰坦的攻击，请先结束招牌技。', 409);
     const bonus = turn.bonusAttack;
     const moving = index => room.board.titanMoves?.[index] || room.board.abilityTitanMoves?.[index]
@@ -1233,6 +1240,7 @@ export class BattleRoom extends DurableObject {
     }
     const turn = room.turn;
     const activeAttack = mode === 'attack' || mode === 'power';
+    if (activeAttack || mode === 'dodge') rejectKnockdown(hero);
     const bonus = activeAttack && turn?.bonusAttack;
     if (activeAttack && (bonus || body.bonusId || parent?.bonusId)
         && (!bonus || bonus.id !== body.bonusId || bonus.seat !== seat)) {

@@ -785,9 +785,9 @@
     const actions = turn.actions;
     const attack = turn.bonusAttack || actions?.attack;
     const moving = state.board?.titanMoves?.[activeSeat] || state.board?.abilityTitanMoves?.[activeSeat];
-    const activity = attack && attack.stage !== 'done' ? (attack.stage === 'select' ? '待宣告攻击' : attackStageLabel(attack.stage))
+    const activity = hero.condition === 'down' ? '倒地 · 无法主动行动' : attack && attack.stage !== 'done' ? (attack.stage === 'select' ? '待宣告攻击' : attackStageLabel(attack.stage))
       : moving ? '移动进行中' : actions?.hold ? '等待结算牌面效果' : '等待选择行动';
-    const tags = actions && !turn.bonusAttack ? [
+    const tags = actions && !turn.bonusAttack && hero.condition !== 'down' ? [
       '移动' + (moving ? '进行中' : actions.movementUsed ? '已用' : '可用'),
       '作战' + (actions.attack?.stage === 'done' ? '已用' : actions.attack ? '进行中' : '可用'),
     ] : [];
@@ -823,17 +823,19 @@
     responsePanel.hidden = !editable || !response;
     if (!response || !editable) return;
     responseHeading.textContent = response.label + ' · 响应窗口';
-    const eligible = state.heroes.map((item, seat) => item.condition !== 'dead'
+    const canRespond = item => item && !['dead', 'down'].includes(item.condition);
+    const eligible = state.heroes.map((item, seat) => canRespond(item)
       ? '<option value="' + seat + '">' + escape(item.name) + '</option>' : '').join('');
     const seatField = actor.role === 'host' ? '<label>响应泰坦 <select name="seat">' + eligible + '</select></label>' : '';
-    renderMarkup(responseForm, seatField + '<label>能力名称 <input name="name" maxlength="64" required></label>'
-      + '<button type="submit">记录响应</button>');
+    const canRecord = actor.role === 'host' ? Boolean(eligible) : canRespond(state.heroes[actor.seat]);
+    renderMarkup(responseForm, canRecord ? seatField + '<label>能力名称 <input name="name" maxlength="64" required></label>'
+      + '<button type="submit">记录响应</button>' : '<p>当前没有可以主动响应的泰坦。</p>');
     renderMarkup(responseLog, response.used.map(entry => '<li>' + escape(state.heroes[entry.seat]?.name) + ' · ' + escape(entry.label) + '</li>').join(''));
     const canClose = actor.role === 'host' || response.opener === String(actor.seat);
     const moves = [...Object.values(state.board?.abilityTitanMoves || {}), ...Object.values(state.board?.forcedTitanMoves || {})];
     const active = moves.some(move => move.responseId === response.id);
     renderMarkup(responseControls, '<small>按牌面核对时点、状态与费用。同一泰坦同名能力在本窗口只记录一次。</small>'
-      + '<button type="button" data-response-move>结算牌面移动</button>'
+      + (canRecord ? '<button type="button" data-response-move>结算牌面移动</button>' : '')
       + (canClose ? '<button type="button" data-response-close' + (active ? ' disabled' : '') + '>结束窗口并继续</button>' : ''));
   }
 
@@ -844,7 +846,7 @@
     event.preventDefault();
     const response = state.turn?.responseWindow;
     const input = responseForm.elements.name;
-    if (!response || !input.value.trim()) return;
+    if (!response || !input?.value.trim()) return;
     send({ id: crypto.randomUUID(), type: 'response-use', seat: responseSeat(), name: input.value,
       round: state.round, windowId: response.id });
     input.value = '';
@@ -2035,7 +2037,7 @@
     const turn = state.turn;
     const moving = index => state.board?.titanMoves?.[index] || state.board?.abilityTitanMoves?.[index] || state.board?.forcedTitanMoves?.[index];
     return Boolean(turn && state.board && state.deckRevision && !state.closed && state.heroes[seat]
-      && state.heroes[seat].condition !== 'dead' && !attackInProgress(turn) && !turn.aiSignatureId
+      && !['dead', 'down'].includes(state.heroes[seat].condition) && !attackInProgress(turn) && !turn.aiSignatureId
       && !turn.aiMovement?.pending && !state.projection?.bpPending && !(state.projection?.sharedDeck && state.projection.aiPending)
       && !moving(turn.seat) && !moving(seat));
   }
@@ -2123,7 +2125,7 @@
 
   function declareAttack(seat) {
     const weapon = chosenBoardWeapon(seat);
-    if (!weapon?.ready || !weapon.range || pendingAttackDeclaration) return;
+    if (!weapon?.ready || !weapon.range || pendingAttackDeclaration || state.heroes[seat]?.condition === 'down') return;
     if (actor.role === 'host') rollSeat = seat;
     rollMode = 'attack';
     if (weapon.id !== readDiceDraft(seat, 'attack').weapon) chooseWeapon(seat, weapon.id);
@@ -2153,7 +2155,8 @@
       && !(state.projection?.bpPending && state.bpSeat === seat) && canRequestBp(seat);
   }
 
-  function canSubmitAttack(seat) {
+  function canSubmitRoll(seat) {
+    if (state.heroes[seat]?.condition === 'down' && ['attack', 'power', 'dodge'].includes(rollMode)) return false;
     if (rollMode !== 'attack' && rollMode !== 'power') return true;
     if (state.turn?.responseWindow) return false;
     if (state.heroes[seat]?.condition === 'dead' || state.turn?.aiSignatureId) return false;
@@ -2341,14 +2344,15 @@
       power: '第一能力时段结束后，可以一并揭示部位牌和投掷威力。重掷和转换潜力后，对照永世力场选结果，再按牌面结算骇物响应、伤口和激化。结算后清空克拉托斯池，再进入第二能力时段。',
     };
     const weapon = rollMode === 'attack' && selectedWeapon(seat);
-    const canSubmit = canSubmitAttack(seat);
+    const canSubmit = canSubmitRoll(seat);
     const rollLabel = canRevealBpWithPower(seat) ? '揭示并投掷威力' : '投掷' + dice.modes[rollMode].name;
     const form = '<form data-roll data-dice-seat="' + seat + '" class="battle-room-dice"'
       + (rollMode === 'power' ? ' data-power-context="' + escape(powerDraftContext(seat)) + '"' : '') + '>'
       + (weapon ? '<input type="hidden" name="weapon" value="' + escape(weapon.id) + '">' : '')
       + '<div>' + fields + '<button type="submit"' + (canSubmit ? '' : ' disabled') + '>' + rollLabel + '</button></div>'
       + (!canSubmit ? '<p class="room-dice-help">'
-        + (state.heroes[seat]?.condition === 'dead' ? '该泰坦已死亡。' : usesTitanActions(seat)
+        + (state.heroes[seat]?.condition === 'down' ? '倒地期间无法投掷攻击、威力或闪避骰。仍可结算护甲。'
+          : state.heroes[seat]?.condition === 'dead' ? '该泰坦已死亡。' : usesTitanActions(seat)
           ? rollMode === 'attack' ? (attack?.stage === 'done' ? '本回合作战行动已使用。' : attack ? '请继续结算当前作战。' : '请从版图选武器、核对射程并宣告攻击。')
             : '请处理第一能力时段，并揭示本次攻击的部位牌。'
           : rollMode === 'attack' ? '普通攻击须等该泰坦的回合。' : '威力须在该泰坦回合结算，或从本轮的额外攻击结果进入。') + '</p>' : '') + '</form>';
@@ -3558,7 +3562,7 @@
     const fields = new FormData(form);
     if (form.matches('[data-roll]')) {
       const seat = actor.role === 'host' ? rollSeat : actor.seat;
-      if (!canSubmitAttack(seat)) return;
+      if (!canSubmitRoll(seat)) return;
       saveDiceDraft(seat, rollMode, { ...readDiceDraft(seat, rollMode), ...Object.fromEntries(fields) });
       const counts = Object.fromEntries(dice.modes[rollMode].kinds.map(kind => [kind, Number(fields.get(kind))]));
       const weapon = rollMode === 'attack' && fields.get('weapon');

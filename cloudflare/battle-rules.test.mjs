@@ -1300,6 +1300,52 @@ test('轮次上一步恢复目标、位置和牌堆，其他行动或旧版本�
   assert.equal(canUndoTurn(room), false);
 });
 
+test('倒地禁止主动行动，保留非主动移位并在后续回合起身', () => {
+  const r = room();
+  r.board = api.setupRoomBoard({ apostle: 'HEKATON', level: 1 }, 2);
+  r.board.map.terrain = [];
+  r.board.map.pieces = { apostle: { column: 8.5, row: 7.5, facing: 0 },
+    titans: [{ column: 7, row: 7 }, { column: 5, row: 5 }] };
+  r.heroes[0].gear = [{ id: 'AJ0185', count: 1, used: 0 }];
+  r.heroes[1].condition = 'dead';
+  const act = (type, fields = {}, actor = player) => reducer.apply(r, actor,
+    { type, id: type, round: r.round, phase: r.turn?.phase ?? null, seat: 0, ...fields });
+  act('condition', { value: 'down' });
+  act('turn-phase', { value: 'titans' }, host);
+  act('turn-take');
+  const from = { ...r.board.map.pieces.titans[0] };
+  const move = { from, point: { ...from, row: 8 }, speed: 5 };
+  assert.throws(() => act('board-move', move), /倒地/);
+  assert.throws(() => act('board-move', { ...move, ability: true }), /倒地/);
+  assert.throws(() => act('attack-declare', { weapon: 'AJ0185' }), /倒地/);
+  assert.throws(() => act('turn-free', { name: '牌面行动' }), /倒地/);
+  assert.throws(() => act('roll', { mode: 'attack', counts: { d10: 1 }, weapon: 'AJ0185' }), /倒地/);
+  assert.throws(() => act('roll', { mode: 'dodge', counts: { d10: 1 } }), /倒地/);
+  assert.deepEqual(r.board.map.pieces.titans[0], from);
+  assert.equal(r.board.titanMoves, undefined);
+  assert.equal(r.heroes[0].stats.rage, 0);
+  assert.equal(r.rolls.length, 0);
+  act('roll', { mode: 'defense', counts: { red: 1 } });
+  act('board-move', { ...move, forced: true }, host);
+  assert.deepEqual(r.board.map.pieces.titans[0], move.point);
+  act('board-end-move', { move: 'board-move', forced: true }, host);
+  act('turn-finish');
+  assert.equal(r.heroes[0].condition, 'rising');
+  act('round', {}, host);
+  act('turn-phase', { value: 'titans' }, host);
+  act('turn-take');
+  assert.equal(r.heroes[0].condition, 'standing');
+
+  act('condition', { value: 'down' });
+  act('turn-finish');
+  assert.equal(r.heroes[0].condition, 'down', '当回合被击倒不在同一回合翻面');
+  act('round', {}, host);
+  act('turn-phase', { value: 'titans' }, host);
+  act('turn-take');
+  act('turn-finish');
+  assert.equal(r.heroes[0].condition, 'rising');
+});
+
 test('线上普通移动与作战各用一次，可任选先后，宣告只增加一次怒气', () => {
   for (const movesFirst of [false, true]) {
     const r = room();

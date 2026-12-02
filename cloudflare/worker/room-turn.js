@@ -21,9 +21,14 @@ export function canClaimTurn(room, seat) {
     && !turn.responseWindow && !turn.aiSignatureId && room.heroes[seat].condition !== 'dead' && !turn.finished.includes(seat);
 }
 
+export function rejectKnockdown(hero) {
+  if (hero?.condition === 'down') throw new ApiError(409, '倒地期间无法主动行动或响应。');
+}
+
 export function claimTurn(room, seat) {
   if (!canClaimTurn(room, seat)) return;
   room.turn.seat = seat;
+  if (room.heroes[seat].condition === 'rising') room.heroes[seat].condition = 'standing';
   if (room.board) room.turn.actions = {};
   delete room.secondAbility;
 }
@@ -126,6 +131,9 @@ function confirmAiStep(room, actor, action) {
 function finishTurn(room) {
   const { turn, board } = room;
   const seat = turn.seat;
+  const hero = room.heroes[seat];
+  if (hero.condition === 'down' && hero.knockdownRound !== room.round) hero.condition = 'rising';
+  delete hero.knockdownRound;
   turn.finished.push(seat);
   turn.seat = null;
   delete turn.actions;
@@ -206,6 +214,7 @@ export function captureTurnUndo(room, actor, action) {
   const fields = ['turn', 'board'];
   if (action.type === 'ai-request' || action.type === 'ai-guide-discard') fields.push('battleDeck', 'projection');
   if (action.type === 'turn-take') fields.push('secondAbility');
+  if (['turn-take', 'turn-finish'].includes(action.type)) fields.push('heroes');
   return { revision: room.revision + 1, fields: structuredClone(Object.fromEntries(fields.map(key => [key, room[key]]))) };
 }
 

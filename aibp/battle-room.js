@@ -2647,32 +2647,63 @@
   }
 
   window.getAibpVoyageSettlement = () => {
-    const trip = state?.squad?.phase === 'story' && roomVoyage();
-    if (!trip || state.squad.recap?.battleNumber !== state.squad.battleNumber) return null;
-    if (trip.voyage.read(trip.entry.id)?.result === 'skip') throw new Error('本场已确认跳过战利品。');
-    return { id: trip.battle, accountId: trip.entry.accountId, userId: trip.entry.profileId, activeCycle: trip.entry.cycle };
+    const squad = state?.squad;
+    if (actor?.role !== 'host' || squad?.phase !== 'story' || squad.recap?.battleNumber !== squad.battleNumber) return null;
+    const trip = roomVoyage();
+    if (squad.voyage && !trip) throw new Error('找不到原遭遇，请从战役主控台重新打开本场战斗。');
+    if (squad.recap.lootStatus === 'skip' || trip?.voyage.read(trip.entry.id)?.result === 'skip') {
+      throw new Error('本场已确认跳过战利品。');
+    }
+    const target = trip ? { accountId: trip.entry.accountId, userId: trip.entry.profileId, activeCycle: trip.entry.cycle } : squad.lootTarget;
+    if (!target?.accountId || !target.userId || !/^c[1-5]$/.test(target.activeCycle)) {
+      throw new Error('无法确认本场所属的账号、存档或循环，请从原战役的联机小队重新打开复盘。');
+    }
+    const battleNumber = squad.battleNumber;
+    return { id: trip?.battle || 'online-' + id + '-' + battleNumber, battleNumber, ...target,
+      status: squad.recap.lootStatus || trip?.entry.result,
+      legacyReview: !trip && !squad.recap.lootVersion && !squad.recap.legacyLootReviewed && !squad.recap.lootStatus };
   };
 
-  window.finishAibpVoyageLoot = () => {
-    const trip = roomVoyage();
-    if (!trip || !window.getAibpVoyageSettlement()) return;
-    trip.voyage.settle(trip.entry, trip.battle, 'loot');
-    syncVoyageRecap();
-  };
+  async function setRecapLoot(status, battleNumber = state.squad.battleNumber) {
+    if (state.squad.phase === 'story' && state.squad.recap?.battleNumber === battleNumber
+        && state.squad.recap.lootStatus === 'loot' && ['loot', 'recording', 'legacy-receipt'].includes(status)) return 'loot';
+    const update = await squadLink.request(id, 'action', credentials.token, {
+      id: crypto.randomUUID(), type: 'squad-loot', battleNumber, status,
+    });
+    accept(update);
+    return update.room.squad.recap.lootStatus;
+  }
+
+  window.reviewAibpSquadLoot = (operation, status) => setRecapLoot(status, operation.battleNumber);
+  window.beginAibpSquadLoot = operation => setRecapLoot('recording', operation.battleNumber);
+  window.finishAibpVoyageLoot = operation => setRecapLoot('loot', operation.battleNumber);
 
   function syncVoyageRecap() {
     const trip = roomVoyage();
-    const skip = content.querySelector('[data-voyage-skip]');
+    const recap = state.squad.recap;
+    const result = recap.lootStatus || trip?.voyage.read(trip.entry.id)?.result;
+    const legacyReview = !state.squad.voyage && !recap.lootVersion && !recap.legacyLootReviewed && !result;
+    const complete = ['loot', 'skip', 'legacy-posted'].includes(result);
+    if (trip && complete) trip.voyage.settle(trip.entry, trip.battle, result);
+    const status = content.querySelector('[data-recap-loot-status]');
+    if (!status) return;
+    status.textContent = legacyReview ? '旧版复盘，请先核对历史入账。' : result === 'legacy-posted' ? '已确认旧账，本次未发放资源'
+      : result === 'loot' ? '战利品已入账' : result === 'skip' ? '已跳过战利品'
+      : result === 'recording' ? '战利品待确认入账，可继续处理' : '战利品待结算';
+    const loot = content.querySelector('[data-open-loot]');
+    loot.hidden = result === 'skip' || !window.openAibpLoot;
+    loot.textContent = legacyReview ? '核对历史入账' : ['legacy-posted', 'loot'].includes(result) ? '查看入账回执' : '计算战利品';
+    content.querySelector('[data-voyage-skip]').hidden = complete || legacyReview || result === 'recording';
     const link = content.querySelector('[data-voyage-return]');
-    if (!trip || !link) return;
-    link.href = trip.voyage.returnUrl(trip.entry);
-    const result = trip.voyage.read(trip.entry.id)?.result;
-    skip.hidden = Boolean(result);
-    if (result === 'skip') content.querySelector('[data-open-loot]').hidden = true;
+    if (link) {
+      link.href = trip.voyage.returnUrl(trip.entry);
+      link.hidden = !complete;
+    }
+    for (const continuation of content.querySelectorAll('[data-recap-continue]')) continuation.hidden = !complete;
   }
 
   function renderRecap() {
-    if (content.querySelector('.room-battle-recap')) return;
+    if (content.querySelector('[data-squad-loot-recap]')) return syncVoyageRecap();
     dock.hidden = true;
     closeTools();
     boardMount.hidden = true;
@@ -2680,26 +2711,28 @@
     renderTitanLink(null);
     summary.innerHTML = '';
     const trip = roomVoyage();
-    const story = window.ATO_VOYAGE?.storyUrl(trip?.entry.story);
+    const route = window.ATO_VOYAGE;
+    const story = route?.storyUrl(trip?.entry.story);
+    const back = squadLink.link('/aibp/squad', id);
     content.innerHTML = squadLink.recapMarkup(state.squad.recap)
-      + '<p><button type="button" data-open-loot>计算战利品</button> <a href="'
-      + escape(squadLink.link('/aibp/squad', id)) + '">返回联机小队</a>'
-      + (story ? ' <a href="' + escape(story) + '">返回战后剧情</a>' : '')
-      + (trip ? ' <button type="button" data-voyage-skip>跳过战利品</button> <a data-voyage-return data-page-router-ignore="true">返回航行</a>' : '')
-      + '</p>';
-    content.querySelector('[data-voyage-skip]')?.addEventListener('click', () => {
-      const trip = roomVoyage();
-      if (!trip || !window.confirm('确认结束本场，跳过战利品入账？')) return;
-      trip.voyage.settle(trip.entry, trip.battle, 'skip');
-      syncVoyageRecap();
+      + '<section class="room-recap-actions" data-squad-loot-recap><h3>战后结算</h3><p data-recap-loot-status role="status"></p>'
+      + '<div><button type="button" data-open-loot>计算战利品</button> <button type="button" data-voyage-skip>跳过战利品</button>'
+      + (trip ? ' <a data-voyage-return data-page-router-ignore="true">返回航行</a>' : '')
+      + (story ? ' <a data-recap-continue href="' + escape(route.carry(story, trip?.entry)) + '">返回战后剧情</a>' : '')
+      + ' <a href="' + escape(back) + '">返回联机小队</a></div></section>';
+    const skip = content.querySelector('[data-voyage-skip]');
+    skip.addEventListener('click', async () => {
+      if (skip.disabled || !window.confirm('确认结束本场，跳过战利品入账？')) return;
+      skip.disabled = true;
+      try { await setRecapLoot('skip'); }
+      catch (error) { say(error.message); }
+      finally { skip.disabled = false; }
     });
     content.querySelector('[data-voyage-return]')?.addEventListener('click', event => {
       event.preventDefault();
-      void window.ATO_VOYAGE.navigate(event.currentTarget.href);
+      void route.navigate(event.currentTarget.href);
     });
-    const loot = content.querySelector('[data-open-loot]');
-    loot.addEventListener('click', () => window.openAibpLoot?.());
-    loot.hidden = !window.openAibpLoot;
+    content.querySelector('[data-open-loot]').addEventListener('click', () => window.openAibpLoot?.());
     syncVoyageRecap();
   }
 
@@ -2713,6 +2746,7 @@
       await window.openAibpLoot?.();
     } else if (choice === 'skip-return') {
       const trip = roomVoyage();
+      if (trip) await setRecapLoot('skip', action.battleNumber);
       if (!trip || !trip.voyage.settle(trip.entry, trip.battle, 'skip')
           || trip.voyage.read(trip.entry.id)?.result !== 'skip') {
         syncVoyageRecap();
@@ -4042,7 +4076,7 @@
         + '<details class="room-prep-record" hidden><summary>阿尔戈号记录表 · 骇物进化轨</summary>'
         + '<p>按剧情点亮或取消标记。共用格同时计入对应骇物，改动即时存档。</p>'
         + '<div data-evolution-stages role="group" aria-label="进化轨标记"></div><p data-evolution-status role="status"></p></details>'
-        + '<form data-prepare-battle>'
+        + '<div data-prep-ready aria-live="polite"></div><form data-prepare-battle>'
         + '<label class="room-prep-goal">战斗目标<textarea name="goal" maxlength="1200" rows="3" placeholder="按故事书填写胜利条件、回合上限等"></textarea></label>'
         + (available ? configFields(available) : '')
         + '<fieldset class="room-prep-checklist"><legend>开战核对</legend>'
@@ -4067,6 +4101,20 @@
         editor.setApostle(selected?.apostle);
       };
       showBoss();
+      const ready = content.querySelector('[data-prep-ready]');
+      function showReady(room) {
+        if (room.squad?.phase !== 'prep') return;
+        const joined = room.heroes.flatMap((hero, seat) => hero.player
+          ? [escape(hero.name) + ' · ' + (room.squad.ready?.[seat] ? '已准备' : '待确认')] : []);
+        const markup = joined.length ? '<h3>参战席位</h3><ul>' + joined.map(label => '<li>' + label + '</li>').join('') + '</ul>' : '';
+        if (ready.innerHTML !== markup) ready.innerHTML = markup;
+      }
+      showReady(data.room);
+      let stopReady;
+      const connectReady = () => { stopReady?.(); stopReady = squadLink.connect(squadId, credential.token, update => showReady(update.room), () => {}); };
+      connectReady();
+      window.addEventListener('pagehide', () => stopReady?.());
+      window.addEventListener('pageshow', event => { if (event.persisted) connectReady(); });
       window.addEventListener('aibp-room-projection', showBoss);
       const submitStatus = form.querySelector('[data-prep-status]');
       form.addEventListener('invalid', event => {

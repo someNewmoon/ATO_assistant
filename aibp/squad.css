@@ -134,3 +134,7 @@ button,.squad-action{cursor:pointer}button:disabled{opacity:.52;cursor:default}.
   main:has(.trauma-library-cards) { max-width: 1120px; }
   .trauma-library-cards [data-gear-image] { max-height: 13rem; }
 }
+
+.squad-ready-roster{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:0;padding:0}
+.squad-ready-roster li{display:inline-flex;align-items:center;gap:.4rem;padding:.25rem .5rem;border:1px solid var(--squad-line,#ad9676)}
+.squad-ready-roster img{width:1.6rem;height:1.6rem;border-radius:50%;object-fit:cover}

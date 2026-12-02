@@ -303,8 +303,9 @@ test('a voyage receipt opens directly without a new outcome, roll, or record wri
     ctx.location = { href: 'https://example.test/aibp/?battle=first' };
     ctx.getAibpBattleRecap = () => 'Battle 1';
     ctx.getAibpVoyageSettlement = () => ({ id: 'battle1', userId: 'A', accountId: 'owner', activeCycle: 'c1' });
-    let reconciled = 0;
-    ctx.finishAibpVoyageLoot = () => { reconciled++; };
+    const acknowledged = [];
+    ctx.beginAibpSquadLoot = operation => { acknowledged.push(['recording', operation.id]); };
+    ctx.finishAibpVoyageLoot = operation => { acknowledged.push(['loot', operation.id]); };
     ctx.fetch = async (_, options) => {
       assert.equal(options.method, undefined);
       return recordResponse({ lootSettlements: { battle1: receipt } });
@@ -318,7 +319,7 @@ test('a voyage receipt opens directly without a new outcome, roll, or record wri
     if (receipt.outcome) assert.match(summary, /失败/);
     else assert.doesNotMatch(summary, /胜利|失败/);
     await record.listeners.click();
-    assert.equal(reconciled, 1);
+    assert.deepEqual(acknowledged, [['recording', 'battle1'], ['loot', 'battle1']]);
     assert.deepEqual(ctx.alerts, []);
   }
 });
@@ -340,4 +341,69 @@ test('an unsigned table may review its actual outcome offline', async () => {
   assert.equal(outcome.value, 'retreat');
   assert.equal(dialog.dataset.lootGate, undefined);
   assert.deepEqual(ctx.alerts, []);
+});
+
+test('ordinary room preview cannot book while loading or during battle', async () => {
+  const ctx = harness('HERMESIAN_PURSUER');
+  ctx.location = new URL('https://example.test/aibp/?battle=room-a');
+  ctx.URLSearchParams = URLSearchParams;
+  ctx.getAibpVoyageSettlement = () => null;
+  await ctx.AIBP_showBpLootDialog();
+  const dialog = lootDialog(ctx), button = dialog.querySelector('.loot-record-button');
+  assert.equal(button.disabled, true);
+  assert.match(button.textContent, /战后复盘/);
+  button.disabled = false;
+  await button.listeners.click();
+  assert.match(ctx.alerts.join(' '), /战后复盘/);
+});
+
+test('historical squad receipts are recovered before offering any new booking', async () => {
+  const ctx = harness('HERMESIAN_PURSUER');
+  ctx.location = new URL('https://example.test/aibp/?battle=room-b');
+  ctx.URLSearchParams = URLSearchParams;
+  ctx.getAibpBattleRecap = () => 'Historical battle 1';
+  let review = true, status;
+  const id = 'online-room-b-1';
+  ctx.getAibpVoyageSettlement = () => ({ id, userId: 'A', accountId: 'owner', activeCycle: 'c1', legacyReview: review, status });
+  let data = {}, offline = true;
+  ctx.fetch = async (_, options) => {
+    assert.equal(options.method, undefined);
+    if (offline) throw Error('offline');
+    return recordResponse(data);
+  };
+  ctx.reviewAibpSquadLoot = (operation, choice) => {
+    assert.equal(operation.id, id);
+    review = false;
+    status = choice === 'legacy-receipt' ? 'loot' : choice === 'legacy-posted' ? choice : undefined;
+  };
+  await ctx.AIBP_showBpLootDialog();
+  const dialog = lootDialog(ctx), panel = dialog.querySelector('.loot-legacy-review'), record = dialog.querySelector('.loot-record-button');
+  assert.equal(panel.hidden, true);
+  assert.match(dialog.querySelector('.loot-summary').textContent, /恢复连接/);
+  offline = false;
+  await ctx.AIBP_showBpLootDialog();
+  assert.equal(panel.hidden, false);
+  assert.equal(record.disabled, true);
+  await panel.listeners.click({ target: { dataset: { legacy: 'legacy-posted' } } });
+  assert.equal(panel.hidden, true);
+  assert.match(dialog.querySelector('.loot-summary').textContent, /已确认旧账/);
+  assert.equal(record.disabled, true);
+  review = true; status = undefined;
+  await ctx.AIBP_showBpLootDialog();
+  await panel.listeners.click({ target: { dataset: { legacy: 'legacy-unposted' } } });
+  assert.equal(dialog.dataset.lootGate, 'outcome');
+  review = true;
+  data = { lootSettlements: { [id]: { added: ['怪异喙片 +1'], skipped: [], cycle: 'c1' } } };
+  await ctx.AIBP_showBpLootDialog();
+  assert.equal(status, 'loot');
+  assert.equal(panel.hidden, true);
+  assert.match(dialog.querySelector('.loot-summary').textContent, /怪异喙片/);
+  data = {};
+  await ctx.AIBP_showBpLootDialog();
+  assert.match(dialog.querySelector('.loot-summary').textContent, /此场已入账，当前存档没有明细/);
+  assert.equal(record.disabled, true);
+  ctx.getAibpVoyageSettlement = () => { throw Error('无法确认本场所属的账号、存档或循环'); };
+  await ctx.AIBP_showBpLootDialog();
+  assert.equal(panel.hidden, true);
+  assert.match(dialog.querySelector('.loot-summary').textContent, /账号、存档或循环/);
 });

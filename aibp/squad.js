@@ -101,15 +101,18 @@
     const squad = room.squad;
     const projection = credentials.keys?.viewer && api.link('/ss/', id, 'view', credentials.keys.viewer, true);
     const prep = squad.phase === 'prep';
+    const hasRecap = squad.phase === 'story' && squad.recap?.battleNumber === squad.battleNumber;
     return '<section class="squad-panel squad-stack"><h2>房主操作</h2><div class="squad-row">'
       + (credentials.keys?.invite ? button('invite', '复制小队邀请') : '')
       + (projection ? anchor(projection, '打开共享投屏', ' target="_blank" rel="noopener"') : '')
       + (squad.phase !== 'battle' ? button('visibility', room.publicLobby ? '关闭快速加入' : '开放快速加入', !room.publicLobby) : '')
-      + (squad.phase === 'story' ? anchor(storyURL(), '打开故事书') + button('phase', '开启备战', 'prep') : '')
+      + (hasRecap ? anchor(battleURL('host'), '回到战后结算') : '')
+      + (squad.phase === 'story' ? anchor(storyURL(), '打开故事书') + (squad.recap?.lootStatus === 'recording' ? '' : button('phase', '开启备战', 'prep')) : '')
       + (prep ? anchor(api.link('/aibp/', id), '选择骇物并开战', ' data-open-prep data-squad-primary') + button('phase', '返回读剧情', 'story') : '')
       + anchor('/aibp/trauma', '创伤牌库', ' target="_blank" rel="noopener"')
       + (squad.phase === 'battle' ? anchor(battleURL(actor.role), '打开战斗主控台', ' data-squad-primary') : '')
       + button('disband', '解散小队') + '</div>'
+      + (prep ? '<ul class="squad-ready-roster" data-ready-roster aria-label="参战席位准备状态"></ul>' : '')
       + (squad.phase === 'story' ? '<details data-story-input><summary>手动投屏段落</summary><form data-form="story" class="squad-form">'
         + '<label>标题 <input name="title" maxlength="240" placeholder="故事段落"></label>'
         + '<label>正文 <textarea name="text" required maxlength="24000" rows="6"></textarea></label>'
@@ -167,7 +170,10 @@
       + '<figcaption>' + e(item.name) + '</figcaption></figure>').join('');
     return '<section class="squad-panel squad-player-kit"><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装')
       + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-review-scroll="' + e(draft?.reviewScroll || '') + '" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
-      + '"><div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
+      + '">'
+      + (squad.phase === 'prep' ? '<div class="squad-row"><button type="button" data-action="ready">确认已准备</button>'
+        + '<span data-kit-ready-status role="status"></span></div>' : '')
+      + '<div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
       + '<label data-titan-panel>梦行者面板 <select name="titanPanelId"><option value="">默认</option>' + panels + '</select></label>'
       + '</div><img data-prep-titan alt="" hidden></div>'
       + (memories ? '<section><h3>旧忆</h3><div class="squad-reference-cards">' + memories + '</div></section>' : '')
@@ -180,7 +186,44 @@
       + '<div class="squad-stock-warning" data-stock-warning hidden><p id="kitStockMessage" role="status"></p>'
       + '<button type="button" data-locate-stock aria-describedby="kitStockMessage">定位装备</button></div>'
       + '<div class="squad-kit-actions"><button type="button" data-jump-search>搜索装备</button>'
-      + '<button type="button" data-review-kit></button><button type="submit">保存配装</button></div></form></section>';
+      + '<button type="button" data-review-kit></button><button type="submit">保存配装</button>'
+      + '</div></form></section>';
+  }
+
+  function kitDraft(form) {
+    const fields = new FormData(form);
+    const gear = Object.fromEntries([...form.querySelectorAll('.squad-gear-card input[type="checkbox"]:checked:not(:disabled)')]
+      .map(check => {
+        const count = check.closest('.squad-gear-card').querySelector('[data-gear-count]');
+        return [check.name.slice(5), count.disabled ? 1 : Number(count.value)];
+      }));
+    return inventory.normalizeLoadout({ titanId: fields.get('titanId'), titanPanelId: fields.get('titanPanelId'), gear });
+  }
+
+  function updateReadyControls() {
+    const roster = content.querySelector('[data-ready-roster]');
+    if (roster) {
+      const markup = room.heroes.map((hero, seat) => hero.player
+        ? '<li>' + portrait(hero) + '<strong>' + e(hero.name) + '</strong><span>'
+          + (room.squad.ready?.[seat] ? '已准备' : '待确认') + '</span></li>' : '').join('');
+      if (roster.dataset.state !== markup) {
+        roster.innerHTML = markup || '<li>尚无已认领席位</li>';
+        roster.dataset.state = markup;
+      }
+    }
+    const form = content.querySelector('[data-form="kit"]');
+    if (!form || room.squad.phase !== 'prep') return;
+    const pick = ({ titanId, titanPanelId, gear }) => JSON.stringify([titanId, titanPanelId || '', gear]);
+    const saved = JSON.parse(form.dataset.base);
+    const modified = pick(kitDraft(form)) !== pick(saved);
+    const ready = room.squad.ready?.[ownSeat()] === true;
+    form.querySelector('[data-kit-ready-status]').textContent = modified ? '有未保存的配装'
+      : (room.squad.phase === 'prep' && ready ? '已准备' : '配装已保存');
+    const confirm = form.querySelector('[data-action="ready"]');
+    if (confirm) {
+      confirm.textContent = ready ? '取消准备' : '确认已准备';
+      confirm.disabled = pending || (modified && !ready);
+    }
   }
 
   function updatePrepStock() {
@@ -291,7 +334,7 @@
     phaseLabel.textContent = phases[squad.phase];
     const kitScope = JSON.stringify([squad.phase, squad.battleNumber, actor.role, seat, room.heroes[seat]?.id, squad.loadouts[seat]]);
     const key = JSON.stringify([kitScope, squad.hostSeat, room.title, room.publicLobby,
-      room.heroes.map(hero => hero.player), squad.recap?.battleNumber,
+      room.heroes.map(hero => hero.player), squad.recap?.battleNumber, squad.recap?.lootStatus,
       squad.titans, squad.gear?.map(item => [item.id, item.name, item.count > 0, Boolean(item.holders?.length)])]);
     if (renderKey !== key) {
       const draft = readKitDraft(content.querySelector('[data-form="kit"]'), kitScope);
@@ -311,6 +354,9 @@
         + (isHost ? hostControls() : '<section class="squad-panel">' + anchor(api.link('/ss/', id),
           '打开剧情投屏', ' target="_blank" rel="noopener"') + '</section>') + claim + personal + fight
         + (squad.phase === 'battle' ? '' : api.recapMarkup(squad.recap))
+        + (!isHost && squad.phase === 'story' && squad.recap?.battleNumber === squad.battleNumber
+          ? '<p class="squad-panel" role="status">' + (squad.recap.lootStatus === 'loot' ? '房主已登记战利品'
+            : squad.recap.lootStatus === 'legacy-posted' ? '房主已核对旧账' : squad.recap.lootStatus === 'skip' ? '房主已跳过战利品' : '等待房主结算战利品') + '</p>' : '')
         + (hero && squad.phase !== 'battle' ? rollForm() : '') + (hero && squad.phase !== 'battle' ? prepForm(seat, kitScope, draft) : '')
         + (isHost ? '<details class="squad-roster"' + (content.querySelector('.squad-roster')?.open ? ' open' : '')
           + '><summary>管理小队席位</summary><ul class="squad-log" data-roster></ul></details>' : '')
@@ -319,6 +365,7 @@
       if (draft?.focusName) content.querySelector('[data-form="kit"]')?.elements.namedItem(draft.focusName)?.focus({ preventScroll: true });
     }
     updatePrepStock();
+    updateReadyControls();
     const statePanel = content.querySelector('[data-story-stats]');
     if (statePanel) {
       const next = storyStats(room.heroes[seat]);
@@ -448,7 +495,7 @@
     pending = true;
     try { await task(); show(''); }
     catch (error) { show(error.message); }
-    finally { pending = false; }
+    finally { pending = false; if (room && !room.closed) updateReadyControls(); }
   }
 
   function startSocket() {
@@ -478,7 +525,7 @@
       delete event.target.form.dataset.revealedGear;
       filterPrepGear(event.target.form);
     }
-    if (event.target.matches('[data-gear-count]')) updatePrepStock();
+    if (event.target.matches('[data-gear-count]')) { updatePrepStock(); updateReadyControls(); }
   });
   content.addEventListener('change', event => {
     if (event.target.name === 'selectedOnly') {
@@ -487,6 +534,7 @@
     }
     syncFields();
     updatePrepStock();
+    updateReadyControls();
   });
   content.addEventListener('click', event => {
     const shortcut = event.target.closest('[data-jump-search], [data-review-kit]');
@@ -529,6 +577,9 @@
     if (!node) return;
     const { action: name, value } = node.dataset;
     void run(async () => {
+      if (name === 'ready') return action('squad-ready', {
+        seat: ownSeat(), ready: !room.squad.ready?.[ownSeat()], base: JSON.parse(node.form.dataset.base),
+      });
       if (name === 'stat') return action('squad-stat', { seat: ownSeat(), key: node.dataset.key, delta: Number(value) });
       if (name === 'reroll') return action('squad-reroll', { seat: ownSeat(), roll: value });
       if (name === 'disband') {
@@ -586,14 +637,7 @@
       }
       const seat = ownSeat();
       if (form.dataset.form === 'kit') {
-        const gear = Object.fromEntries([...form.querySelectorAll('.squad-gear-card input[type="checkbox"]:checked:not(:disabled)')]
-          .map(check => {
-            const count = check.closest('.squad-gear-card').querySelector('[data-gear-count]');
-            return [check.name.slice(5), count.disabled ? 1 : Number(count.value)];
-          }));
-        return action('squad-kit', { seat, base: JSON.parse(form.dataset.base), kit: {
-          titanId: fields.get('titanId'), titanPanelId: fields.get('titanPanelId'), gear,
-        } });
+        return action('squad-kit', { seat, base: JSON.parse(form.dataset.base), kit: kitDraft(form) });
       }
       const check = fields.get('kind') === 'check';
       return action('squad-roll', { seat, sides: check ? 10 : Number(fields.get('kind')), count: check ? 1 : Number(fields.get('count')),

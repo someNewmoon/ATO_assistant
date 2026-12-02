@@ -63,7 +63,12 @@ export function syncCampaignStock(room, fresh) {
   const changed = JSON.stringify(stock) !== JSON.stringify(squad.stock)
     || JSON.stringify(names) !== JSON.stringify(squad.gearNames)
     || JSON.stringify(latest) !== JSON.stringify(baseline);
-  if (changed) Object.assign(squad, { stock, gearNames: names, campaignLoadouts: latest });
+  if (changed) {
+    room.heroes.forEach(({ id }, seat) => {
+      if (squad.ready?.[seat] && kitSignature(merged[id]) !== squad.ready[seat]) delete squad.ready[seat];
+    });
+    Object.assign(squad, { stock, gearNames: names, campaignLoadouts: latest });
+  }
   return changed;
 }
 
@@ -91,6 +96,8 @@ export function roomGearCategory(id) {
   return gearParts.labels[inventory.baseGearId(id).replace(/^1x/, '').toUpperCase()] || 'other';
 }
 
+const kitSignature = kit => JSON.stringify(inventory.normalizeLoadout(kit));
+
 export function squadView(room, actor) {
   const squad = room.squad;
   if (!squad) return null;
@@ -98,9 +105,14 @@ export function squadView(room, actor) {
   const result = { phase, cycle, language, battleNumber, hostSeat, checks, recap: squad.recap,
     ...(actor.role === "host" && squad.voyage && { voyage: squad.voyage }), lastBattleRoll: latestBattleRoll(room) || squad.lastBattleRoll || null };
   if (actor.role === 'viewer' || actor.role === 'host') result.story = story;
+  if (actor.role === 'host' && room.owner) {
+    result.lootTarget = { accountId: room.owner.account, userId: room.owner.profile, activeCycle: cycle };
+  }
   if (actor.role === 'host' || actor.role === 'player') {
     result.loadouts = room.heroes.map(hero => inventory.normalizeLoadout(stock.loadouts[hero.id]));
     result.titans = stock.titans;
+    if (phase === 'prep') result.ready = room.heroes.map((hero, seat) =>
+      Boolean(hero.player && squad.ready?.[seat] === kitSignature(stock.loadouts[hero.id])));
     const roster = new Map(Object.keys(stock.loadouts).map(id => [id, { id, name: '其他英雄' }]));
     for (const { id, name, argonaut } of [...(stock.roster || []), ...room.heroes]) roster.set(id, { id, name, argonaut });
     const reservations = inventory.gearReservations(stock, [...roster.values()]);
@@ -160,7 +172,7 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   const squad = room.squad;
   if (!squad) fail('此房间不是常驻小队。', 409);
   const host = actor.role === 'host';
-  if (['squad-phase','squad-start','squad-story','squad-host-seat','squad-remove-player','squad-disband'].includes(body.type) && !host) fail('只有房主可以操作。', 403);
+  if (['squad-phase','squad-start','squad-loot','squad-story','squad-host-seat','squad-remove-player','squad-disband'].includes(body.type) && !host) fail('只有房主可以操作。', 403);
 
   if (body.type === 'squad-disband') {
     room.closed = true;
@@ -169,8 +181,45 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   }
   if (body.type === 'squad-phase') {
     if (squad.phase === 'battle' || !['story','prep'].includes(body.phase)) fail('请先结束当前战斗。', 409);
+    if (body.phase === 'prep' && squad.recap?.lootStatus === 'recording') {
+      fail('请先完成上场战利品入账。', 409);
+    }
+    if (squad.phase !== body.phase) delete squad.ready;
     squad.phase = body.phase;
     return;
+  }
+  if (body.type === 'squad-loot') {
+    const recap = squad.recap;
+    if (squad.phase !== 'story' || !recap || body.battleNumber !== recap.battleNumber
+        || body.battleNumber !== squad.battleNumber) fail('此战斗已切换，请重新打开复盘。', 409);
+    const legacy = !squad.voyage && !recap.lootVersion;
+    if (['legacy-posted', 'legacy-unposted', 'legacy-receipt'].includes(body.status)) {
+      if (!legacy) fail('仅旧小队复盘需要核对历史入账。', 409);
+      const current = recap.lootStatus;
+      if (body.status === 'legacy-receipt' && [undefined, 'loot', 'recording', 'legacy-posted'].includes(current)) {
+        recap.lootStatus = 'loot';
+        return;
+      }
+      if (body.status === 'legacy-posted' && (current === 'legacy-posted' || (!current && !recap.legacyLootReviewed))) {
+        recap.lootStatus = 'legacy-posted';
+        return;
+      }
+      if (body.status === 'legacy-unposted' && !current) {
+        recap.legacyLootReviewed = true;
+        return;
+      }
+      fail('此场旧账已由另一页面处理，请刷新复盘。', 409);
+    }
+    if (legacy && !recap.legacyLootReviewed && !recap.lootStatus) fail('请先核对旧版战利品是否已经入账。', 409);
+    if (!['skip', 'recording', 'loot'].includes(body.status)) fail('战利品结算状态无效。');
+    const current = recap.lootStatus;
+    if (current === body.status || (current === 'loot' && body.status === 'recording')) return;
+    if ((current === undefined && ['skip', 'recording'].includes(body.status))
+        || (current === 'recording' && body.status === 'loot')) {
+      recap.lootStatus = body.status;
+      return;
+    }
+    fail('战利品已结算或正在入账，请刷新复盘。', 409);
   }
   if (body.type === 'squad-story') {
     if (squad.phase !== 'story') fail('请先切回读剧情。', 409);
@@ -218,6 +267,7 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
     setTurnPhase(room, 'apostle');
     if (typeof body.voyage === 'string' && /^[0-9a-f-]{36}$/.test(body.voyage)) squad.voyage = body.voyage;
     else delete squad.voyage;
+    delete squad.ready;
     squad.phase = 'battle';
     squad.battleNumber++;
     return;
@@ -228,6 +278,7 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   if (!hero) fail('请选择一个英雄。');
   if (body.type === 'squad-remove-player') {
     if (!room.secrets.players[seat] || squad.hostSeat === seat) fail('这个席位没有可移除的队员。', 409);
+    if (squad.ready) delete squad.ready[seat];
     room.secrets.players[seat] = null;
     hero.player = '';
     return;
@@ -237,6 +288,10 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
       fail('该席位已认领，或当前无法认领。', 409);
     }
     if (squad.hostSeat !== null && squad.hostSeat !== seat) room.heroes[squad.hostSeat].player = '';
+    if (squad.ready && squad.hostSeat !== seat) {
+      delete squad.ready[squad.hostSeat];
+      delete squad.ready[seat];
+    }
     room.secrets.players[seat] = null;
     squad.hostSeat = seat;
     hero.player = text(body.player, 32) || room.owner?.account || '房主';
@@ -244,6 +299,15 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   }
   if ((host ? squad.hostSeat : actor.seat) !== seat) fail('只能操作自己认领的英雄。', 403);
 
+  if (body.type === 'squad-ready') {
+    if (squad.phase !== 'prep') fail('请先进入备战。', 409);
+    if (typeof body.ready !== 'boolean') fail('准备状态无效。');
+    const kit = kitSignature(squad.stock.loadouts[hero.id]);
+    if (body.ready && kitSignature(body.base) !== kit) fail('配装已变化，请核对保存后的装备。', 409);
+    if (body.ready) (squad.ready ||= {})[seat] = kit;
+    else if (squad.ready) delete squad.ready[seat];
+    return;
+  }
   if (body.type === 'squad-kit') {
     if (squad.phase === 'battle') fail('请在读剧情或备战时更改配装。', 409);
     const { stock } = squad;
@@ -264,7 +328,10 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
     const roster = [...new Set([...Object.keys(stock.loadouts), ...room.heroes.map(item => item.id)])].map(id => ({ id }));
     try {
       const updated = inventory.saveLoadout(stock, roster, hero.id, body.base, next);
-      if (updated) squad.stock = updated;
+      if (updated) {
+        squad.stock = updated;
+        if (squad.ready) delete squad.ready[seat];
+      }
     } catch (error) { fail(error.message, 409); }
     return;
   }

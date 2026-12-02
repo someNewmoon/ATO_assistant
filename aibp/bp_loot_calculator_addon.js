@@ -1329,6 +1329,10 @@ Add these script tags after the main viewer script:
           </div>
 
           <div class="loot-summary"></div>
+          <div class="loot-legacy-review" hidden>
+            <button type="button" data-legacy="legacy-posted">之前已入账</button>
+            <button type="button" data-legacy="legacy-unposted">确认尚未入账</button>
+          </div>
           <div class="loot-warning"></div>
           <div class="loot-details"></div>
         </div>
@@ -1603,10 +1607,14 @@ Add these script tags after the main viewer script:
         activeCycle: server.activeCycle,
       };
     }
+    let reserved = false;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const record = mergeRecordStates(server.state || {}, {});
       const receipt = record.lootSettlements?.[operation.id];
-      if (receipt) return { record, ...receipt, syncedToServer: true };
+      if (receipt) {
+        if (result.squadLoot && !reserved) await window.beginAibpSquadLoot(operation);
+        return { record, ...receipt, syncedToServer: true };
+      }
       const applied = applyLootResultToRecord(record, result, operation.activeCycle);
       const entry = { added: applied.added, skipped: applied.skipped, cycle: applied.cycle,
         ...(result.battle && { sceneId: result.battle.sceneId, outcome: result.battle.outcome }) };
@@ -1614,6 +1622,15 @@ Add these script tags after the main viewer script:
         ...(isPlainObject(record.lootSettlements) ? record.lootSettlements : {}),
         [operation.id]: entry,
       };
+      if (result.squadLoot && !reserved) {
+        if (await window.beginAibpSquadLoot(operation) === 'loot') {
+          const updated = await readServerRecordState(operation);
+          const posted = updated.state?.lootSettlements?.[operation.id];
+          if (!posted) throw new Error('此场已入账，当前存档没有明细。');
+          return { record: updated.state, ...posted, syncedToServer: true };
+        }
+        reserved = true;
+      }
       const saved = await writeServerRecordState(applied.record, operation.userId, server.revision, operation.accountId);
       if (!saved.conflict) {
         RECORD_SYNC_CHANNEL?.postMessage({ revision: saved.revision });
@@ -1721,8 +1738,9 @@ Add these script tags after the main viewer script:
     if (recordButton) {
       const hasResources = Object.values(result.totals || {}).some((amount) => Number(amount) > 0)
         || result.rareResources?.length || result.nietzscheBonus?.specialReward?.includes("尼采宁芙召唤卡");
-      recordButton.disabled = !!result.validationErrors?.length || !hasResources;
-      recordButton.textContent = result.validationErrors?.length ? "请完成资源选择" : hasResources ? "添加到记录表" : "仅有提醒，无需入账";
+      const preview = linkedRoom() && !endedBattle?.operationId;
+      recordButton.disabled = preview || !!result.validationErrors?.length || !hasResources;
+      recordButton.textContent = preview ? "战后复盘可入账" : result.validationErrors?.length ? "请完成资源选择" : hasResources ? "添加到记录表" : "仅有提醒，无需入账";
     }
 
     const totalRows = Object.entries(result.totals)
@@ -1975,29 +1993,34 @@ Add these script tags after the main viewer script:
     return lines.join("\n");
   }
 
+  function linkedRoom() {
+    return typeof URLSearchParams !== "undefined" && new URLSearchParams(window.location?.search).has("battle");
+  }
+
   function battleLootRecap() {
     return window.getAibpBattleRecap?.() || window.AIBP_TABLE_BATTLE?.damageRecap() || "";
   }
 
   function showBattleLootGate(sceneId) {
-    const { apostle, receipt } = endedBattle;
+    const { apostle, receipt, review, message } = endedBattle;
     lastLootResult = null;
-    lootDialog.dataset.lootGate = receipt ? "receipt" : "outcome";
-    if (!receipt) {
+    lootDialog.dataset.lootGate = receipt || message ? "receipt" : "outcome";
+    lootDialog.querySelector(".loot-legacy-review").hidden = !review;
+    if (!receipt && !message) {
       endedBattle.sceneId = sceneId;
       endedBattle.result = null;
       renderBattleChoices(lootDialog, apostle, sceneId, "");
     }
     const outcomeLabel = receipt?.outcome && storyOutcomeOptions(apostle, receipt.sceneId).find(([id]) => id === receipt.outcome)?.[1];
-    lootDialog.querySelector(".loot-summary").textContent = receipt
+    lootDialog.querySelector(".loot-summary").textContent = message || (receipt
       ? ["本场已入账", outcomeLabel, (receipt.added || []).join("、")].filter(Boolean).join(" · ")
-      : "选择本场实际战果后计算战利品。";
+      : "选择本场实际战果后计算战利品。");
     lootDialog.querySelector(".loot-warning").textContent = receipt?.skipped?.length ? "未映射：" + receipt.skipped.join("、") : "";
     lootDialog.querySelector(".loot-details").textContent = "";
     lootDialog.querySelector(".loot-copy-button").disabled = true;
     const button = lootDialog.querySelector(".loot-record-button");
     button.disabled = true;
-    button.textContent = receipt ? "本场已入账" : "请先选择战果";
+    button.textContent = receipt ? "本场已入账" : message ? "当前无法入账" : "请先选择战果";
   }
 
   function showCalculatedLoot(result) {
@@ -2005,6 +2028,7 @@ Add these script tags after the main viewer script:
       if (endedBattle.recordOperation) result.recordOperation = endedBattle.recordOperation;
       endedBattle.result = result;
     }
+    lootDialog.querySelector(".loot-legacy-review").hidden = true;
     delete lootDialog.dataset.lootGate;
     lootDialog.querySelector(".loot-copy-button").disabled = false;
     renderLootResult(lootDialog, result);
@@ -2012,16 +2036,28 @@ Add these script tags after the main viewer script:
 
   async function showLootDialog() {
     try {
-      if (safeGetCurrentApostle() === "HELIOS") {
+      if (safeGetCurrentApostle() === "HELIOS" && !(linkedRoom() && battleLootRecap())) {
         window.alert("赫利俄斯的 BP 卡没有普通资源图标，通用战利品计算不适用于此战斗。请按当前遭遇与故事书结算奖励。");
         return;
       }
       if (!lootDialog) {
         lootDialog = buildLootDialog();
 
+        lootDialog.querySelector(".loot-legacy-review").addEventListener("click", async event => {
+          const status = event.target.dataset.legacy;
+          const operation = endedBattle?.review;
+          if (!status || !operation || writingLoot) return;
+          writingLoot = true;
+          try {
+            await window.reviewAibpSquadLoot(operation, status);
+          } catch (error) {
+            window.alert(error.message);
+          } finally { writingLoot = false; }
+          await showLootDialog();
+        });
         const recalculate = (resetScene = false) => {
           try {
-            if (endedBattle?.receipt) return;
+            if (endedBattle?.receipt || endedBattle?.message) return;
             const options = readLootDialogOptions(lootDialog, resetScene);
             if (endedBattle && (resetScene || !storyOutcomeOptions(endedBattle.apostle, options.sceneId)
                 .some(([id]) => id === options.outcome))) return showBattleLootGate(options.sceneId);
@@ -2085,14 +2121,21 @@ Add these script tags after the main viewer script:
           try {
             const tableOperation = window.AIBP_TABLE_BATTLE?.settlement();
             const onlineOperation = window.getAibpVoyageSettlement?.();
-            if (tableOperation || onlineOperation) result.recordOperation = tableOperation || onlineOperation;
+            const operation = tableOperation || onlineOperation;
+            if (linkedRoom() && !operation) throw new Error('请由房主在本场战后复盘里入账。');
+            if (onlineOperation?.legacyReview || ['loot', 'legacy-posted'].includes(onlineOperation?.status)) {
+              throw new Error('请重新打开本场复盘，核对入账回执。');
+            }
+            if (battle?.operationId && battle.operationId !== operation?.id) throw new Error('战斗已切换，请重新打开复盘。');
+            if (operation) result.recordOperation = operation;
+            result.squadLoot = Boolean(onlineOperation && !tableOperation);
             const receipt = await addLootResultToRecord(result);
             const { added, skipped, cycle } = receipt;
             if (tableOperation) {
               window.AIBP_TABLE_BATTLE.settled();
               lootDialog.close();
             }
-            if (onlineOperation) window.finishAibpVoyageLoot?.();
+            if (result.squadLoot) await window.finishAibpVoyageLoot(onlineOperation);
             if (battle) battle.receipt = { added, skipped, cycle, outcome: receipt.outcome, sceneId: receipt.sceneId };
             if (battle && battle === endedBattle) showBattleLootGate();
             else button.textContent = `已同步到 NAS (${cycle})`;
@@ -2121,13 +2164,13 @@ Add these script tags after the main viewer script:
       }
       const { apostle, state } = getCurrentApostleData();
       const recap = battleLootRecap();
-      let operation, tableOperation;
+      let operation, tableOperation, scopeError;
       if (recap) {
         // An offline or signed-out table can still inspect loot. Writing revalidates the settlement.
         try {
           tableOperation = window.AIBP_TABLE_BATTLE?.settlement();
           operation = tableOperation || window.getAibpVoyageSettlement?.();
-        } catch {}
+        } catch (error) { scopeError = error.message; }
       }
       const url = recap && location.href.split("#")[0];
       const sameBattle = recap && endedBattle?.recap === recap && endedBattle.apostle === apostle
@@ -2138,14 +2181,33 @@ Add these script tags after the main viewer script:
       endedBattle = recap ? (sameBattle ? endedBattle : { recap, apostle, url, operationId: operation?.id }) : null;
       if (endedBattle) {
         endedBattle.recordMultiplier = recordMultiplier;
+        endedBattle.review = null;
+        endedBattle.message = "";
         const posted = ledger?.state?.lootSettlements?.[operation?.id];
         if (posted) {
           // The record write may have succeeded before the voyage received its acknowledgement.
           if (tableOperation) window.AIBP_TABLE_BATTLE.settled();
-          else window.finishAibpVoyageLoot?.();
+          else if (operation.legacyReview) await window.reviewAibpSquadLoot(operation, 'legacy-receipt');
+          else if (!['loot', 'legacy-posted'].includes(operation.status)) {
+            await window.beginAibpSquadLoot(operation);
+            await window.finishAibpVoyageLoot(operation);
+          }
           endedBattle.receipt = posted;
+        } else if (['loot', 'legacy-posted'].includes(operation?.status)) {
+          endedBattle.receipt = null;
+          endedBattle.message = operation.status === 'legacy-posted' ? '已确认旧账，本次未发放资源。'
+            : ledger?.available ? '此场已入账，当前存档没有明细。' : '此场已入账，连接恢复后可核对明细。';
+        } else if (linkedRoom() && !operation) {
+          endedBattle.message = scopeError || '请由房主在本场战后复盘里入账。';
+        } else if (operation?.legacyReview) {
+          endedBattle.review = ledger?.available ? operation : null;
+          endedBattle.message = ledger?.available ? '旧版战利品没有场次编号。请核对资源记录，再确认本场是否已经入账。'
+            : '暂时无法核对原存档的入账回执，请恢复连接后重新打开。';
         }
-        if (endedBattle.receipt || !endedBattle.result) {
+        if (apostle === 'HELIOS' && !endedBattle.message && !endedBattle.receipt) {
+          endedBattle.message = '请按当前遭遇与故事书结算赫利俄斯的奖励。';
+        }
+        if (endedBattle.message || endedBattle.receipt || !endedBattle.result) {
           showBattleLootGate(endedBattle.sceneId || storyBattleContext(apostle, state, {}).sceneId);
         } else showCalculatedLoot(endedBattle.result);
       } else showCalculatedLoot(calculateBpLoot({ recordMultiplier }));

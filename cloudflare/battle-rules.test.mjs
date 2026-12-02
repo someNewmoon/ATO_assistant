@@ -19,7 +19,7 @@ import forced from '../aibp/forced-movement.js';
 const bundled = await build({
   stdin: { contents: `export { BattleRoom, createBattleRoom } from './worker/battle-room.js';
     export { createTrauma, applyTrauma, traumaView } from './worker/room-trauma.js';
-    export { applySquad, syncCampaignStock } from './worker/room-squad.js';
+    export { applySquad, syncCampaignStock, squadView } from './worker/room-squad.js';
     export { setupRoomBoard } from './worker/board.js';
     export { captureTurnUndo, canUndoTurn, undoTurn } from './worker/room-turn.js';
     export { prepareRoomDeck, roomDeckProjection } from './worker/room-deck.js';`, resolveDir: import.meta.dirname },
@@ -36,7 +36,7 @@ try {
   await writeFile(target, bundled.outputFiles[0].text);
   api = await import(pathToFileURL(target));
 } finally { await rm(temporary, { recursive: true, force: true }); }
-const { BattleRoom, createTrauma, applyTrauma, traumaView, applySquad, syncCampaignStock } = api;
+const { BattleRoom, createTrauma, applyTrauma, traumaView, applySquad, syncCampaignStock, squadView } = api;
 const host = { role: 'host' }, player = { role: 'player', seat: 0 };
 const random = max => max - 1;
 const room = (danger = 0) => ({
@@ -1735,4 +1735,71 @@ test('首次合法自由行动开回合，过时起手不会接管，保留待�
   assert.equal(r.turn.seat, 1);
   act(member, 'turn-finish');
   assert.deepEqual(r.turn, { phase: 'titans', seat: null, finished: [0, 1] });
+});
+
+
+test('小队准备确认独立于保存配装，配装实际变化后需重新确认', () => {
+  const r = room();
+  const kit = { player: '', titanId: 't', gear: {} };
+  r.heroes[0].player = '队员';
+  r.squad = { phase: 'prep', battleNumber: 0, gearNames: {}, stock: {
+    loadouts: { h0: kit }, titans: [{ id: 't', count: 1, typeId: 'dreamwalker' }], arsenal: {},
+  } };
+  const act = (type, fields, actor = player) => applySquad(r, actor, { type, seat: 0, ...fields }, random);
+  act('squad-ready', { ready: true, base: kit });
+  assert.deepEqual(squadView(r, host).ready, [true, false]);
+  act('squad-kit', { base: kit, kit });
+  assert.equal(squadView(r, host).ready[0], true);
+  act('squad-kit', { base: kit, kit: { ...kit, titanPanelId: 'solon' } });
+  assert.equal(squadView(r, host).ready[0], false);
+  assert.throws(() => act('squad-ready', { ready: true, base: kit }), /配装已变化/);
+  act('squad-ready', { ready: true, base: r.squad.stock.loadouts.h0 });
+  assert.equal(squadView(r, host).ready[0], true);
+  act('squad-phase', { phase: 'story' }, host);
+  act('squad-phase', { phase: 'prep' }, host);
+  assert.deepEqual(squadView(r, host).ready, [false, false]);
+});
+
+test('房主战利品入账与跳过互斥，确认可重试且限定当前复盘', () => {
+  const r = room();
+  r.squad = { phase: 'story', battleNumber: 2, recap: { battleNumber: 2, lootVersion: 2 } };
+  const act = (status, number = 2, actor = host) =>
+    applySquad(r, actor, { type: 'squad-loot', status, battleNumber: number }, random);
+  assert.throws(() => act('skip', 2, player), /只有房主/);
+  assert.throws(() => act('skip', 1), /已切换/);
+  assert.throws(() => act('loot'), /正在入账/);
+  act('recording');
+  act('recording');
+  assert.throws(() => act('skip'), /正在入账/);
+  assert.throws(() => applySquad(r, host, { type: 'squad-phase', phase: 'prep' }, random), /请先完成/);
+  act('loot');
+  act('loot');
+  act('recording');
+  assert.equal(r.squad.recap.lootStatus, 'loot');
+  r.squad.recap = { battleNumber: 2, lootVersion: 2 };
+  act('skip');
+  act('skip');
+  assert.throws(() => act('recording'), /已结算/);
+  assert.equal(r.squad.recap.lootStatus, 'skip');
+});
+
+test('旧普通小队先核对已有入账，航行场次仍由稳定来源直接结算', () => {
+  const r = room();
+  r.squad = { phase: 'story', battleNumber: 1, recap: { battleNumber: 1 } };
+  const act = status => applySquad(r, host, { type: 'squad-loot', status, battleNumber: 1 }, random);
+  assert.throws(() => act('recording'), /核对旧版/);
+  assert.throws(() => act('skip'), /核对旧版/);
+  act('legacy-posted'); act('legacy-posted');
+  for (const status of ['legacy-unposted', 'recording', 'skip', 'loot']) assert.throws(() => act(status));
+  r.squad.recap = { battleNumber: 1 };
+  act('legacy-unposted'); act('legacy-unposted');
+  assert.throws(() => act('legacy-posted'));
+  act('recording'); act('loot');
+  r.squad.recap = { battleNumber: 1 };
+  act('legacy-receipt'); act('legacy-receipt');
+  assert.equal(r.squad.recap.lootStatus, 'loot');
+  r.squad.recap = { battleNumber: 1 };
+  r.squad.voyage = 'existing-voyage';
+  act('recording'); act('loot');
+  assert.throws(() => act('legacy-unposted'));
 });

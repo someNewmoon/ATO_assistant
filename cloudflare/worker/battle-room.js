@@ -676,6 +676,7 @@ export class BattleRoom extends DurableObject {
     if (existing === seat) return response(this.view(room, { role: 'player', seat }));
     if (existing >= 0 || (room.secrets.players[seat] && !reclaim) || room.squad?.hostSeat === seat) reject('这位英雄已被认领，请选另一位。', 409);
     const replaced = Boolean(room.secrets.players[seat]);
+    if (room.squad?.ready) delete room.squad.ready[seat];
     room.secrets.players[seat] = playerHash;
     room.heroes[seat].player = player;
     room.revision++;
@@ -907,7 +908,7 @@ export class BattleRoom extends DurableObject {
             || body.damage.some(value => value !== null && (!Number.isInteger(value) || value < 0 || value > 999)))) {
           reject('请为每位英雄填写 0–999 的损伤，或留空。');
         }
-        room.squad.recap = battleRecap(room, body.damage, randomInt);
+        room.squad.recap = { ...battleRecap(room, body.damage, randomInt), lootVersion: 2 };
         if (latestBattleRoll(room)) room.squad.lastBattleRoll = latestBattleRoll(room);
         room.squad.phase = 'story';
       } else room.closed = true;

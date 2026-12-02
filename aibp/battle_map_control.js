@@ -247,7 +247,7 @@
         window.BattleBoardPieces.render(startLayer, pieces, {
           apostle, size: window.BattleTerrain.getApostleProfile(apostle, level)?.size || 1,
           selected: losState.selectedTitan, mode: losState.mode, names: options.titanNames?.(), roster: options.titanRoster?.(),
-          portraits: options.heroPortraits?.(), deadSeats: options.deadSeats?.(), priorityTarget,
+          portraits: options.heroPortraits?.(), titanStates: options.titanStates?.(), deadSeats: options.deadSeats?.(), priorityTarget,
           aiTarget: options.aiTarget?.(), aiRoute: options.aiRoute?.(), aiZone: options.aiZone?.(), forcedPreview: options.forcedPreview?.(),
           aiFootsteps: options.aiFootsteps?.(), settledAiMove: options.settledAiMove?.(),
           pendingCollisionSeats: options.pendingCollisionSeats?.(),

@@ -92,7 +92,7 @@
         const blocked = '<p role="status">倒地期间无法主动移动、攻击或执行自由行动。</p>'
           + (moving && !moving.forced ? '<button type="button" data-action-entry="end-move">结束已有移动</button>' : '')
           + (turn.actions?.hold ? '<button type="button" data-action-entry="hold">待办已处理，允许收尾</button>' : '');
-        if (actionMarkup !== blocked) actionPanel.innerHTML = actionMarkup = blocked;
+        if (actionMarkup !== blocked) { actionPanel.innerHTML = actionMarkup = blocked; actionPanel.append(finishTurn); }
         return;
       }
       const activeMove = moving?.move;
@@ -165,6 +165,7 @@
       const adjustedWeapon = actionPanel.querySelector(".room-weapon-range-options[open]")?.dataset.weapon;
       const focused = actionPanel.contains(document.activeElement) && document.activeElement.dataset.actionWeapon;
       actionPanel.innerHTML = next;
+      if (!bonus) actionPanel.querySelector('[data-action-entry="free"]').after(finishTurn);
       const details = actionPanel.querySelector(".room-titan-action-options");
       if (details) details.open = Boolean(detailsOpen);
       const adjustment = actionPanel.querySelector(".room-weapon-range-options");
@@ -313,6 +314,8 @@
       renderPingStatus();
     });
 
+    const departed = document.createElement("p");
+    departed.className = "room-board-departed";
     const finishTurn = document.createElement("button");
     finishTurn.type = "button";
     finishTurn.dataset.boardFinishTurn = "";
@@ -353,7 +356,7 @@
         }
       });
       const tactics = panel.querySelector("[data-board-tactics]");
-      const movementActions = panel.querySelector(".battle-movement-actions");
+
       const preview = document.createElement("button");
       preview.type = "button"; preview.dataset.boardPreviewDestination = ""; preview.hidden = true;
       const ability = document.createElement("label");
@@ -361,10 +364,11 @@
       ability.innerHTML = '<input data-board-ability-move type="checkbox">牌面主动移动';
       const forced = tactics.querySelector("[data-board-forced-field]");
       forced.after(ability, preview);
-      movementActions.append(finishTurn);
+
       tactics.before(actionPanel);
       if (forcedEffect) actionPanel.before(forcedEffect.editor);
       grid = panel.querySelector("[data-battle-map-board]");
+      grid.after(departed);
       grid.addEventListener("click", event => {
         if (!forcedPreview) return;
         event.preventDefault();
@@ -425,6 +429,11 @@
         settledAiMove: () => room.turn?.aiMovement?.id,
         forcedPreview: () => forcedPreview,
         pendingCollisionSeats: () => room.turn?.aiMovement?.pending ? room.turn.aiMovement.crossedSeats : [],
+        titanStates: () => room.heroes.map((hero, seat) => {
+          const finished = room.turn?.phase === "titans" ? room.turn.finished : [];
+          const rank = finished.indexOf(seat) + 1;
+          return { condition: hero.condition, rank, current: room.turn?.phase === "titans" && room.turn.seat === seat };
+        }),
         deadSeats: () => room.heroes.flatMap((hero, seat) => hero.condition === "dead" ? [seat] : []),
         heroPortraits: () => room.heroes.map(hero => {
           const path = window.ATO_HERO_CATALOG.heroPortrait(hero);
@@ -493,6 +502,9 @@
         finishTurn.disabled = Boolean(room.turn.responseWindow || room.turn.actions?.hold || activeAttack() || room.board.titanMoves?.[seat]
           || room.board.abilityTitanMoves?.[seat] || room.turn?.aiSignatureId);
         const livingRoster = room.heroes.map(hero => hero.condition === 'dead' ? null : hero.name);
+        const dead = room.heroes.filter(hero => hero.condition === 'dead').map(hero => hero.name);
+        departed.hidden = !dead.length;
+        departed.textContent = dead.length ? '死亡 · 已离场：' + dead.join('、') : '';
         const nextBoardStamp = room.board === previous ? boardStamp : JSON.stringify(room.board);
         const selectedSeat = actingSeat();
         const stateKey = JSON.stringify([actor.role, room.closed, room.turn, room.priorityTarget, livingRoster, room.heroes.map(hero => hero.condition),

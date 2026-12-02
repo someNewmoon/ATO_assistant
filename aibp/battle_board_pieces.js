@@ -224,7 +224,7 @@
   }
 
   function render(layer, pieces, {
-    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, aiTarget, aiRoute, aiZone, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
+    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], titanStates = [], deadSeats = [], priorityTarget, aiTarget, aiRoute, aiZone, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
   } = {}) {
     layer.replaceChildren();
     layer.hidden = false;
@@ -301,6 +301,18 @@
       label.className = "battle-piece-label";
       label.textContent = boss ? "骇" : String(index + 1);
       marker.appendChild(label);
+      const status = !boss && titanStates[index];
+      if (status) {
+        const condition = { down: '倒地', rising: '起身', standing: '站立' }[status.condition] || '站立';
+        const badge = document.createElement("span");
+        badge.className = "battle-piece-turn-badge";
+        badge.dataset.condition = status.condition || "standing";
+        badge.textContent = [status.rank ? "✓" + status.rank : status.current ? "▶" : "", condition === "站立" ? "立" : condition].filter(Boolean).join(" ");
+        badge.setAttribute("aria-hidden", "true");
+        marker.appendChild(badge);
+        marker.title += " · " + condition + (status.rank ? " · 第 " + status.rank + " 位，已结束回合" : status.current ? " · 行动中" : "");
+        marker.setAttribute("aria-label", marker.title);
+      }
       if (!boss && portraits[index]) {
         const avatar = document.createElement("img");
         avatar.className = "battle-piece-hero";

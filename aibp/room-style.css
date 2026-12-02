@@ -735,3 +735,12 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
 .room-dock-pool .battle-room-counter button:disabled { opacity:.48; }
 .room-dock-pool .battle-room-counter strong { min-width:1.1em; text-align:center; }
 .room-dock-pool button:focus-visible { outline:2px solid #ffda76; outline-offset:2px; }
+
+.room-turn-roster .room-order-rank { border:1px solid #c5a368; background:#423728; color:#ffe4a6; padding:0 .3em; font-variant-numeric:tabular-nums; }
+.room-titan-marker-name svg { width:1.15em; height:1.15em; vertical-align:-.16em; margin-right:.25em; fill:none; stroke:currentColor; stroke-width:1.6; }
+[data-titan-marker="despair"] svg { color:#684563; } [data-titan-marker="ambrosia"] svg { color:#885013; }
+.battle-piece-turn-badge { position:absolute; z-index:3; top:0; right:0; transform:translate(8%,-48%); white-space:nowrap; pointer-events:none; padding:0 2px; color:#fff4d8; background:linear-gradient(#4c4334,#24201a); border:1px solid #b9a276; border-radius:3px; font:700 clamp(8px,1vw,12px)/1.2 sans-serif; }
+.battle-piece-turn-badge[data-condition="down"], .battle-piece-turn-badge[data-condition="rising"] { color:#ffe3a6; border-color:#dea65e; }
+.room-board-departed { margin:.35rem 0; font-weight:600; }
+.room-hit-review { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); align-items:start; gap:.65rem; }
+.room-hit-review .room-attack-progress { margin:0; }

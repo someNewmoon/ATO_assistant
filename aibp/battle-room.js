@@ -822,13 +822,13 @@
     turnStatus.classList.toggle('is-own-turn', Boolean(status.mine));
     turnStatus.classList.toggle('is-response', Boolean(response));
     const editable = actor.role !== 'viewer' && !state.closed;
-    const activeSeat = turn?.bonusAttack?.seat ?? turn?.seat;
-    const roster = actor.role === 'host' && !hostPersonalView && turn?.phase === 'titans'
+    const roster = turn?.phase === 'titans'
       ? '<ul class="room-turn-roster" aria-label="泰坦行动状态">' + state.heroes.map((hero, seat) => {
-        const current = activeSeat === seat;
+        const current = turn.seat === seat;
+        const rank = turn.finished.indexOf(seat) + 1 || (current ? turn.finished.length + 1 : 0);
         const phase = hero.condition === 'dead' ? '离场' : current ? '行动中' : turn.finished.includes(seat) ? '已结束' : '待行动';
         return '<li' + (current ? ' aria-current="true"' : '') + ' title="' + escape(hero.name + ' · ' + phase) + '">'
-          + rollAvatar(seat) + '<span>' + escape(phase) + '</span></li>';
+          + rollAvatar(seat) + (rank ? '<b class="room-order-rank">' + rank + '</b>' : '') + '<span>' + escape(phase) + '</span></li>';
       }).join('') + '</ul>' : '';
     renderMarkup(turnStatus, '<div class="room-turn-caption"><strong>' + escape(status.title) + '</strong>'
       + (status.detail ? '<span>' + escape(status.detail) + '</span>' : '') + '</div>'
@@ -1792,8 +1792,9 @@
     const stats = Object.entries(statNames).map(([key, label]) => '<div>'
       + marker('../hero/assets/tri_' + key + '.png', label)
       + buttons('stat', key, hero.stats[key], seat, label, 30, editable) + '</div>').join('');
+    const markerGlyph = { despair: 'M3 4h10l-2 7-3 3-3-3z M9 4 6.5 8h3L7 12', ambrosia: 'M8 1C7 5 3 7 3 10a5 5 0 0 0 10 0C13 7 9 4 8 1z M5.5 10a2.5 2.5 0 0 0 2.5 2.5' };
     const markers = Object.entries(titanMarkerNames).map(([key, label]) => '<div data-titan-marker="' + key + '">'
-      + '<span class="room-titan-marker-name">' + label + '</span>'
+      + '<span class="room-titan-marker-name"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="' + markerGlyph[key] + '"/></svg>' + label + '</span>'
       + buttons('titan-marker', key, hero.markers?.[key] ?? 0, seat, label, 99, editable) + '</div>').join('');
     const conditionField = editable ? '<select data-condition="' + seat + '" aria-label="' + escape(hero.name) + '的泰坦状态">'
       + Object.entries(conditionNames).map(([key, label]) => '<option value="' + key + '"' + (key === hero.condition ? ' selected' : '') + '>' + label + '</option>').join('')
@@ -2569,6 +2570,7 @@
     const dodgeId = rollMode === 'defense' && parentRoll
       || (last?.mode === 'defense' && last.parentRoll);
     const dodge = dodgeId && state.rolls.find(roll => roll.id === dodgeId && roll.seat === seat && roll.mode === 'dodge');
+    const confirmBesideRoll = rollMode === 'attack' && attack?.stage === 'rolled' && last?.id === attack.roll;
     const resultList = last
       ? '<ol class="room-last-rolls">' + rollCard(last, true, { showBpControls: false }) + '</ol>' : '<p>该英雄本场尚未掷骰。</p>';
     const latestResult = dodge && dodge !== last
@@ -2610,7 +2612,7 @@
     const showFirstAbility = ['attack', 'power'].includes(rollMode);
     const pendingPower = dice.pendingPowerRoll(state, seat);
     renderSections(panel, [
-      '<h3>掷骰</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, titanAttackControls(seat), rollReference(seat),
+      '<h3>掷骰</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, !confirmBesideRoll && titanAttackControls(seat), rollReference(seat),
       form, showFirstAbility && powerPool, '<section class="room-personal-result"></section>',
       state.tableBoss ? '<p class="room-dice-help">骰果会同步到桌边。请按实际战况调整人物状态。</p>'
         : notes[rollMode] && '<p class="room-dice-help">' + notes[rollMode] + '</p>',
@@ -2625,7 +2627,7 @@
     const results = panel.querySelector('.room-personal-result');
     renderSections(results, [
       '<h4>' + (dodge === last && dodge ? '本次闪避结果' : dodge ? '闪避与护甲' : '最新投掷') + '</h4>',
-      latestResult,
+      confirmBesideRoll ? '<div class="room-hit-review">' + latestResult + titanAttackControls(seat) + '</div>' : latestResult,
       !state.tableBoss && (rollMode === 'power' || pendingPower) && powerPartCard(seat, pendingPower),
       incoming && canResolveTrauma && state.trauma && state.heroes[seat].condition !== 'dead'
         && '<div class="room-roll-next room-roll-next-defense"><button type="button" data-trauma-dialog="hit" data-seat="' + seat
@@ -3534,7 +3536,7 @@
         if (action.type === 'board-forced-effect') roomBoard?.resolveForcedEffect(action.id);
         if (action.id === pendingAttackDeclaration) {
           pendingAttackDeclaration = null;
-          if ((!combatTabs.hidden || window.matchMedia('(max-width: 640px)').matches) && activeAttackFor(action.seat)?.stage === 'declared') {
+          if (activeAttackFor(action.seat)?.stage === 'declared') {
             openAttackDice(action.seat);
           }
           roomBoard?.render();

@@ -1011,6 +1011,8 @@
     }
     if (type === 'draw-ai') {
       if (turnAiAction || state.projection?.aiPending) return;
+      const guidedDraw = button.dataset.guidedDraw;
+      if (guidedDraw && (!state.supportsGuidedAiDraw || !state.deckRevision)) return;
       const apostle = state.board?.apostle;
       if (!state.deckRevision || ['DEMIDJINN', 'TITAN_X'].includes(apostle)) {
         if (projectionAction) { say('牌堆正在同步，请稍后再揭示 AI。'); return; }
@@ -1024,7 +1026,8 @@
       turnAiAction = crypto.randomUUID();
       renderTurn();
       say('正在揭示 AI…');
-      send({ id: turnAiAction, type: 'ai-request' });
+      send({ id: turnAiAction, type: 'ai-request',
+        ...(guidedDraw && { guidedDraw, deckRevision: Number(button.dataset.deckRevision) }) });
       return;
     }
     send({ id: crypto.randomUUID(), type, round: state.round, phase: state.turn?.phase ?? null,
@@ -1119,7 +1122,10 @@
         + '<span>' + escape(hero.name) + '<small>' + (dead ? '死亡' : current ? '行动中' : acted ? '已结束' : '待行动')
         + '</small></span>' + actions + '</li>';
     }).join('');
-    const drawAi = () => action('draw-ai', '抽取 AI', turnAiAction || !shouldDrawAi ? ' disabled' : '');
+    const canGuideDraw = state.supportsGuidedAiDraw && state.deckRevision && shouldDrawAi;
+    const drawAi = (label = '抽取 AI', guidedDraw) => action('draw-ai', label,
+      (guidedDraw ? ' data-guided-draw="' + guidedDraw + '" data-deck-revision="' + state.deckRevision + '"' : '')
+      + (turnAiAction || !shouldDrawAi ? ' disabled' : ''));
     const guideAction = (value, label) => action('ai-guide', label, ' data-value="' + value + '"'
       + (aiGuide.resolvesMovement(value) && turn.aiMovement?.pending ? ' disabled' : ''));
     let controls = '';
@@ -1134,7 +1140,12 @@
     let route;
     let cueText = '';
     if (guideAvailable) {
-      if (!step && host) controls = guideAction('begin', '开始逐步结算');
+      if (!step && host) {
+        if (canGuideDraw) {
+          guidance = '<p>' + aiGuide.steps.start[1] + '</p>';
+          controls = drawAi('开始效果已处理，揭示 AI', 'begin');
+        } else controls = guideAction('begin', '开始逐步结算');
+      }
       if (step) {
         const [title, detail] = aiGuide.steps[step];
         const projection = state.projection;
@@ -1214,8 +1225,7 @@
         if (host) {
           if (step === 'start' || step === 'draw') {
             if (projection?.aiPending) controls = guideAction('start', '确认已揭示');
-            else controls = action('draw-ai', step === 'start' ? '开始效果已处理，抽取 AI' : '抽取 AI',
-              turnAiAction || !shouldDrawAi ? ' disabled' : '');
+            else controls = drawAi(step === 'start' ? '开始效果已处理，抽取 AI' : '抽取 AI');
             if (!shouldDrawAi && !projection?.aiPending) guidance += '<p>请先由房主在 AIBP 同步牌堆。</p>';
           } else if (step === 'resolve') {
             if (projection?.aiPending && state.deckRevision && current?.src) {
@@ -1223,7 +1233,7 @@
             } else if (!projection?.aiPending) controls = guideAction('resolve', '牌面已处理');
           } else if (step === 'hope-resolve' || step === 'signature-resolve') controls = guideAction(step, '招牌技已结算');
           else if (!targeting) {
-            if (step === 'other') controls = guideAction('extra', '结算额外 AI');
+            if (step === 'other') controls = canGuideDraw ? drawAi('揭示额外 AI', 'extra') : guideAction('extra', '结算额外 AI');
             if (step === 'other' && hope) controls += guideAction('hope', '希望终结 · 执行招牌技');
             else controls += action('turn-phase', '结束骇物轮次', ' data-value="titans"');
           }

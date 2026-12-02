@@ -202,7 +202,7 @@ const undoableTurnActions = new Set([
 
 export function captureTurnUndo(room, actor, action) {
   if (actor.role !== 'host' || !undoableTurnActions.has(action.type)) return null;
-  if (action.type === 'ai-request' && !room.turn?.aiGuide) return null;
+  if (action.type === 'ai-request' && !room.turn?.aiGuide && action.guidedDraw !== 'begin') return null;
   const fields = ['turn', 'board'];
   if (action.type === 'ai-request' || action.type === 'ai-guide-discard') fields.push('battleDeck', 'projection');
   if (action.type === 'turn-take') fields.push('secondAbility');

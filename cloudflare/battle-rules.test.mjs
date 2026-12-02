@@ -372,6 +372,87 @@ test('导航揭示 AI 使用 Worker 当前牌堆，重试不会多抽牌', () =>
   assert.equal(r.battleDeck.operation, 'first');
 });
 
+test('合并揭示仅接受当前轮次与牌堆，重发、异端并发及撤回均只结算一次', () => {
+  const r = room();
+  r.revision = 0;
+  const apostle = 'HERMESIAN_PURSUER';
+  r.board = api.setupRoomBoard({ apostle, level: 1 }, 2);
+  r.turn = { phase: 'apostle', seat: null, finished: [] };
+  const card = index => ({ level: 'I', index, _room: { face: {
+    src: 'ps/' + apostle + '/AI' + index + '.jpg', label: 'AI ' + index,
+  } } });
+  const pile = deck => ({ deck, discard: [], removed: [], supply: {} });
+  r.battleDeck = api.prepareRoomDeck({ apostle, AI: pile([card(1), card(2)]),
+    BP: pile([]), lastRevealed: {}, tokens: [] }, apostle);
+  r.projection = api.roomDeckProjection(r.battleDeck, {});
+
+  // Only the action ID store is in memory. Use the same transactional action path as HTTP and WebSocket.
+  const ids = new Set();
+  const server = Object.assign(Object.create(BattleRoom.prototype), {
+    save: () => {},
+    ctx: { getWebSockets: () => [], storage: { transactionSync: write => write() } },
+    sql: { exec(query, id) {
+      if (query.startsWith('INSERT INTO actions')) ids.add(id);
+      return { toArray: () => query.startsWith('SELECT 1') && ids.has(id) ? [{}] : [] };
+    } },
+  });
+  const submit = (action, actor = host) => server.action(r, actor, action, []);
+  const guided = guidedDraw => ({ id: crypto.randomUUID(), type: 'ai-request', expectedRound: 1,
+    deckRevision: r.battleDeck.revision, guidedDraw });
+  const changed = /步骤或牌堆已变化/;
+  const begin = guided('begin');
+  assert.equal(server.view(r, host).room.supportsGuidedAiDraw, true);
+  assert.throws(() => submit(begin, player), /只有房主/);
+  assert.throws(() => submit(begin, { role: 'viewer' }), /只能查看/);
+  assert.throws(() => submit({ ...begin, expectedRound: 2 }), /轮次已更新/);
+  assert.throws(() => submit({ ...begin, expectedRound: undefined }), changed);
+  assert.throws(() => submit(guided('extra')), changed);
+  assert.throws(() => submit(guided('start')), changed);
+  r.turn.responseWindow = { id: 'response' };
+  assert.throws(() => submit(begin), /响应窗口/);
+  delete r.turn.responseWindow;
+  r.turn.bonusAttack = { id: 'bonus' };
+  assert.throws(() => submit(begin), /奖励攻击/);
+  delete r.turn.bonusAttack;
+  const initialTurn = structuredClone(r.turn);
+  const initialDeck = structuredClone(r.battleDeck.data);
+  for (const step of ['begin', 'extra']) {
+    if (step === 'extra') {
+      // Cases saved by the previous guide version also use the 'end' alias for 'other'.
+      r.turn.aiGuide = 'end';
+      r.turn.aiTarget = 0;
+    }
+    const draw = guided(step);
+    const previousTurn = structuredClone(r.turn);
+    const revision = r.revision;
+    const history = r.activity?.length || 0;
+    const result = submit(draw).room;
+    assert.equal(result.turn.aiGuide, 'target');
+    assert.equal(result.turn.aiTarget, undefined);
+    assert.equal(result.projection.ai.label, 'AI 1');
+    assert.equal(result.deckRevision, draw.deckRevision + 1);
+    assert.equal(result.canUndoTurn, true);
+    assert.equal(result.activity.length, history + 1);
+    assert.equal(result.activity[0].label, draw.guidedDraw === 'begin' ? '揭示 AI' : '揭示额外 AI');
+    assert.equal(submit(draw).room.revision, revision + 1);
+    assert.throws(() => submit({ ...draw, id: crypto.randomUUID() }), changed);
+    assert.equal(r.activity.length, history + 1);
+    submit({ type: 'turn-undo', revision: r.revision, id: crypto.randomUUID() });
+    assert.deepEqual(r.battleDeck.data, initialDeck);
+    assert.deepEqual(r.turn, previousTurn);
+    assert.equal(r.projection.aiPending, false);
+    assert.throws(() => submit({ ...draw, id: crypto.randomUUID() }), changed);
+    assert.equal(submit(draw).room.projection.aiPending, false);
+  }
+
+  r.turn = initialTurn;
+  const legacy = submit({ type: 'ai-request', id: crypto.randomUUID() }).room;
+  assert.equal(legacy.turn.aiGuide, undefined);
+  assert.equal(legacy.projection.aiPending, true);
+  assert.equal(legacy.canUndoTurn, false);
+  assert.throws(() => submit(guided('begin')), changed);
+});
+
 test('卡牌增量按客户端版本发送，只有房主收到完整牌堆', () => {
   const r = room();
   r.revision = 0;

@@ -204,6 +204,7 @@ function recordBattleActivity(room, actor, body, previousProjection) {
     }
   } else if (body.type === 'ai-request') {
     if (previousProjection?.aiPending || !projection?.aiPending) return;
+    if (body.guidedDraw === 'extra') label = '揭示额外 AI';
     detail = projection.ai?.label;
   } else if (body.type === 'bp-request') {
     if (previousProjection?.bpPending || !projection?.bpPending) return;
@@ -413,7 +414,7 @@ export class BattleRoom extends DurableObject {
 
   view(room, actor) {
     const { secrets, trauma, squad, owner, battleStats, battleDeck, bpRequest, turnUndo, ...state } = room;
-    return { ok: true, room: { ...state, canUndoTurn: actor.role === 'host' && canUndoTurn(room), heroes: room.heroes.map(hero => ({ ...hero, gear: hero.gear.map(item => ({
+    return { ok: true, room: { ...state, supportsGuidedAiDraw: true, canUndoTurn: actor.role === 'host' && canUndoTurn(room), heroes: room.heroes.map(hero => ({ ...hero, gear: hero.gear.map(item => ({
       ...item, category: roomGearCategory(item.id),
     })) })), priorityTarget: priorityTarget(room), trauma: traumaView(room, actor),
       ...(battleDeck && { deckRevision: battleDeck.revision, bpSeat: battleDeck.bpSeat ?? null }),
@@ -770,15 +771,27 @@ export class BattleRoom extends DurableObject {
     if (body.type === 'ai-request') {
       if (actor.role !== 'host') reject('只有房主可以揭示 AI。', 403);
       if (room.turn?.phase !== 'apostle') reject('请在骇物轮次揭示 AI。', 409);
-      if (room.turn.aiGuide && !['start', 'draw'].includes(room.turn.aiGuide)) reject('请按当前骇物步骤结算。', 409);
       const deck = room.battleDeck;
       if (!deck) reject('请先在 AIBP 初始化骇物牌堆。', 409);
       if (['DEMIDJINN', 'TITAN_X'].includes(deck.data.apostle)) reject('这只骇物要在 AIBP 按特殊规则揭示 AI。', 409);
+      const guided = body.guidedDraw !== undefined;
+      if (guided) {
+        const step = aiGuide.stepFor(room.turn.aiGuide);
+        const validStep = (body.guidedDraw === 'begin' && !step) || (body.guidedDraw === 'extra' && step === 'other');
+        if (!validStep || body.expectedRound !== room.round || body.deckRevision !== deck.revision
+            || !aiGuide.bosses.includes(room.board?.apostle) || room.board.apostle !== deck.data.apostle
+            || room.projection?.aiPending || deck.data.AI.pending) {
+          reject('骇物步骤或牌堆已变化，请核对后再揭示 AI。', 409);
+        }
+      } else if (room.turn.aiGuide && !['start', 'draw'].includes(room.turn.aiGuide)) {
+        reject('请按当前骇物步骤结算。', 409);
+      }
       if (revealRoomAi(deck, randomInt)) {
         deck.revision++;
         deck.operation = body.id;
         room.projection = roomDeckProjection(deck, room.projection);
-        if (room.turn.aiGuide) room.turn.aiGuide = 'target';
+        if (guided || room.turn.aiGuide) room.turn.aiGuide = 'target';
+        if (guided) delete room.turn.aiTarget;
       }
       return;
     }

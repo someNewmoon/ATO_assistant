@@ -89,7 +89,18 @@ button,.squad-action{cursor:pointer}button:disabled{opacity:.52;cursor:default}.
   background: var(--folio-inset);
   color: var(--folio-ink);
 }
-.squad-player-kit [type=submit] { position:sticky; bottom:.7rem; z-index:1; }
+.squad-kit-actions { display:grid; gap:.4rem; position:sticky; bottom:max(.5rem,env(safe-area-inset-bottom)); z-index:1; }
+.squad-kit-actions [type=button] { display:none; }
+@media (max-width:700px) {
+  .squad-kit-actions {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    padding:.35rem; border:1px solid var(--folio-rule);
+    background:var(--folio-sheet); box-shadow:0 2px 5px #24190f35;
+  }
+  .squad-kit-actions button { min-width:0; min-height:44px; padding-inline:.3rem; }
+  .squad-kit-actions [type=button] { display:block; border-color:var(--folio-edge); background:var(--folio-inset); color:var(--folio-ink); }
+  .squad-kit-actions [aria-pressed=true] { border-color:var(--folio-rule); box-shadow:inset 0 -2px var(--folio-rule); }
+}
 
 .squad-head h1, .squad-stack > h2, .squad-panel > h2, .squad-roster > summary {
   color: var(--folio-label);

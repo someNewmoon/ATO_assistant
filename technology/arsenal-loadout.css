@@ -232,3 +232,31 @@
   .loadout-folio > .arsenal-player-identity { padding: 12px; gap: 10px; }
   .loadout-folio .folio-counter { padding: 3px 5px; gap: 3px; }
 }
+.loadout-folio .folio-stock-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:auto; }
+.loadout-folio .folio-stock-actions .tool-btn { flex:1 1 auto; min-height:32px; margin:0; padding:3px 6px; }
+dialog.loadout-compare {
+  position:fixed; inset:0; margin:auto; width:min(39rem, calc(100% - 20px)); max-height:calc(100dvh - 26px);
+  box-sizing:border-box; padding:0; border:3px double var(--folio-rule); color:var(--folio-ink);
+  background:var(--folio-sheet); box-shadow:0 18px 56px #21180dad;
+}
+.loadout-compare::backdrop { background:#1915129e; }
+.loadout-compare > header, .loadout-compare > footer {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 14px;
+}
+.loadout-compare > header { color:var(--folio-on-dark); background:repeating-linear-gradient(119deg,transparent 0 4px,#ddd2a00a 4px 5px),var(--folio-nav); border-bottom:3px double var(--folio-rule); }
+.loadout-compare h3, .loadout-compare h4, .loadout-compare figure, .loadout-compare p { margin:0; }
+.loadout-compare h3 { font:700 1.3rem var(--folio-serif); color:inherit; }
+.loadout-compare .folio-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.loadout-compare .folio-pair section { display:grid; align-content:start; gap:7px; min-width:0; padding:12px; }
+.loadout-compare .folio-pair section + section { border-inline-start:1px solid var(--folio-rule); background:var(--folio-inset); }
+.loadout-compare .folio-pair h4 { color:var(--folio-label); padding-bottom:5px; border-bottom:1px solid var(--folio-edge); }
+.loadout-compare figure > img { display:block; width:100%; height:clamp(110px,28dvh,235px); object-fit:contain; margin-bottom:7px; }
+.loadout-compare figcaption { display:grid; gap:4px; line-height:1.45; overflow-wrap:anywhere; }
+.loadout-compare figcaption small { color:var(--folio-muted); }
+.loadout-compare .folio-pair select { width:100%; min-width:0; }
+.loadout-compare > footer { justify-content:flex-end; border-top:1px solid var(--folio-rule); }
+.loadout-folio dialog.loadout-compare button[data-replace-gear] { background:var(--folio-action); color:var(--folio-on-dark); border-color:var(--folio-action); }
+@supports (grid-template-rows:subgrid) {
+  .loadout-compare .folio-pair section { grid-row:1/span 3; grid-template-rows:subgrid; }
+  .loadout-compare :is([data-current-card],[data-candidate-card]) { grid-row:3; }
+}

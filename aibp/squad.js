@@ -132,7 +132,7 @@
     const focus = document.activeElement;
     return {
       selected, search: form.querySelector('[data-kit-search]').value,
-      selectedOnly: form.elements.selectedOnly.checked, revealedGear: form.dataset.revealedGear || '',
+      reviewScroll: form.dataset.reviewScroll, selectedOnly: form.elements.selectedOnly.checked, revealedGear: form.dataset.revealedGear || '',
       titanId: form.elements.titanId.value, panelId: form.elements.titanPanelId.value,
       focusName: form.contains(focus) ? focus.name : '',
     };
@@ -166,20 +166,21 @@
     const memories = hero.mnemos.map(item => '<figure data-prep-memory="' + e(item.id) + '"><img alt="" loading="lazy" hidden>'
       + '<figcaption>' + e(item.name) + '</figcaption></figure>').join('');
     return '<section class="squad-panel squad-player-kit"><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装')
-      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
+      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-review-scroll="' + e(draft?.reviewScroll || '') + '" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
       + '"><div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
       + '<label data-titan-panel>梦行者面板 <select name="titanPanelId"><option value="">默认</option>' + panels + '</select></label>'
       + '</div><img data-prep-titan alt="" hidden></div>'
       + (memories ? '<section><h3>旧忆</h3><div class="squad-reference-cards">' + memories + '</div></section>' : '')
       + '<section data-prep-patterns hidden><h3>样式卡牌</h3><div class="squad-reference-cards"></div></section>'
-      + '<section><h3>装备 <span class="squad-sub" data-equipped-count></span></h3>'
+      + '<section><h3 tabindex="-1" data-kit-heading>装备 <span class="squad-sub" data-equipped-count></span></h3>'
       + (missing ? '<p class="squad-sub">原配装有 ' + missing + ' 件装备库存为零。保存时会卸下这些装备。</p>' : '')
       + '<label class="squad-choice"><input type="checkbox" name="selectedOnly"' + (draft?.selectedOnly ? ' checked' : '') + '><span>只看已选</span></label>'
       + '<label>搜索装备<input type="search" name="gearSearch" data-kit-search value="' + e(draft?.search || '') + '" placeholder="按名称或编号查找"></label>'
       + gear + '<p class="squad-sub" data-kit-empty role="status" hidden></p></section>'
       + '<div class="squad-stock-warning" data-stock-warning hidden><p id="kitStockMessage" role="status"></p>'
       + '<button type="button" data-locate-stock aria-describedby="kitStockMessage">定位装备</button></div>'
-      + '<button type="submit">保存配装</button></form></section>';
+      + '<div class="squad-kit-actions"><button type="button" data-jump-search>搜索装备</button>'
+      + '<button type="button" data-review-kit></button><button type="submit">保存配装</button></div></form></section>';
   }
 
   function updatePrepStock() {
@@ -407,6 +408,9 @@
       group.hidden = !cards.some(card => !card.hidden);
     }
     form.querySelector('[data-equipped-count]').textContent = '已选择 ' + kinds + ' 种 · ' + units + ' 件';
+    const review = form.querySelector('[data-review-kit]');
+    review.textContent = selectedOnly ? '返回列表' : '已选 ' + units + ' 件';
+    review.setAttribute('aria-pressed', String(selectedOnly));
     const empty = form.querySelector('[data-kit-empty]');
     empty.hidden = shown > 0;
     if (!shown) empty.textContent = selectedOnly ? '尚未选择装备。' : query ? '没有匹配的装备。' : '军械库暂无装备。';
@@ -477,11 +481,36 @@
     if (event.target.matches('[data-gear-count]')) updatePrepStock();
   });
   content.addEventListener('change', event => {
-    if (event.target.name === 'selectedOnly') delete event.target.form.dataset.revealedGear;
+    if (event.target.name === 'selectedOnly') {
+      delete event.target.form.dataset.revealedGear;
+      delete event.target.form.dataset.reviewScroll;
+    }
     syncFields();
     updatePrepStock();
   });
   content.addEventListener('click', event => {
+    const shortcut = event.target.closest('[data-jump-search], [data-review-kit]');
+    if (shortcut) {
+      const form = shortcut.form;
+      const toggle = form.elements.selectedOnly;
+      const search = form.querySelector('[data-kit-search]');
+      const searching = shortcut.hasAttribute('data-jump-search');
+      const enteringReview = !searching && !toggle.checked;
+      if (enteringReview) form.dataset.reviewScroll = String(window.scrollY);
+      toggle.checked = enteringReview;
+      delete form.dataset.revealedGear;
+      filterPrepGear(form);
+      if (searching || enteringReview) {
+        const target = searching ? search : form.querySelector('[data-kit-heading]');
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center' });
+        if (searching) delete form.dataset.reviewScroll;
+      } else if (form.dataset.reviewScroll) {
+        window.scrollTo({ top: Number(form.dataset.reviewScroll), behavior: 'instant' });
+        delete form.dataset.reviewScroll;
+      }
+      return;
+    }
     const locate = event.target.closest('[data-locate-stock]');
     if (locate) {
       const form = locate.form;

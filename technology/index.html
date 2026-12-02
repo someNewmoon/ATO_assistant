@@ -1092,7 +1092,7 @@ button.gear-group-name:hover {
 <link rel="stylesheet" href="editorial.css?v=20261125-technology-tabs">
 <link rel="stylesheet" href="tech-tree.css?v=20261125-module-folio">
 <link rel="stylesheet" href="arsenal.css?v=20261202-inventory">
-<link rel="stylesheet" href="arsenal-loadout.css?v=20261127-titan-fitting">
+<link rel="stylesheet" href="arsenal-loadout.css?v=20261202-compare">
 <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
 <link rel="stylesheet" href="../hero/battle-roster.css">
 <link rel="stylesheet" href="../assets/card-art.css?v=20261017-corners1">
@@ -2449,6 +2449,11 @@ function editArsenalLoadout(heroId, catalog) {
       + '" aria-label="放大' + esc(name) + '"><img src="' + esc(art) + '" alt="" loading="lazy"></button>' : '';
   }
 
+  function freeUnits(item) {
+    const reserved = (holdersByGear.get(item.gearId) || []).reduce((sum, holder) => sum + holder.count, 0);
+    return Math.max(0, item.quantity - reserved - (draft.gear[item.gearId] || 0));
+  }
+
   function renderGearChoices() {
     const needle = query.value.trim().toLowerCase();
     const groups = stockGroups.filter(group => !category || category === group.key);
@@ -2456,13 +2461,15 @@ function editArsenalLoadout(heroId, catalog) {
       const cards = group.items.filter(item => item.searchText.includes(needle)).map(item => {
         const id = item.gearId;
         const holders = holdersByGear.get(id) || [];
-        const free = item.quantity - holders.reduce((sum, holder) => sum + holder.count, 0) - (draft.gear[id] || 0);
+        const free = freeUnits(item);
         if (availableOnly.checked && free <= 0) return '';
         return '<article class="arsenal-kit-card">' + loadoutArt(id, item.name) + '<strong>' + esc(item.name) + '</strong>'
           + '<small>剩余 ' + Math.max(0, free) + ' / 库存 ' + item.quantity + '</small>'
           + (holders.length ? '<span class="arsenal-gear-owners">' + avatars(holders) + '</span>' : '')
+          + '<div class="folio-stock-actions"><button type="button" class="tool-btn" data-compare-gear="' + esc(id)
+          + '" aria-label="对比' + esc(item.name) + '">对比</button>'
           + '<button type="button" class="tool-btn" data-add-loadout-gear="' + esc(id) + '" aria-label="分配一件' + esc(item.name) + '"'
-          + (free > 0 ? '' : ' disabled') + '>＋ 分配</button></article>';
+          + (free > 0 ? '' : ' disabled') + '>＋ 分配</button></div></article>';
       }).join('');
       return cards ? '<section><h4>' + esc(group.label) + '</h4><div class="arsenal-kit-grid">' + cards + '</div></section>' : '';
     }).join('') || '<p class="folio-gear-empty">没有符合筛选条件的装备。</p>';
@@ -2550,7 +2557,76 @@ function editArsenalLoadout(heroId, catalog) {
     renderTitans();
     renderAssignedGear();
   });
+  function compareGear(candidate) {
+    const id = candidate.gearId;
+    const group = fitting.part(candidate.part.key);
+    const current = Object.keys(draft.gear).filter(key => draft.gear[key] > 0 && fitting.part(gearPart(key).key) === group);
+    const sheet = document.createElement('dialog');
+    sheet.className = 'loadout-compare';
+    sheet.setAttribute('aria-labelledby', 'loadoutCompareTitle');
+    sheet.innerHTML = `<header><h3 id="loadoutCompareTitle">装备对比</h3><button type="button" class="tool-btn" data-dismiss>关闭</button></header>
+      <div class="folio-pair">
+        <section><h4>当前配装</h4>
+          ${current.length > 1 ? `<select aria-label="选择对比的已配装备">${current.map(key => `<option value="${esc(key)}">${esc(getGearName(key))} ×${draft.gear[key]}</option>`).join('')}</select>` : ''}
+          <div data-current-card></div></section>
+        <section><h4>候选装备</h4><div data-candidate-card></div></section>
+      </div>
+      <footer>
+        <button type="button" class="tool-btn" data-add-candidate>追加一件</button>
+        <button type="button" class="tool-btn" data-replace-gear>替换一件</button>
+      </footer>`;
+    dialog.append(sheet);
+    const picker = sheet.querySelector('select');
+    let selected = current.find(key => key !== id) || current[0];
+    if (picker) picker.value = selected;
+    function card(key, caption) {
+      const art = gearImageSrc(key);
+      return '<figure>' + (art ? '<img src="' + esc(art) + '" alt="">' : '')
+        + '<figcaption><strong>' + esc(getGearName(key)) + '</strong><small>' + esc(gearPart(key).label)
+        + ' · ' + esc(key) + '</small><p>' + esc(caption) + '</p></figcaption></figure>';
+    }
+    const add = sheet.querySelector('[data-add-candidate]');
+    const replace = sheet.querySelector('[data-replace-gear]');
+    function renderComparison() {
+      sheet.querySelector('[data-current-card]').innerHTML = selected
+        ? card(selected, '草稿已配 ' + draft.gear[selected] + ' 件') : '<p>该分类尚未配装</p>';
+      const free = freeUnits(candidate);
+      sheet.querySelector('[data-candidate-card]').innerHTML = card(id,
+        '已配 ' + (draft.gear[id] || 0) + ' · 可追加 ' + free + ' / 库存 ' + candidate.quantity);
+      add.disabled = free < 1;
+      replace.hidden = !selected || selected === id;
+      replace.disabled = free < 1;
+    }
+    picker?.addEventListener('change', () => { selected = picker.value; renderComparison(); });
+    sheet.querySelector('[data-dismiss]').onclick = () => sheet.close();
+    function stage(replacing) {
+      if (freeUnits(candidate) < 1 || (replacing && (!draft.gear[selected] || selected === id))) return;
+      if (replacing) {
+        draft.gear[selected] -= 1;
+        if (!draft.gear[selected]) delete draft.gear[selected];
+      }
+      draft.gear[id] = (draft.gear[id] || 0) + 1;
+      sheet.close();
+      renderAssignedGear();
+    }
+    add.onclick = () => stage(false);
+    replace.onclick = () => stage(true);
+    sheet.addEventListener('close', () => {
+      sheet.remove();
+      const trigger = choices.querySelector('[data-compare-gear="' + CSS.escape(id) + '"]');
+      (trigger || query).focus({ preventScroll: true });
+    }, { once: true });
+    renderComparison();
+    sheet.showModal();
+  }
+
   choices.addEventListener('click', event => {
+    const compare = event.target.closest('[data-compare-gear]');
+    if (compare) {
+      const item = catalog.find(item => item.gearId === compare.dataset.compareGear);
+      if (item) compareGear(item);
+      return;
+    }
     const button = event.target.closest('[data-add-loadout-gear]');
     if (!button || button.disabled) return;
     const { addLoadoutGear: id } = button.dataset;

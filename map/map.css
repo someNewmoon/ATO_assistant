@@ -133,3 +133,10 @@ body.second-screen-map .chart-register { display: none; }
   .chart-register label { margin-inline-start: 0; }
   .chart-register select { min-height: 40px; }
 }
+.chart-register label { white-space: nowrap; }
+.chart-tools-toggle:not([hidden]) { margin-block: 5px; min-height: 40px; }
+.chart-tools-toggle[hidden], #chartMapTools[hidden] { display: none !important; }
+.tile-card:not(.explored,.revealed-unexplored) .tile-image::after {
+  content: ""; pointer-events: none; position: absolute; inset: 0;
+  background: url("../assets/argo-bronze/grain.svg"); opacity: .48;
+}

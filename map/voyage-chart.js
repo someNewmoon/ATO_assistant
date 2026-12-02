@@ -4,6 +4,20 @@
   const chart = document.querySelector('#voyageChart');
   if (!chart) return;
   const select = chart.querySelector('select');
+  const toolsToggle = document.querySelector('.chart-tools-toggle');
+  const toolsPanel = document.querySelector('#chartMapTools');
+  const narrowScreen = window.matchMedia('(max-width: 640px)');
+  let toolsOpen = false;
+  function syncTools() {
+    const compact = narrowScreen.matches && !document.body.classList.contains('second-screen-map');
+    toolsToggle.hidden = !compact;
+    toolsPanel.hidden = compact && !toolsOpen;
+    toolsToggle.setAttribute('aria-expanded', String(!toolsPanel.hidden));
+    toolsToggle.textContent = toolsOpen ? '收起地图工具' : '展开地图工具';
+  }
+  toolsToggle.addEventListener('click', () => { toolsOpen = !toolsOpen; syncTools(); });
+  narrowScreen.addEventListener('change', syncTools);
+  syncTools();
   const grid = document.querySelector('#tileGrid');
   const helm = chart.querySelector('[data-chart-ship]');
   const log = chart.querySelector('[data-chart-last]');

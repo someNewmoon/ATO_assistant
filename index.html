@@ -10079,6 +10079,15 @@
           badge.textContent = marker;
           cell.appendChild(badge);
         }
+        if (faceUp && tile.id === mapState.latestRevealedTile) {
+          const stamp = document.createElement("span");
+          const day = mapState.exploredDays?.[tile.id];
+          stamp.className = "mini-chart-stamp";
+          stamp.textContent = /^\d+$/.test(String(day ?? "")) ? "D" + day : "新";
+          stamp.title = "最新揭示" + (stamp.textContent === "新" ? "" : " · 第 " + day + " 日");
+          cell.append(stamp);
+          cell.title += " · " + stamp.title;
+        }
         board.appendChild(cell);
         if (tile.id === currentId) requestAnimationFrame(() => {
           if (!scroll.isConnected) return;

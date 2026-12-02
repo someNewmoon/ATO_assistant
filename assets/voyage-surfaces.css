@@ -61,3 +61,13 @@
     body.art-module-shell:has(.apostle-header) .apostle-header { margin-inline-start: 0; }
   }
 }
+@media screen {
+  #appShell .campaign-mini-tile .mini-chart-stamp {
+    position: absolute; inset: 2px 2px auto auto; width: auto; height: auto;
+    color: #573922; background: #f2dfb8; border: 2px double #8c6744;
+    border-radius: 50%; padding: 0 2px; font: bold 9px/1.25 Georgia, serif; pointer-events: none;
+  }
+  @media (max-width: 640px) {
+    body.art-module-shell:has(.reader-head) .reader { margin-inline-start: 0; }
+  }
+}

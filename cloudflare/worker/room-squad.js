@@ -141,7 +141,7 @@ function cleanStory(raw) {
   return story;
 }
 
-function refreshCombatKit(room) {
+function refreshCombatKit(room, campaignStats) {
   const { stock, gearNames } = room.squad;
   for (const hero of room.heroes) {
     const kit = inventory.normalizeLoadout(stock.loadouts[hero.id]);
@@ -153,7 +153,18 @@ function refreshCombatKit(room) {
     } : null;
     delete hero.patternCards;
     hero.gear = Object.entries(kit.gear).map(([id, count]) => ({ id, name: gearNames[id] || id, count, used: 0 }));
-    hero.stats = { ...squadStats(hero.storyStats) };
+    const values = squadStats(hero.storyStats);
+    if (campaignStats && Object.hasOwn(campaignStats, hero.id)) {
+      const latest = squadStats(campaignStats[hero.id]);
+      const baseline = room.squad.campaignStats?.[hero.id];
+      for (const key of Object.keys(values)) {
+        // An unchanged campaign value must not undo a squad edit or the previous battle reset.
+        if (baseline ? baseline[key] !== latest[key] : !room.squad.battleNumber) values[key] = latest[key];
+      }
+      (room.squad.campaignStats ||= {})[hero.id] = latest;
+    }
+    hero.storyStats = values;
+    hero.stats = { ...values };
     delete hero.markers;
     delete hero.statusCards;
     delete hero.impaled;
@@ -255,7 +266,7 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
     if (savedTrauma) squad.cycle = savedTrauma.cycle;
     const trauma = createTrauma(squad.cycle, body.tutorial === true && squad.cycle === 'c1', randomInt, savedTrauma?.configuration);
     if (latestBattleRoll(room)) squad.lastBattleRoll = latestBattleRoll(room);
-    refreshCombatKit(room);
+    refreshCombatKit(room, savedTrauma?.storyStats);
     room.priorityTarget = priorityTarget({ heroes: room.heroes });
     room.activity = [];
     delete room.battleStats;

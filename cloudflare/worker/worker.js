@@ -169,7 +169,7 @@ export class CampaignAccount extends DurableObject {
         const campaign = this.loadCampaign();
         const cycle = this.traumaCycle(campaign, profile);
         return response({ cycle, configuration: normalizeTraumaConfig(savedTraumaConfig(campaign, profile, cycle), cycle),
-          campaignStock: squadCampaignStock(campaign, profile) });
+          campaignStock: squadCampaignStock(campaign, profile), storyStats: squadHeroStats(campaign, profile) });
       }
       if (authActions.has(action)) return await this.authenticate(request, url, action, user);
       const token = tokenFrom(request);

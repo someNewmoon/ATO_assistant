@@ -67,6 +67,7 @@ test('桌战新开远程席位取所选英雄当前存档的初始三曲盘', as
   const open = (hero, config) => api.createBattleRoom(env, campaign, { heroIds: [hero], ...config });
   assert.deepEqual((await open('h1', table)).heroes[0].stats, { rage: 4, fate: 2, danger: 6 });
   assert.deepEqual((await open('h2', table)).heroes[0].stats, { rage: 0, fate: 0, danger: 0 });
+  assert.deepEqual((await open('h1', {})).heroes[0].stats, { rage: 4, fate: 2, danger: 6 });
   const squad = await open('h1', { squad: true });
   assert.deepEqual(squad.heroes[0].stats, { rage: 0, fate: 0, danger: 0 });
   assert.deepEqual(squad.heroes[0].storyStats, { rage: 4, fate: 2, danger: 6 });
@@ -344,6 +345,18 @@ test('从备战开始下一场：重置战斗状态，保留剧情三曲盘', ()
   assert.deepEqual(r.heroes[0].stats, { danger: 2, rage: 3, fate: 4 });
   assert.equal(r.trauma.highestDanger, 0); assert.equal(r.trauma.drawn.length, 0);
   assert.deepEqual(r.heroes[0].storyStats, { danger: 2, rage: 3, fate: 4 });
+});
+
+test('开战逐项读取绑定存档中的新值，保留备战修改与上场清零', () => {
+  const r = room();
+  const previous = { rage: 3, fate: 1, danger: 5 };
+  r.squad = { phase: 'prep', battleNumber: 1, cycle: 'c1', stock: { loadouts: {}, titans: [] },
+    gearNames: {}, campaignStats: { h0: previous } };
+  r.heroes[0].storyStats = { rage: 0, fate: 2, danger: 0 };
+  applySquad(r, host, { type: 'squad-start', battleNumber: 1, board: { apostle: 'HEKATON', level: 1 } },
+    random, { cycle: 'c1', storyStats: { h0: { ...previous, danger: 7 } } });
+  assert.deepEqual(r.heroes[0].stats, { rage: 0, fate: 2, danger: 7 });
+  assert.equal(r.heroes[1].stats.danger, 0);
 });
 
 test('战斗结算清零三曲盘和临时状态，并保留损伤、投掷与阵亡记录', () => {

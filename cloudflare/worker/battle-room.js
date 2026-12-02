@@ -73,8 +73,8 @@ export function squadAbilityOptions(campaign) {
   return { limit, reserveLimit, cards };
 }
 
-export function squadHeroStats(campaign) {
-  return Object.fromEntries(heroCatalog.activeHeroes(campaign).map(hero => [hero.id, hero.triskelion || {}]));
+export function squadHeroStats(campaign, profile) {
+  return Object.fromEntries(heroCatalog.activeHeroes(campaign, profile).map(hero => [hero.id, squadStats(hero.triskelion)]));
 }
 
 export function squadCampaignStock(campaign, profile = battleConfig.profileId(campaign)) {
@@ -121,7 +121,7 @@ export async function createBattleRoom(env, campaign, payload, owner) {
       } : null,
       gear: Object.entries(kit.gear).map(([id, count]) => ({ id, name: equipmentName(id), count, used: 0 })),
       mnemos,
-      stats: tableBoss ? squadStats(hero.triskelion) : { danger: 0, rage: 0, fate: 0 },
+      stats: payload.squad === true ? squadStats() : squadStats(hero.triskelion),
       ...(payload.squad === true && { storyStats: squadStats(hero.triskelion) }),
       condition: 'standing', player: '',
     };
@@ -142,6 +142,7 @@ export async function createBattleRoom(env, campaign, payload, owner) {
   if (squad) {
     const { limit, reserveLimit, cards } = availableAbilities;
     squad.abilityOptions = { limit, reserveLimit, cards };
+    squad.campaignStats = Object.fromEntries(heroes.map(hero => [hero.id, hero.storyStats]));
   }
   const id = crypto.randomUUID().replaceAll('-', '');
   return env.BATTLE_ROOMS.getByName(id).fetch('https://battle-room.internal/create', {

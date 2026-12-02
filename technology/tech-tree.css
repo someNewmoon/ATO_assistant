@@ -52,3 +52,107 @@ body[data-theme-module="technology"] .tree-wrap.tech-canvas { position: absolute
 @media (prefers-reduced-motion: reduce) { .tech-module.newly-discovered { animation: none; } }
 @media (max-width: 980px) { .viewport.tech-tree-view { padding: 8px 20px 24px; } }
 @media (max-width: 600px) { .tech-board-toolbar { align-items: flex-start; } .tech-module { scroll-margin-top: 110px; } }
+
+/* A catalogue binding above deck and a hammered weapon plate below it. */
+#treeWrap .tech-module[data-research-kind]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: var(--node-height);
+  background: url("research-scroll.svg") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+#treeWrap .tech-module[data-research-kind="armory"]::before {
+  background-image: url("research-armory.svg");
+}
+#treeWrap .tech-module .node {
+  padding-inline: 9px;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 0;
+}
+#treeWrap [data-research-kind="archive"] .node {
+  border-radius: 1px 5px 1px 1px;
+}
+#treeWrap [data-research-kind="armory"] .node {
+  clip-path: polygon(0 6px, 6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px));
+}
+#treeWrap [data-research-kind="armory"].unlocked .node {
+  background: var(--engraving), linear-gradient(100deg,#403a31,#302c28);
+  color: #fff2d3;
+}
+#treeWrap .tech-module.undiscovered::before { opacity: .42; }
+#treeWrap .tech-module.filtered.direct-requirement { opacity: .93; pointer-events: auto; }
+#treeWrap .tech-module.direct-requirement .node { box-shadow: inset 0 -4px #95571c; }
+#treeWrap .tech-module.active::after, #treeWrap .tech-module:has(.node:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: -3px -3px auto;
+  height: calc(var(--node-height) + 6px);
+  background:
+    linear-gradient(#963f16,#963f16) top left / 15px 3px,
+    linear-gradient(#963f16,#963f16) top left / 3px 11px,
+    linear-gradient(#963f16,#963f16) bottom right / 15px 3px,
+    linear-gradient(#963f16,#963f16) bottom right / 3px 11px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 1px #fff5d8);
+  pointer-events: none;
+}
+#treeWrap .tech-module.active .node[aria-current]::after { content: none; }
+#treeWrap .tech-link.connected:not(.tech-link-arrows) { stroke: #88390f; stroke-width: 2.75; }
+#treeWrap .tech-arrow.selected { fill: #88390f; }
+#treeWrap .tech-module .tech-condition {
+  display: flex;
+  align-items: center;
+  margin-inline: 2px;
+  padding-inline: 4px;
+  gap: 3px;
+  border-inline: 1px solid #b7a27a;
+  border-bottom: 1px solid #b7a27a;
+  background: url("../assets/argo-bronze/grain.svg"), #f6edd9;
+  color: #403429;
+}
+#treeWrap .tech-module .tech-condition:has(input:checked) {
+  color: #253c32;
+  background: url("../assets/argo-bronze/grain.svg"), #dde7da;
+}
+#treeWrap .tech-module .tech-condition input {
+  accent-color: #305747;
+}
+#treeWrap .tech-module .tech-condition:last-child { border-radius: 0 0 3px 3px; }
+
+.research-slip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  border: 1px solid #a59069;
+  border-inline-start: 4px solid #a8672c;
+  background: url("../assets/argo-bronze/grain.svg"), linear-gradient(105deg,#fbf3df,#e8ddc6);
+  color: #322a20;
+  font: 13px/1.4 system-ui,sans-serif;
+}
+.research-slip[hidden] { display: none; }
+.research-reading { flex: 1 1 220px; }
+.research-reading strong { margin-inline-end: 9px; font: 700 17px/1.25 var(--folio-serif); }
+.research-reading small { font-size: 12px; color: #59452f; }
+.research-reading ul { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 3px 0 0; padding: 0; list-style: none; }
+.research-reading li { padding-inline-start: 7px; border-inline-start: 2px solid #ac753b; }
+.research-tools { display: flex; gap: 4px; }
+.research-tools button {
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid #897449;
+  background: url("../assets/argo-bronze/grain.svg"), #f8f0df;
+  color: #473626;
+  font: inherit;
+  cursor: pointer;
+}
+.research-tools button:focus-visible { outline: 2px solid #743c1c; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .research-slip { flex: 0 0 auto; max-height: 28dvh; overflow: auto; padding: 6px 8px; gap: 4px; }
+  .research-reading { flex-basis: 184px; }
+  .research-tools button { min-height: 42px; min-width: 35px; }
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="36" viewBox="0 0 108 36" preserveAspectRatio="none" fill="none">
+  <!-- Drawn for the weapon rack: struck corners, twin peened rivets and a beveled edge. -->
+  <path d="m2 8 5-6h94l5 6v20l-5 6H7l-5-6Z" stroke="#b39560"/>
+  <path d="M9 4h90m-87 27h84M4 10v15m100-15v15" stroke="#ad946a" stroke-width=".65"/>
+  <g fill="#d3b884" stroke="#69553a" stroke-width=".65">
+    <circle cx="6" cy="18" r="1.7"/><circle cx="102" cy="18" r="1.7"/>
+  </g>
+  <path d="m7 6 4-2m86 0 4 2M8 29l3 2m86 0 3-2" stroke="#d5bb80" stroke-width=".9"/>
+</svg>

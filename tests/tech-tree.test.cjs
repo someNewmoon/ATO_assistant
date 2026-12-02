@@ -34,7 +34,7 @@ function context() {
     'isUnlockableNode', 'isConditionSatisfied', 'hasPrintedConditionBox', 'conditionCells', 'isConditionTicked',
     'isConditionCellTicked', 'conditionCellKey', 'cardsForNode', 'isCoreNode', 'displayTechName', 'displayTechReferenceName', 'esc',
     'renderTechRefList', 'renderRequirementUnlockColumns', 'renderRequirementAnyGroups', 'renderConditionNotes', 'renderConditionToggle',
-    'treeTextUnits', 'treeTextRows', 'treeModuleSize', 'treeModuleHtml', 'treeNodeStatus', 'conditionCellCaption', 'conditionCellDisplayText',
+    'treeTextUnits', 'treeTextRows', 'treeModuleSize', 'treeModuleHtml', 'treeNodeStatus', 'categoryLabel', 'researchReading', 'conditionCellCaption', 'conditionCellDisplayText',
     'getGearTechNodeKey', 'getTechDisplayName', 'getUnlockedProductions', 'cardForNode', 'findGearTechCard'];
   const declarations = ['PAGE_METADATA', 'PRINTED_CONDITION_BOXES', 'PRINTED_CONDITION_TEXT', 'CONDITION_TEXT_ZH'];
   const declarationSource = (name) => (name === 'PAGE_METADATA' ? layoutSource : source);
@@ -194,6 +194,24 @@ test('knowledge roots keep editable condition placeholders without disclosing na
   assert.match(c.treeModuleHtml(page, node, layout.positions.get(node.id), true), new RegExp(node.name));
   c.conditionTicked.clear(); c.unlocked.add(c.nodeKey(page.key, node));
   assert.equal(c.isConditionDiscoveryPending(page.key, node), false);
+});
+
+test('research slips describe only missing groups and manual conditions, with undiscovered names concealed', () => {
+  const c = context(), page = c.data.pages[0];
+  const root = page.nodes.find(node => node.id === 'cycle1_48');
+  const suggestion = { id: 'selection', name: 'Research', name_zh: '研究', requires: [root.name],
+    requires_any_groups: [['A', 'B'], ['C', 'D']], card_indexes: [] };
+  c.unlocked.add('a');
+  const slip = c.researchReading(page.key, suggestion);
+  assert.match(slip, /尚缺 未发现科技/);
+  assert.doesNotMatch(slip, new RegExp(root.name_zh));
+  assert.equal((slip.match(/还需任选其一/g) || []).length, 1);
+  assert.match(c.researchReading(page.key, root), /待确认 · 阿尔戈号知识 ≥ 2/);
+  assert.equal(c.conditionCellDisplayText(page.key, root, 0, true), '知识 ≥\u00a02');
+  assert.equal(c.conditionTicked.size, 0);
+  c.conditionTicked.add(c.conditionCellKey(page.key, root, 0));
+  assert.doesNotMatch(c.researchReading(page.key, root), /待确认/);
+  assert.equal(c.unlocked.size, 1);
 });
 
 test('AND prerequisites, OR groups and manual unlocks preserve discovery semantics', () => {

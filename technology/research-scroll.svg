@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="36" viewBox="0 0 108 36" preserveAspectRatio="none" fill="none">
+  <!-- Drawn for the archive rack: rolled binding at the spine and a folded leaf. -->
+  <path d="M2 2h99l5 5v26H2Z" stroke="#a08d61"/>
+  <path d="M4 3v29m3-29v29M100 3v6h5M13 4h36m10 0h32" stroke="#c4ad79" stroke-width=".7"/>
+  <path d="M2 10h6l-1 2H2Zm0 15h5l1 2H2Z" fill="#c7ad72"/>
+  <path d="m52 4 2-1.5L56 4l-2 1.5Z" fill="#b99e66"/>
+</svg>

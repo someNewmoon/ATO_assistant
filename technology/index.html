@@ -1090,7 +1090,7 @@ button.gear-group-name:hover {
 <link rel="stylesheet" href="../api/cycle-theme.css?v=20261125-folio">
 <link rel="stylesheet" href="../assets/theme.css?v=20261001">
 <link rel="stylesheet" href="editorial.css?v=20261125-technology-tabs">
-<link rel="stylesheet" href="tech-tree.css?v=20261125-module-folio">
+<link rel="stylesheet" href="tech-tree.css?v=20261202-research-plates">
 <link rel="stylesheet" href="arsenal.css?v=20261202-inventory">
 <link rel="stylesheet" href="arsenal-loadout.css?v=20261202-compare">
 <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
@@ -5265,7 +5265,7 @@ function treeModuleSize(pageKey, node) {
   const height = Math.max(34, Math.min(Math.max(34, Number(box.h || 49.606)), titleRows * 12 + 12));
   const conditionHeights = [];
   for (let index = 0; index < (conditionCells(pageKey, node)?.length || 0); index++) {
-    const text = conditionCellDisplayText(pageKey, node, index);
+    const text = conditionCellDisplayText(pageKey, node, index, true);
     const rowHeight = pageKey === 'cycle1'
       ? treeTextRows(text, 10, width - 28) * 13 + 8
       : treeTextRows(text, 8.5, width - 15) * 10 + 3;
@@ -5279,14 +5279,14 @@ function treeModuleHtml(page, node, position, newlyDiscovered) {
   const pendingDiscovery = isConditionDiscoveryPending(page.key, node);
   const name = pendingDiscovery ? (treeLanguage === 'zh' ? '未发现科技' : 'Undiscovered') : displayTechName(node);
   const conditions = (conditionCells(page.key, node) || []).map((_, index) => `
-    <label class="tech-condition" style="height:${position.conditionHeights[index]}px" title="${esc(conditionCellDisplayText(page.key, node, index))}">
-      <input type="checkbox" class="tech-condition-input" data-page-key="${esc(page.key)}" data-node-id="${esc(node.id)}" data-cell-index="${index}" data-focus="cond:${esc(node.id)}:${index}" aria-label="${esc(name)} ${esc(conditionCellDisplayText(page.key, node, index))}"${isConditionCellTicked(page.key, node, index) ? ' checked' : ''}>
-      <span>${esc(conditionCellDisplayText(page.key, node, index))}</span>
+    <label class="tech-condition" style="height:${position.conditionHeights[index]}px" title="手动确认 · ${esc(conditionCellDisplayText(page.key, node, index))}">
+      <input type="checkbox" class="tech-condition-input" data-page-key="${esc(page.key)}" data-node-id="${esc(node.id)}" data-cell-index="${index}" data-focus="cond:${esc(node.id)}:${index}" aria-label="${esc(name)} · 手动确认 · ${esc(conditionCellDisplayText(page.key, node, index))}"${isConditionCellTicked(page.key, node, index) ? ' checked' : ''}>
+      <span>${esc(conditionCellDisplayText(page.key, node, index, true))}</span>
     </label>`).join('');
   const action = status.className === 'unlockable'
     ? `<button class="tech-unlock-action" type="button" data-unlock-node="${esc(node.id)}" data-focus="unlock:${esc(node.id)}" aria-label="解锁 ${esc(displayTechName(node))}" title="解锁 ${esc(displayTechName(node))}">＋</button>` : '';
-  return `<article class="tech-module ${status.className}${pendingDiscovery ? ' undiscovered' : ''}${core ? ' core' : ''}${selectedNodeId === node.id ? ' active' : ''}${newlyDiscovered ? ' newly-discovered' : ''}" data-node-id="${esc(node.id)}" style="left:${position.x}px;top:${position.y}px;width:${position.width}px;height:${position.totalHeight}px;--node-height:${position.height}px">
-    <button class="node" type="button" data-node-id="${esc(node.id)}" data-page-key="${esc(page.key)}" data-name="${pendingDiscovery ? '' : esc(`${node.name || ''} ${node.name_zh || ''}`.toLowerCase())}" data-focus="node:${esc(node.id)}"${selectedNodeId === node.id ? ' aria-current="true"' : ''} aria-label="${esc(name)}，${status.label}" title="${esc(name)} · ${status.label}${core ? ' · 核心科技' : ''}"${pendingDiscovery ? ' disabled' : ''}><span class="node-label">${esc(name)}</span></button>
+  return `<article class="tech-module ${status.className}${pendingDiscovery ? ' undiscovered' : ''}${core ? ' core' : ''}${selectedNodeId === node.id ? ' active' : ''}${newlyDiscovered ? ' newly-discovered' : ''}" data-research-kind="${node.tech_category === 'battle' ? 'armory' : 'archive'}" data-node-id="${esc(node.id)}" style="left:${position.x}px;top:${position.y}px;width:${position.width}px;height:${position.totalHeight}px;--node-height:${position.height}px">
+    <button class="node" type="button" data-node-id="${esc(node.id)}" data-page-key="${esc(page.key)}" data-name="${pendingDiscovery ? '' : esc(`${node.name || ''} ${node.name_zh || ''}`.toLowerCase())}" aria-controls="techResearchSlip" data-focus="node:${esc(node.id)}"${selectedNodeId === node.id ? ' aria-current="true"' : ''} aria-label="${esc(name)}，${status.label}" title="${esc(name)} · ${status.label}${core ? ' · 核心科技' : ''}"${pendingDiscovery ? ' disabled' : ''}><span class="node-label">${esc(name)}</span></button>
     ${action}
     ${conditions}
   </article>`;
@@ -5312,8 +5312,9 @@ function renderTree(options = {}) {
   const discovered = graph.nodes.filter(node => isDiscoveredNode(page.key, node));
   const newIds = new Set(options.announce && samePage && hideUnknownTech && treeViewState.hideUnknown
     ? discovered.filter(node => !treeViewState.visibleIds.has(node.id)).map(node => node.id) : []);
+  if (!graph.nodes.some(node => node.id === selectedNodeId && !isConditionDiscoveryPending(page.key, node))) selectedNodeId = null;
   const segments = window.ATO_TECH_TREE.linkSegments(graph.edges, layout);
-  treeViewState = { pageKey: page.key, zoom: samePage ? treeViewState.zoom : 1.35, autoFit: samePage && treeViewState.autoFit, visibleIds: new Set(discovered.map(node => node.id)), hideUnknown: hideUnknownTech, layout, layoutKey, bounds: treeContentBounds(layout) };
+  treeViewState = { pageKey: page.key, graph, zoom: samePage ? treeViewState.zoom : 1.35, autoFit: samePage && treeViewState.autoFit, visibleIds: new Set(discovered.map(node => node.id)), hideUnknown: hideUnknownTech, layout, layoutKey, bounds: treeContentBounds(layout) };
   const unlockedCount = page.nodes.filter(node => isUnlockedNode(page.key, node)).length;
   const readyCount = graph.nodes.filter(node => isUnlockableNode(page.key, node)).length;
   const renderSegment = (segment, arrows = false) => {
@@ -5331,6 +5332,10 @@ function renderTree(options = {}) {
       <div class="tech-progress"><span>已发现 <strong>${discovered.length}</strong> / ${page.nodes.length}</span><span>已解锁 <strong>${unlockedCount}</strong></span><span>可解锁 <strong>${readyCount}</strong></span></div>
       <div class="tech-board-controls"><button type="button" data-tree-control="out" aria-label="缩小科技树">−</button><span class="tech-zoom-value" id="techZoomValue">100%</span><button type="button" data-tree-control="in" aria-label="放大科技树">＋</button><button type="button" data-tree-control="reset">100%</button><button type="button" data-tree-control="fit">总览</button><button type="button" data-tree-control="ready">定位可解锁</button></div>
     </div>
+    <section class="research-slip" id="techResearchSlip" aria-label="选中科技" hidden>
+      <div class="research-reading" aria-live="polite" aria-atomic="true"></div>
+      <div class="research-tools"><button type="button" data-research-card>查看卡面</button><button type="button" data-research-close aria-label="收起选中科技">×</button></div>
+    </section>
     <div class="tech-board" id="techBoard" tabindex="0" aria-label="科技树，可缩放">
       <div class="tech-board-size" id="techBoardSize"><div class="tree-wrap tech-canvas" id="treeWrap" style="width:${layout.width}px;height:${layout.height}px">
         <div class="tech-board-paper" aria-hidden="true" style="--structure-height:${layout.splitY - treeViewState.bounds.top}px;left:${treeViewState.bounds.left}px;top:${treeViewState.bounds.top}px;width:${treeViewState.bounds.width}px;height:${treeViewState.bounds.height}px"></div>
@@ -5346,19 +5351,12 @@ function renderTree(options = {}) {
   fitCompactTreeText(treeWrap);
   treeWrap.querySelectorAll('.node').forEach(el => {
     const node = page.nodes.find(item => item.id === el.dataset.nodeId);
-    let clickTimer = null;
     el.addEventListener('click', (event) => {
       if (event.detail > 1) return;
-      clickTimer = window.setTimeout(() => {
-        clickTimer = null;
-        showNodeModal(node);
-      }, 180);
+      selectTreeNode(node.id);
+      if (!event.detail) document.querySelector('[data-research-card]').focus({ preventScroll: true });
     });
     el.addEventListener('dblclick', (event) => {
-      if (clickTimer) {
-        window.clearTimeout(clickTimer);
-        clickTimer = null;
-      }
       event.preventDefault();
       event.stopPropagation();
       toggleUnlocked(page.key, node);
@@ -5368,9 +5366,19 @@ function renderTree(options = {}) {
     const node = page.nodes.find(item => item.id === button.dataset.unlockNode);
     if (node && isUnlockableNode(page.key, node)) toggleUnlocked(page.key, node);
   }));
-  treeWrap.querySelectorAll('[data-detail-node]').forEach(button => button.addEventListener('click', () => {
-    showNodeModal(page.nodes.find(item => item.id === button.dataset.detailNode));
-  }));
+  const researchSlip = document.getElementById('techResearchSlip');
+  researchSlip.querySelector('[data-research-card]').onclick = () => {
+    const node = page.nodes.find(item => item.id === selectedNodeId);
+    if (node) showNodeModal(node);
+  };
+  const closeSlip = () => {
+    treeWrap.querySelector('.node[aria-current]')?.focus({ preventScroll: true });
+    selectTreeNode(null);
+  };
+  researchSlip.querySelector('[data-research-close]').onclick = closeSlip;
+  researchSlip.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeSlip();
+  });
   attachTreeControls();
   if (treeViewState.autoFit) fitTreeToBoard();
   else setTreeZoom(treeViewState.zoom, false);
@@ -5415,15 +5423,48 @@ function selectTreeNode(id) {
   });
   updateTreeLinkHighlights();
 }
+function researchReading(pageKey, node) {
+  const referenceLabel = ref => {
+    const record = nodeRecordByName(techKey(ref));
+    if (!record) return hideUnknownTech ? '未发现科技' : ref;
+    return isConditionDiscoveryPending(record.page.key, record.node)
+      || (hideUnknownTech && !isDiscoveredNode(record.page.key, record.node)) ? '未发现科技' : displayTechName(record.node);
+  };
+  const items = [];
+  if (!isUnlockedNode(pageKey, node)) {
+    for (const ref of node.requires || []) {
+      if (!isRequirementUnlocked(ref)) items.push('尚缺 ' + referenceLabel(ref));
+    }
+    for (const group of node.requires_any_groups || []) {
+      if (!group.some(isRequirementUnlocked)) items.push('还需任选其一 · ' + [...new Set(group.map(referenceLabel))].join(' / '));
+    }
+    (conditionCells(pageKey, node) || []).forEach((_, index) => {
+      if (!isConditionCellTicked(pageKey, node, index)) items.push('待确认 · ' + conditionCellDisplayText(pageKey, node, index));
+    });
+  }
+  const status = treeNodeStatus(pageKey, node);
+  return `<strong>${esc(displayTechName(node))}</strong><small>${categoryLabel(node.tech_category)} · ${esc(status.label)}</small>
+    ${items.length ? `<ul>${items.map(text => `<li>${esc(text)}</li>`).join('')}</ul>` : ''}`;
+}
 function updateTreeLinkHighlights() {
-  document.querySelectorAll('.tech-link').forEach(el => {
+  const graph = treeViewState?.graph;
+  if (!graph) return;
+  const node = graph.nodes.find(item => item.id === selectedNodeId);
+  const previous = new Set(graph.edges.filter(edge => edge.target === selectedNodeId).map(edge => edge.source));
+  const slip = document.getElementById('techResearchSlip');
+  slip.hidden = !node;
+  slip.querySelector('.research-reading').innerHTML = node ? researchReading(viewPage, node) : '';
+  mainView.querySelectorAll('.tech-module').forEach(module => {
+    module.classList.toggle('direct-requirement', previous.has(module.dataset.nodeId));
+  });
+  mainView.querySelectorAll('.tech-link').forEach(el => {
     const connections = JSON.parse(el.dataset.connections);
-    el.classList.toggle('connected', connections.some(([source, target]) => source === selectedNodeId || target === selectedNodeId));
+    el.classList.toggle('connected', connections.some(([, target]) => target === selectedNodeId));
     updateTreeLinkMarkers(el);
   });
 }
 function updateTreeLinkMarkers(el) {
-  const state = el.classList.contains('filtered') ? 'Filtered' : el.classList.contains('connected') ? 'Selected' : el.classList.contains('met') ? 'Met' : '';
+  const state = el.classList.contains('connected') ? 'Selected' : el.classList.contains('filtered') ? 'Filtered' : el.classList.contains('met') ? 'Met' : '';
   for (const attribute of ['marker-start', 'marker-end']) {
     if (el.hasAttribute(attribute)) el.setAttribute(attribute, `url(#techArrow${state})`);
   }
@@ -5512,11 +5553,12 @@ function attachTreeControls() {
   board.addEventListener('pointercancel', stopDrag);
   board.addEventListener('lostpointercapture', stopDrag);
 }
-function conditionCellDisplayText(pageKey, node, index) {
+function conditionCellDisplayText(pageKey, node, index, compact = false) {
   const caption = conditionCellCaption(pageKey, node, index);
   if (!caption) return treeLanguage === 'zh' ? '（条件文字词典未收录）' : '(condition text not in dictionary)';
   if (treeLanguage !== 'zh') return caption;
-  return CONDITION_TEXT_ZH[caption] || caption;
+  const label = CONDITION_TEXT_ZH[caption] || caption;
+  return label.replace(/^阿尔戈号知识\s*(\d+)\+$/, compact ? '知识 ≥\u00a0$1' : '阿尔戈号知识 ≥ $1');
 }
 function applySearch() {
   if (currentTab === 'loadout') return;

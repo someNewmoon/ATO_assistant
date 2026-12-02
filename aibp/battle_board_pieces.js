@@ -169,7 +169,7 @@
     ghost.style.top = (14.5 - row) / 14 * 100 + "%";
     ghost.style.width = size * 5 + "%";
     ghost.style.height = size / 14 * 100 + "%";
-    ghost.setAttribute("aria-hidden", "true");
+    if (role) ghost.setAttribute("aria-hidden", "true");
     if (sprite) ghost.appendChild(spriteNode(document, sprite, route.facing));
     else if (fallback) {
       const image = document.createElement("img");
@@ -182,9 +182,14 @@
       ghost.style.setProperty("--forced-preview-accent", forcedRoles[role].accent);
     }
     if (!role) {
+      const direction = { 0: "上", 90: "右", 180: "下", 270: "左" }[route.facing];
+      const position = route.steps ? "落点" : "原地";
+      ghost.dataset.landingFacing = String(route.facing);
+      ghost.setAttribute("role", "img");
+      ghost.setAttribute("aria-label", "骇物" + position + "预览" + (direction ? " · 朝" + direction : ""));
       const label = document.createElement("span");
       label.className = "battle-piece-landing";
-      label.textContent = "落点";
+      label.textContent = position;
       ghost.appendChild(label);
     }
     if (Number.isFinite(route.facing)) {
@@ -217,7 +222,8 @@
     }
     const document = layer.ownerDocument;
     const sprites = window.BattleBoardSprites || {};
-    if (!routes && aiRoute?.steps) drawRouteGhost(layer, aiRoute, null, size);
+    const bossSprite = sprites.forApostle?.(apostle);
+    if (!routes && aiRoute) drawRouteGhost(layer, aiRoute, aiRoute.steps ? bossSprite : null, size);
     function token(piece, span, name, index, sprite, fallback) {
       const boss = index === null;
       const id = boss ? "apostle" : index;
@@ -300,7 +306,7 @@
       }
       layer.appendChild(marker);
     }
-    token(pieces.apostle, size, "骇物", null, sprites.forApostle?.(apostle));
+    token(pieces.apostle, size, "骇物", null, bossSprite);
     pieces.titans.forEach((piece, index) => {
       if (deadSeats.includes(index)) return;
       const titan = roster?.[index];

@@ -229,6 +229,21 @@
     });
 
     let aiRoute, aiRouteStamp = "";
+    let footsteps = [];
+    let footstepsTimer;
+    function updateFootsteps(previous, next) {
+      const move = next.turn?.aiMovement;
+      const previousMove = previous?.turn?.aiMovement;
+      if (previous && next.id === previous.id && previous.squad?.battleNumber === next.squad?.battleNumber
+          && move?.id && move.id === previousMove?.id) return;
+      clearTimeout(footstepsTimer);
+      footsteps = [];
+      const trail = next.board?.lastApostleMove;
+      if (!previous || next.id !== previous.id || previous.squad?.battleNumber !== next.squad?.battleNumber
+          || !move?.steps || move.id !== trail?.id) return;
+      footsteps = trail.route.slice(-move.steps - 1);
+      footstepsTimer = setTimeout(() => { footsteps = []; control?.render(); }, 4500);
+    }
     let selectingPoint = false;
     let shownPing = null;
     let pingTimer;
@@ -396,6 +411,8 @@
         priorityTarget: () => room.priorityTarget?.seat,
         aiTarget: () => room.turn?.aiTarget,
         aiRoute: () => aiRoute,
+        aiFootsteps: () => footsteps,
+        settledAiMove: () => room.turn?.aiMovement?.id,
         forcedPreview: () => forcedPreview,
         pendingCollisionSeats: () => room.turn?.aiMovement?.pending ? room.turn.aiMovement.crossedSeats : [],
         deadSeats: () => room.heroes.flatMap((hero, seat) => hero.condition === "dead" ? [seat] : []),
@@ -446,6 +463,7 @@
         const previous = room?.board;
         const previousBattle = room?.squad?.battleNumber;
         const previousSeat = room?.turn?.seat;
+        updateFootsteps(room, nextRoom);
         room = nextRoom;
         actor = nextActor;
         mount.hidden = !room.board && !canEdit();

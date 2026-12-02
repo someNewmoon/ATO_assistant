@@ -254,3 +254,37 @@ button.battle-piece { pointer-events: auto; cursor: pointer; min-height: 0; }
 .battle-tactics-stepper button { min-width: 1.85rem; }
 .battle-tactics-stepper input { width: 3rem; text-align: center; appearance: textfield; }
 .battle-tactics-stepper input::-webkit-inner-spin-button { appearance: none; }
+
+.battle-piece.battle-piece-route-ghost:not([data-forced-ghost]) {
+  z-index: 2;
+  opacity: 1;
+  background: transparent;
+  border: 2px dashed #ffe49b;
+  outline: 1px solid #402d1d;
+  border-radius: 2px;
+}
+.battle-piece-route-ghost:not([data-forced-ghost]) .battle-piece-facing { display: none; }
+.battle-piece-landing {
+  position: absolute;
+  inset: auto auto -1px -1px;
+  border: 1px solid #ead095;
+  padding: 0 .15rem;
+  background: repeating-linear-gradient(120deg, #352b22 0 2px, #30271f 2px 4px);
+  color: #fff0cb;
+  font: 700 clamp(8px, .72vw, 12px)/1.25 system-ui, sans-serif;
+}
+.battle-piece.battle-piece-titan.is-ai-target { outline: none; }
+.battle-piece.battle-piece-titan.is-ai-target::before,
+.battle-piece.battle-piece-titan.is-ai-target::after {
+  content: "";
+  position: absolute;
+  width: 50%; height: 50%;
+  pointer-events: none;
+  z-index: 4;
+  border: solid #ffde85;
+  filter: drop-shadow(0 1px 1px #3d2510);
+}
+.battle-piece.battle-piece-titan.is-ai-target::before { inset: -3px auto auto -3px; border-width: 3px 0 0 3px; }
+.battle-piece.battle-piece-titan.is-ai-target::after { inset: auto -3px -3px auto; border-width: 0 3px 3px 0; }
+.battle-piece-footsteps { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+.battle-piece-footsteps path { fill: #ffde94; stroke: #4a3421; stroke-width: .05; paint-order: stroke; }

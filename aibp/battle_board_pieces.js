@@ -85,6 +85,25 @@
     layer.appendChild(svg);
   }
 
+  function drawFootsteps(layer, points) {
+    if (!points || points.length < 2) return;
+    const document = layer.ownerDocument;
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 20 14");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "battle-piece-footsteps");
+    svg.setAttribute("aria-hidden", "true");
+    points.slice(0, -1).forEach((point, index) => {
+      const next = points[index + 1];
+      const angle = Math.atan2(next.column - point.column, next.row - point.row) * 180 / Math.PI;
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("d", "M-.19 .06Q-.29-.08-.19-.23Q-.1-.31-.05-.17L-.04-.02Z M.04 .19L.04 .07Q.11-.12.19-.06Q.27.04.18.2Z");
+      path.setAttribute("transform", "translate(" + (point.column - .5) + " " + (14.5 - point.row) + ") rotate(" + angle + ")");
+      svg.appendChild(path);
+    });
+    layer.appendChild(svg);
+  }
+
   function drawPendingDirections(layer, decision) {
     if (!decision) return;
     const document = layer.ownerDocument;
@@ -151,6 +170,12 @@
       ghost.dataset.forcedGhost = role;
       ghost.style.setProperty("--forced-preview-accent", forcedRoles[role].accent);
     }
+    if (!role) {
+      const label = document.createElement("span");
+      label.className = "battle-piece-landing";
+      label.textContent = "落点";
+      ghost.appendChild(label);
+    }
     if (Number.isFinite(route.facing)) {
       const arrow = document.createElement("span");
       arrow.className = "battle-piece-facing";
@@ -162,7 +187,7 @@
   }
 
   function render(layer, pieces, {
-    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, priorityVisible, aiTarget, aiRoute, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
+    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, priorityVisible, aiTarget, aiRoute, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
   } = {}) {
     layer.replaceChildren();
     layer.hidden = false;
@@ -173,12 +198,13 @@
       drawTrail(layer, { route: aiRoute.centers }, true, true);
     } else if (!routes) {
       if (!deadSeats.includes(trail?.seat)) drawTrail(layer, trail);
-      drawTrail(layer, bossTrail, true);
+      if (!settledAiMove || bossTrail?.id !== settledAiMove || mode === "apostle-move") drawTrail(layer, bossTrail, true);
+      drawFootsteps(layer, aiFootsteps);
       if (priorityVisible) drawPriorityLink(layer, pieces.apostle, pieces.titans[priorityTarget]);
     }
     const document = layer.ownerDocument;
     const sprites = window.BattleBoardSprites || {};
-    if (!routes) drawRouteGhost(layer, aiRoute, sprites.forApostle?.(apostle), size);
+    if (!routes && aiRoute?.steps) drawRouteGhost(layer, aiRoute, null, size);
     function token(piece, span, name, index, sprite, fallback) {
       const boss = index === null;
       const id = boss ? "apostle" : index;
@@ -213,7 +239,7 @@
       marker.style.width = span * 5 + "%";
       marker.style.height = span / 14 * 100 + "%";
       const square = String.fromCharCode(64 + Math.ceil(piece.row)) + Math.ceil(piece.column);
-      marker.title = name + " " + square + (pendingCollision ? " · 待结算冲撞" : "");
+      marker.title = name + " " + square + (!routes && !boss && index === aiTarget ? " · 本次目标" : "") + (pendingCollision ? " · 待结算冲撞" : "");
       marker.setAttribute("aria-label", marker.title);
       marker.classList.toggle("is-ai-collision-pending", pendingCollision);
       if (pendingCollision) {

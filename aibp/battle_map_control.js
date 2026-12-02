@@ -252,6 +252,7 @@
           selected: losState.selectedTitan, mode: losState.mode, names: options.titanNames?.(), roster: options.titanRoster?.(),
           portraits: options.heroPortraits?.(), deadSeats: options.deadSeats?.(), priorityTarget, priorityVisible,
           aiTarget: options.aiTarget?.(), aiRoute: options.aiRoute?.(), forcedPreview: options.forcedPreview?.(),
+          aiFootsteps: options.aiFootsteps?.(), settledAiMove: options.settledAiMove?.(),
           pendingCollisionSeats: options.pendingCollisionSeats?.(),
           trail: options.getTitanTrail?.() || (nativeTitanTrail?.map === options.getMap() ? nativeTitanTrail.move : null),
           bossTrail: options.getApostleTrail?.() || (nativeApostleTrail?.map === options.getMap() ? nativeApostleTrail.move : null),

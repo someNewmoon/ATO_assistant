@@ -886,7 +886,7 @@
 
   const turnWindow = document.createElement('details');
   turnWindow.className = 'room-turn-window';
-  turnWindow.innerHTML = '<summary aria-live="polite"></summary><div data-turn-body></div><small data-turn-status role="status"></small>';
+  turnWindow.innerHTML = '<summary><span data-round-heading></span><span data-card-cue hidden></span></summary><div data-turn-body></div><small data-turn-status role="status"></small>';
   const turnBar = document.createElement('div');
   turnBar.className = 'room-turn-bar';
   turnBar.hidden = true;
@@ -1065,6 +1065,16 @@
     return state.heroes[target]?.condition !== 'dead' && Boolean(turn.aiMovement || turn.aiManualMovementEnded);
   }
 
+  function targetPair(turn, targeting) {
+    const priority = state.heroes[state.priorityTarget?.seat];
+    const target = Number.isInteger(turn.aiTarget) && !targeting ? state.heroes[turn.aiTarget] : null;
+    const tag = (type, label, name) => '<div class="room-target-tag room-target-' + type + '">'
+      + '<span class="room-target-sign" aria-hidden="true">' + (type === 'priority' ? '◎' : '') + '</span>'
+      + '<span><small>' + label + '</small><strong>' + escape(name) + '</strong></span></div>';
+    return '<div class="room-target-pair">' + tag('priority', '首要目标', priority?.name || '未设置')
+      + tag('strike', '本次目标', target?.name || (targeting ? '待选择' : '按牌面裁定')) + '</div>';
+  }
+
   function renderTurn() {
     turnBar.hidden = state.closed;
     if (state.closed) return;
@@ -1092,7 +1102,7 @@
       + (bonus ? ' · 奖励攻击 · ' + state.heroes[bonus.seat].name : '');
     if (turnHeading !== heading) {
       turnHeading = heading;
-      turnWindow.querySelector('summary').textContent = heading;
+      turnWindow.querySelector('[data-round-heading]').textContent = heading;
     }
     const action = (type, text, attr = '') => '<button type="button" data-turn-action="' + type + '"' + attr
       + (turn?.responseWindow && !['guide-defense', 'board-forced-effect'].includes(type) && !attr.includes(' disabled') ? ' disabled' : '')
@@ -1122,6 +1132,7 @@
       aiManualMovement = false;
     }
     let route;
+    let cueText = '';
     if (guideAvailable) {
       if (!step && host) controls = guideAction('begin', '开始逐步结算');
       if (step) {
@@ -1131,9 +1142,23 @@
         const current = signature ? { src: projection?.signature, label: '招牌技' } : projection?.ai;
         const targeting = ['target', 'hope-target', 'signature-target'].includes(step);
         const resolving = aiGuide.resolvesMovement(step);
+        const cue = window.ATO_AI_CARD_CUE?.(current?.src);
+        if (targeting || resolving) {
+          const targetName = targeting ? '待选目标' : state.heroes[turn.aiTarget]?.name || '按牌面裁定';
+          const nextAction = targeting ? '确定目标' : turn.aiMovement?.pending ? '待结算冲撞'
+            : canOpenGuidedDefense(turn) ? '攻击与防御' : '待移动';
+          cueText = [cue?.name || current?.label || title, targetName, nextAction].join(' · ');
+        }
         guidance = '<div class="room-ai-guide">'
-          + ((targeting || resolving) && current?.src ? cardImage('/aibp/' + current.src, current.label || '当前 AI') : '')
+          + ((targeting || resolving) && current?.src ? cardImage('/aibp/' + current.src, cue?.name || current.label || '当前 AI') : '')
           + '<div class="room-ai-step"><strong>' + title + '</strong><p>' + detail + '</p>';
+        if (targeting || resolving) {
+          guidance += targetPair(turn, targeting);
+          if (cue) {
+            guidance += '<details class="room-card-condition"' + (targeting ? ' open' : '') + '><summary>牌面目标顺序</summary><ol>'
+              + cue.conditions.map(condition => '<li>' + escape(condition) + '</li>').join('') + '</ol></details>';
+          }
+        }
         if (targeting && host) guidance += renderAiTargetChoice(step);
         if (resolving && state.board) {
           guidance += '<button type="button" data-forced-context="ai"'
@@ -1141,8 +1166,6 @@
             + '>结算击退／推斥／拖拽</button>';
         }
         if (resolving && Number.isInteger(turn.aiTarget)) {
-          guidance += '<div class="room-selected-target">' + rollAvatar(turn.aiTarget)
-            + '<div><span>本次目标</span><strong>' + escape(state.heroes[turn.aiTarget]?.name || '') + '</strong></div></div>';
           if (turn.aiMovement) {
             guidance += aiMovementResult(turn.aiMovement, host, action);
           } else if (turn.aiManualMovementEnded) {
@@ -1236,13 +1259,21 @@
     }
     const actions = bonus ? (bonusControls ? '<div class="room-turn-controls">' + bonusControls + '</div>' : '')
       : controls || back || bonusControls ? '<div class="room-turn-controls">' + back + controls + bonusControls + '</div>' : '';
+    const summary = turnWindow.querySelector('[data-card-cue]');
+    if (summary.textContent !== cueText) summary.textContent = cueText;
+    summary.hidden = !cueText;
+    turnBar.classList.toggle('has-card-cue', Boolean(cueText));
     roomBoard?.setAiRoute(route);
     const next = (bonus ? '' : guidance) + responseOpenButton('ai') + actions + (step && !signatureActive ? '' : '<ul>' + roster + '</ul>') + hint;
     if (turnMarkup !== next) {
       turnMarkup = next;
       const body = turnWindow.querySelector('[data-turn-body]');
       const bonusPickerOpen = body.querySelector('.room-turn-bonus')?.open;
+      const conditionOpen = body.dataset.cueStep === planKey ? body.querySelector('.room-card-condition')?.open : undefined;
+      body.dataset.cueStep = planKey;
       body.innerHTML = next;
+      const conditions = body.querySelector('.room-card-condition');
+      if (conditions && conditionOpen !== undefined) conditions.open = conditionOpen;
       const bonusPicker = body.querySelector('.room-turn-bonus');
       if (bonusPicker) bonusPicker.open = Boolean(bonusPickerOpen);
       if (!bonus) renderApostleFlow(body, step, guideAvailable);

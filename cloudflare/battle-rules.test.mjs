@@ -1892,3 +1892,33 @@ test('指令技中结算招牌技后回到原目标，原牌仍待弃置', () =>
   assert.deepEqual(r.turn,before);
   assert.equal(r.projection.aiPending,true);
 });
+
+test('走位和腾跃与同档标记一并提交，阻挡、旧位置和重复提交不改变标记池', () => {
+  const r = room();
+  const attack = { roll:'a', stage:'second' };
+  r.turn = { phase:'titans', seat:0, finished:[], actions:{ attack } };
+  r.board = api.setupRoomBoard({ apostle:'HEKATON', level:1 }, 2);
+  const pieces = r.board.map.pieces;
+  pieces.apostle = { column:10.5, row:7.5, facing:0 };
+  pieces.titans = [{column:8,row:7},{column:13,row:7}];
+  r.board.map.terrain = [];
+  r.heroes[0].titan = { typeId:'tt_mazerunner' };
+  r.heroes[0].stats.rage = 2;
+  const place = (threshold, from, point) => reducer.apply(r, player, { type:'attack-kratos', seat:0,
+    roll:'a', table:'tt_mazerunner', threshold, option:0, from, point });
+  const start = pieces.titans[0], adjacent = {column:9,row:7}, opposite = {column:12,row:7};
+  assert.throws(() => place(1,adjacent,adjacent), /落点/);
+  assert.throws(() => place(1,start,opposite), /落点/);
+  place(1,start,adjacent);
+  assert.deepEqual(pieces.titans[0],adjacent);
+  assert.equal(r.pool.opening,1);
+  assert.throws(() => place(1,adjacent,start), /已经选择/);
+  pieces.titans[1] = opposite;
+  assert.throws(() => place(2,adjacent,opposite), /落点/);
+  assert.equal(r.pool.break,undefined);
+  pieces.titans[1] = start;
+  place(2,adjacent,opposite);
+  assert.deepEqual(pieces.titans[0],opposite);
+  assert.equal(r.pool.break,1);
+  assert.ok(!r.turn.actions.movementUsed);
+});

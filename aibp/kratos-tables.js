@@ -191,7 +191,49 @@
       + (hasRage ? ' · 怒气 ' + rage : '') + '</summary><ul>' + rows + '</ul></details>';
   }
 
+  function movementEffect(effects) {
+    if (effects?.length !== 2) return null;
+    if (effects[0] === "opening" && effects[1] === "reposition") return "reposition";
+    if (effects[0] === "break" && effects[1] === "vault") return "vault";
+    return null;
+  }
+
+  function destinations(room, seat, effect, terrain, los) {
+    const board = room.board;
+    const pieces = board?.map?.pieces;
+    const from = pieces?.titans?.[seat];
+    if (!from || !pieces.apostle || !terrain || !los || room.heroes[seat].condition === "down"
+      || ["titanMoves", "abilityTitanMoves", "forcedTitanMoves"].some(key => board[key]?.[seat])) return [];
+    const deadSeats = room.heroes.flatMap((hero, index) => hero.condition === "dead" ? [index] : []);
+    const directions = [[0, 1, "上"], [1, 0, "右"], [0, -1, "下"], [-1, 0, "左"]];
+    if (effect === "reposition") {
+      const overlay = los.buildLosOverlay(board.map, { active:true, mode:"titan-move", selectedTitan:seat, moveSpeed:1 },
+        terrain, board.apostle, { level:board.level, deadSeats });
+      return directions.map(([dx, dy, label]) => ({ column:from.column + dx, row:from.row + dy, label }))
+        .filter(point => los.titanMoveRoute(overlay, point));
+    }
+    if (effect !== "vault") return [];
+    const size = terrain.getApostleProfile(board.apostle, board.level)?.size;
+    if (!size) return [];
+    const cells = los.losSourceCells(pieces.apostle, size);
+    const onBoss = (c, r) => cells.some(cell => cell.c === c && cell.r === r);
+    return directions.flatMap(([dx, dy, label]) => {
+      let column = from.column + dx, row = from.row + dy;
+      if (!onBoss(column, row)) return [];
+      while (onBoss(column, row)) { column += dx; row += dy; }
+      if (column < 1 || column > los.COLUMNS || row < 1 || row > los.ROWS
+        || pieces.titans.some((t, i) => t && !deadSeats.includes(i) && t.column === column && t.row === row)
+        || board.map.terrain.some(tile => {
+          const def = terrain.catalog[tile.name];
+          return def && los.footprintCells(tile, def.width, def.height, terrain.getTileLosData(tile).cells)
+            .some(cell => cell.c === column && cell.r === row);
+        })) return [];
+      return [{ column, row, label }];
+    });
+  }
+
   function markerPlacement(effects) {
+    if (movementEffect(effects)) return { [effects[0]]:1 };
     // These unconditional effects place one marker during the second ability window.
     if (!effects?.length || effects.some(effect => !["opening", "break", "diversion"].includes(effect))) return null;
     const counts = {};
@@ -199,7 +241,7 @@
     return counts;
   }
 
-  const api = { forTitan, forHero, preview, markerPlacement, labels, icons, glyphs };
+  const api = { forTitan, forHero, preview, markerPlacement, movementEffect, destinations, labels, icons, glyphs };
   if (inventory) module.exports = api;
   else window.ATO_KRATOS_TABLES = api;
 })();

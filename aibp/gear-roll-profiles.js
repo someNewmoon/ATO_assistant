@@ -372,7 +372,34 @@
     return [...reach, ...(Object.hasOwn(fittingCardKeywords, id) ? fittingCardKeywords[id] : [])];
   }
 
-  const api = { weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
+  // Window-specific text from the printed equipment faces, keyed by the declared weapon.
+  const attackWindows = {
+    AJ0169: { second:"伺机 1、走位 2" },
+    AJ0171: { second:"破势 1" }, AJ0173: { second:"走位 1" },
+    AJ0175: { first:"牺牲 · 可获得 1 凶险，放置 1 破势" },
+    AJ0177: { second:"走位 2（凶险 5+ 时改为 4）、伺机 X（X 为命中数）" },
+    AJ0179: { second:"破势 1" },
+    AJ0183: { first:"自动破势 2", second:"破势 2；造成伤口时横置沉重武器" },
+    AJ0185: { first:"牺牲 · 可获得 1 凶险，放置 1 破势", second:"伺机 1" },
+    AJ0187: { first:"凶险 6+ 时自动破势 1" },
+    AJ0189: { second:"造成伤口时横置沉重武器" },
+    AJ0191: { second:"造成伤口时横置沉重武器" },
+    AJ0193: { first:"凶险 6+ 时可用聚焦 · 获得 1 命运，持有首要目标时本次攻击加 1 红威力骰" },
+    AJ0195: { second:"凶险 5+ 时分神" },
+    AJ0197: { second:"走位 1；凶险 5+ 时伺机 2" },
+    AJ0224: { second:"破势 1" }, AJ0226: { second:"破势 1" },
+    AJ0230: { first:"自动破势 1", second:"造成伤口时横置沉重武器" },
+    AJ0273: { second:"走位 2" },
+  };
+  // These responses depend on the card event and are offered for manual confirmation.
+  const cardResponses = {
+    AJ0163: ["关键闪避 · 放置 2 伺机"],
+    AJ0211: ["完全闪避 · 对骇物击退 2", "关键闪避 · 放置 2 破势或 2 伺机"],
+    AJ0222: ["受到击退 · 减少 1 格", "关键闪避 · 获得固守至当前指令技结束"],
+    AJ0215: ["受到击退 · 减少最多 3 格，获得 1 命运"],
+    AJ0220: ["关键闪避 · 获得稳固至当前指令技结束"],
+  };
+  const api = { attackWindows, cardResponses, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ATO_GEAR_ROLL_PROFILES = api;
 })();

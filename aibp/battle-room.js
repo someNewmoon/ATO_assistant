@@ -762,7 +762,7 @@
   const responseControls = document.createElement('div');
   let responseReturn;
   responsePanel.append(responseHeading, responseForm, responseLog, responseControls);
-  root.prepend(responsePanel);
+  dock.append(responsePanel);
 
   function responseOpenButton(kind) {
     const context = dice.responseSource(state, kind);
@@ -775,7 +775,6 @@
   }
 
   function showResponsePanel() {
-    responsePanel.scrollIntoView({ block: 'nearest' });
     responsePanel.focus({ preventScroll: true });
   }
 
@@ -852,8 +851,20 @@
     const canRespond = item => item && !['dead', 'down'].includes(item.condition);
     const hero = state.heroes[response.seat];
     const canRecord = canRespond(hero) && (actor.role === 'host' || actor.seat === response.seat);
+    const choices = new Set();
+    for (const item of hero?.gear || []) {
+      if (!Array.from({ length:item.count }, (_, slot) => gearState(item, slot)).includes('ready')) continue;
+      const keywords = gearRolls.defenseKeywords[item.id] || [];
+      for (const effect of [...keywords, ...(gearRolls.cardResponses[item.id] || [])]) {
+        choices.add(item.name + ' · ' + effect);
+      }
+    }
+    const suggestions = Array.from(choices, name => '<button type="button" data-response-choice="' + escape(name) + '"'
+      + (response.used.some(entry => entry.seat === response.seat && entry.label === name) ? ' disabled' : '')
+      + '>' + escape(name) + '</button>').join('');
     const seatField = '<strong>响应泰坦 · ' + escape(hero?.name || '未指定目标') + '</strong> ';
-    renderMarkup(responseForm, seatField + (canRecord ? '<label>能力名称 <input name="name" maxlength="64" required></label>'
+    renderMarkup(responseForm, seatField + (canRecord ? (suggestions ? '<fieldset class="room-response-choices"><legend>牌面触发时可选</legend>'
+      + suggestions + '</fieldset>' : '') + '<label>能力名称 <input name="name" maxlength="64" required></label>'
       + '<button type="submit">记录响应</button>' : ''));
     renderMarkup(responseLog, response.used.map(entry => '<li>' + escape(state.heroes[entry.seat]?.name) + ' · ' + escape(entry.label) + '</li>').join(''));
     const canClose = actor.role === 'host' || response.opener === String(actor.seat);
@@ -866,6 +877,13 @@
 
   turnStatus.addEventListener('click', event => {
     if (event.target.closest('[data-response-show]')) showResponsePanel();
+  });
+  responseForm.addEventListener('click', event => {
+    const choice = event.target.closest('[data-response-choice]');
+    if (choice) {
+      responseForm.elements.namedItem('name').value = choice.dataset.responseChoice;
+      responseForm.querySelector('[type="submit"]').focus({ preventScroll:true });
+    }
   });
   responseForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -914,7 +932,7 @@
     titanLink.classList.toggle('room-duel', Boolean(boss));
     renderMarkup(opponent, boss ? (art ? '<img src="' + escape(art) + '" alt="">' : '')
       + '<strong>' + escape(boss) + '</strong>' : '');
-    pilotStatusIdentity.textContent = hero.name + (boss ? '　⚔　' + boss : ' · ' + titan);
+    pilotStatusIdentity.textContent = hero.name + ' · ' + titan;
     pilotStatusIdentity.title = pilotStatusIdentity.textContent;
     for (const [key, value] of Object.entries(pilotValues)) value.textContent = hero.stats?.[key] ?? 0;
 
@@ -2207,7 +2225,7 @@
       + (helpers ? '<section class="room-bp-group room-bp-helpers"><h5>响应辅助</h5>' + helpers + '</section>' : '') + '</aside>';
   }
 
-  function kratosReminder(hero, seat, attack) {
+  function kratosReminder(hero, seat, attack, windowOnly = false) {
     const kratos = window.ATO_KRATOS_TABLES;
     const table = kratos?.forHero(hero);
     if (!table) return '';
@@ -2220,25 +2238,49 @@
     function rowMarkup([threshold, options]) {
       const chosen = attack?.kratosChoices?.[threshold];
       const sameTable = !attack?.kratosTables?.[threshold] || attack.kratosTables[threshold] === table.id;
-      return '<li' + (threshold === unlocked.at(-1)?.[0] ? ' class="room-kratos-latest"' : '') + '><strong>怒气 ' + threshold
-        + '</strong><div class="room-kratos-options">' + options.map((effects, option) => {
+      const entries = options.map((effects, option) => {
+          if (windowOnly) {
+            const eligible = attack.stage === 'first' ? ['provoke','vault','pushback']
+              : ['opening','break','diversion','reposition','vault','pushback','motivate','overbreak','black','despairElation','ambrosiaElation'];
+            if (!effects.some(effect => eligible.includes(effect)) || (attack.stage === 'first' && kratos.movementEffect(effects))) return '';
+          }
           const markers = kratos.markerPlacement(effects);
           const interactive = state.supportsKratosPlacement && attack?.stage === 'second' && markers;
           const applied = sameTable && option === chosen;
-          const start = interactive ? '<button type="button" class="room-kratos-option" data-kratos-threshold="' + threshold
+          const movement = kratos.movementEffect(effects);
+          const chooseLanding = interactive && movement && canPlace && chosen === undefined;
+          const start = chooseLanding ? '<details class="room-kratos-move"><summary class="room-kratos-option">' : interactive ? '<button type="button" class="room-kratos-option" data-kratos-threshold="' + threshold
             + '" data-kratos-option="' + option + '" data-kratos-table="' + escape(table.id) + '" data-seat="' + seat + '"'
             + (applied ? ' data-kratos-applied' : '') + (!canPlace || chosen !== undefined ? ' disabled' : '') + '>'
             : '<span class="room-kratos-option">';
+          function landingButtons() {
+            const from = state.board.map.pieces.titans[seat];
+            const choices = kratos.destinations(state, seat, movement, window.BattleTerrain, window.BattleLOS);
+            return [...choices, null].map(point => '<button type="button" data-kratos-threshold="' + threshold
+              + '" data-kratos-option="' + option + '" data-kratos-table="' + escape(table.id) + '" data-seat="' + seat
+              + '" data-landing="' + (point ? [point.column, point.row].join(',') : '') + '" data-origin="'
+              + (from ? [from.column, from.row].join(',') : '') + '">' + (point ? kratos.labels[movement] + ' · ' + point.label
+                + ' (' + point.column + ', ' + point.row + ')' : '留在原位，仅放标记') + '</button>').join('');
+          }
           return start + effects.map(effect => {
             const icon = kratos.icons[effect];
             const label = escape(kratos.labels[effect]);
-            const visual = markers ? '<img alt="" src="images/battle-markers/' + effect + '.webp">'
+            const visual = markers?.[effect] ? '<img alt="" src="images/battle-markers/' + effect + '.webp">'
               : icon ? '<img alt="" src="images/' + icon + '">'
               : '<span class="room-kratos-glyph" aria-hidden="true">' + escape(kratos.glyphs[effect]) + '</span>';
             return '<span class="room-kratos-effect">' + visual + '<span>' + label + '</span></span>';
           }).join('<b class="room-kratos-plus" aria-label="加">+</b>')
-            + (interactive ? (applied ? '<small>已放置</small>' : '') + '</button>' : '</span>');
-        }).join('<small class="room-kratos-or">或</small>') + (sameTable ? '' : '<small>本档已按先前的表放置</small>') + '</div></li>';
+            + (chooseLanding ? '<small>选择落点 ▾</small></summary><div>' + landingButtons() + '</div></details>' : interactive ? (applied ? '<small>' + (movement ? '已结算 · '
+              + (attack.kratosLandings?.[threshold] ? '落点 (' + attack.kratosLandings[threshold].column + ', ' + attack.kratosLandings[threshold].row + ')' : '原位') : '已放置')
+              + '</small>' : '') + '</button>' : '</span>');
+        }).filter(Boolean).join('<small class="room-kratos-or">或</small>');
+      if (!entries) return '';
+      return '<li' + (threshold === unlocked.at(-1)?.[0] ? ' class="room-kratos-latest"' : '') + '><strong>怒气 ' + threshold
+        + '</strong><div class="room-kratos-options">' + entries + (sameTable ? '' : '<small>本档已按先前的表放置</small>') + '</div></li>';
+    }
+    if (windowOnly) {
+      const rows = unlocked.map(rowMarkup).join('');
+      return rows ? '<ul class="room-phase-kratos">' + rows + '</ul>' : '';
     }
     return '<section class="room-kratos-reminder" aria-label="克拉托斯表能力">'
       + '<h4>克拉托斯表 · ' + escape(table.source + ' · ' + table.name) + '</h4><p aria-live="polite">当前怒气 ' + rage
@@ -2246,8 +2288,8 @@
       + (forbidsPlacement && attack?.stage === 'second' ? '<p>当前憎恨或狂乱状态禁止使用放置克拉托斯标记的能力。</p>' : '')
       + (unlocked.length ? '<ul>' + unlocked.map(rowMarkup).join('') + '</ul>'
         + '<small>每档选一项，带「+」的效果一起结算。'
-        + (attack?.stage === 'second' ? '可点击的选项会直接放标，其余效果按牌面处理。'
-          : '纯放标选项可在第二能力时段点击。') + '</small>' : '')
+        + (attack?.stage === 'second' ? '走位或腾跃选定落点后，与标记一起结算。'
+          : '放标与移动组合可在第二能力时段结算。') + '</small>' : '')
       + '</section>';
   }
 
@@ -2566,17 +2608,25 @@
       + '" data-seat="' + seat + '" data-value="' + value + '"' + (state.turn?.responseWindow ? ' disabled' : '') + '>' + label + '</button>';
     const go = (target, label) => '<button type="button" data-attack-focus="' + target + '" data-seat="' + seat + '">' + label + '</button>';
     const attackRoll = state.rolls.find(roll => roll.id === attack.roll);
+    let abilities = '';
+    if (['first', 'second'].includes(attack.stage)) {
+      const hero = state.heroes[seat], weapon = hero.gear.find(item => item.id === attack.weapon);
+      const printed = gearRolls.attackWindows[weapon?.id]?.[attack.stage];
+      const kratos = kratosReminder(hero, seat, attack, true);
+      abilities = (printed ? '<p>' + escape(weapon.name + ' · ' + printed) + '</p>' : '') + kratos;
+      if (!abilities) abilities = '<small>本时段暂无已识别的可结算能力。</small>';
+    }
     const controls = {
       declared: go('dice', '前往攻击投掷'),
       bp: go('dice', '前往揭示与投掷'),
       rolled: '<small>核对精准、关键命中和重掷后确认结果。</small>'
         + diceCountField('confirmedHits', '实际命中数', 1, attackRoll?.dice.length ?? dice.limits.d10, 1, '次')
         + control('attack-check', '确认有命中', 'hit') + control('attack-check', '确认完全失手', 'miss'),
-      first: '<small>在下方结算第一能力时段的效果。</small>' + control('attack-first', '第一能力时段结算完毕'),
+      first: abilities + control('attack-first', '第一能力时段结算完毕'),
       power: go('bp', '前往部位牌结算') + '<small>核对威力、潜力与永世力场，按牌面处理当前攻击的骇物响应，再确认部位牌结果。需要开启新一次攻击的招牌技在本次作战结束后执行。</small>',
       cleanup: '<small>处理伤口及激化后清空克拉托斯池。需保留的牌面标记可在清池后手动补回。</small>'
         + control('attack-clear', '清池并进入第二能力时段'),
-      second: '<small>在下方放置本次标记，再结束作战。</small>' + control('attack-finish', '第二能力时段完成 · ' + finishLabel),
+      second: abilities + control('attack-finish', '第二能力时段完成 · ' + finishLabel),
       miss: '<small>克拉托斯池已清空。按牌面处理完全失手效果后结束本次攻击。</small>' + control('attack-finish', finishLabel),
       select: '<a href="#room-movement">回版图选择武器并宣告</a>',
     };
@@ -2585,7 +2635,7 @@
       ? controls[attack.stage] : go('progress', '返回本次作战结算');
     return '<section class="room-attack-progress" aria-label="攻击进度" tabindex="-1"><strong>' + (bonus ? '奖励攻击 · ' : '攻击 · ')
       + (attack.stage === 'select' ? '待宣告' : attackStageLabel(attack.stage)) + '</strong>'
-      + (step || '') + '</section>';
+      + (step || (!canAct ? abilities : '')) + '</section>';
   }
 
   function renderDicePanel(panel, powerPool) {
@@ -3846,7 +3896,13 @@
       const seat = Number(button.dataset.seat);
       const attack = activeAttackFor(seat);
       if (button.disabled || attack?.stage !== 'second') return;
-      send({ id: crypto.randomUUID(), type: 'attack-kratos', seat, roll: attack.roll,
+      const cell = value => {
+        if (!value) return null;
+        const [column, row] = value.split(',').map(Number);
+        return { column, row };
+      };
+      send({ id: crypto.randomUUID(), type: 'attack-kratos',
+        ...(button.dataset.landing !== undefined && { point:cell(button.dataset.landing), from:cell(button.dataset.origin) }), seat, roll: attack.roll,
         threshold: Number(button.dataset.kratosThreshold), option: Number(button.dataset.kratosOption),
         table: button.dataset.kratosTable, ...bonusContext(seat) });
       return;

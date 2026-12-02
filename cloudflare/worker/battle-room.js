@@ -4,6 +4,8 @@ import heroCatalog from '../../hero/hero-catalog.js';
 import inventory from '../../technology/gear-inventory.js';
 import cardState from '../../aibp/room-card-state.js';
 import aiGuide from '../../aibp/ai-turn-guide.js';
+import terrain from '../../ss/terrain-data.js';
+import los from '../../aibp/battle_los.js';
 import roomDice from '../../aibp/room-dice.js';
 import kratosTables from '../../aibp/kratos-tables.js';
 import gearRolls from '../../aibp/gear-roll-profiles.js';
@@ -257,6 +259,7 @@ function recordBattleActivity(room, actor, body, previousProjection, resolution)
   if (body.type === 'attack-kratos') {
     const effects = kratosTables.forHero(hero)?.rows.find(([rage]) => rage === body.threshold)?.[1][body.option];
     detail = effects?.map(effect => kratosTables.labels[effect]).join(' + ');
+    if (kratosTables.movementEffect(effects)) detail += body.point ? ' · 落点 (' + body.point.column + ', ' + body.point.row + ')' : ' · 留在原位';
   }
   if (body.type === 'attack-declare' && body.bonusId) label = '宣告奖励攻击';
   if (body.type === 'board-face') detail = { 0: '朝上', 90: '朝右', 180: '朝下', 270: '朝左' }[body.facing];
@@ -312,6 +315,7 @@ function attackActionPatch(room, body, previousRolls, previousDeckRevision) {
     hero = { seat, fields: { stats: room.heroes[seat].stats } };
   } else if (['attack-check', 'attack-clear', 'attack-kratos'].includes(type)) {
     changes = { turn: room.turn };
+    if (type === 'attack-kratos' && body.point) changes.board = room.board;
     if (type !== 'attack-check' || body.value === 'miss') changes.pool = room.pool;
   } else if (['attack-first', 'turn-spend', 'turn-free', 'turn-hold', 'response-open', 'response-use', 'response-close',
     'bonus-attack-start', 'bonus-attack-cancel', 'attack-finish'].includes(type)) {
@@ -1298,6 +1302,18 @@ export class BattleRoom extends DurableObject {
       if (Object.entries(markers).some(([key, count]) => (room.pool[key] || 0) + count > 99)) {
         reject('克拉托斯池已达上限。', 409);
       }
+      const movement = kratosTables.movementEffect(effects);
+      if (movement && body.point !== null) {
+        const from = room.board.map.pieces.titans[seat];
+        const point = kratosTables.destinations(room, seat, movement, terrain, los)
+          .find(p => p.column === body.point?.column && p.row === body.point?.row);
+        if (!point || from.column !== body.from?.column || from.row !== body.from?.row) reject('落点已变化，请重新选择。', 409);
+        const to = { column:point.column, row:point.row };
+        room.board.map.pieces.titans[seat] = { ...from, ...to };
+        room.board.lastTitanMove = { id:body.id, seat, route:[{ ...from }, to] };
+        room.board.layoutRevision++;
+      }
+      if (movement) (attack.kratosLandings ||= {})[threshold] = body.point ? { column:body.point.column, row:body.point.row } : null;
       for (const [key, count] of Object.entries(markers)) room.pool[key] = (room.pool[key] || 0) + count;
       (attack.kratosChoices ||= {})[threshold] = option;
       (attack.kratosTables ||= {})[threshold] = table.id;

@@ -143,6 +143,9 @@ function refreshCombatKit(room) {
     hero.gear = Object.entries(kit.gear).map(([id, count]) => ({ id, name: gearNames[id] || id, count, used: 0 }));
     hero.stats = { ...squadStats(hero.storyStats) };
     delete hero.markers;
+    delete hero.statusCards;
+    delete hero.impaled;
+    delete hero.knockdownRound;
     hero.condition = 'standing';
     hero.mnemos = hero.mnemos.map(({ state, ...card }) => card);
   }

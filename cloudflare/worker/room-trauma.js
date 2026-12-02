@@ -1,6 +1,7 @@
 import cardList from './trauma-cards.json';
 import inventory from '../../technology/gear-inventory.js';
 import { ApiError } from './campaign.js';
+import { changeStatusCard } from './room-status.js';
 
 const decks = Object.keys(inventory.TRAUMA_DECKS);
 const cards = new Map(cardList.map(card => [card.id, card]));
@@ -124,6 +125,23 @@ function addOverflowCards(state) {
       && !state.excluded.includes('AM0360')) state.piles.obol.push('AM0360');
 }
 
+function returnCard(state, card, shuffleBack, randomInt) {
+  if (card.return === 'temporary') return;
+  const pile = state.piles[card.deck];
+  pile.push(card.id);
+  if (card.deck === 'obol' || card.return?.startsWith('shuffle') || shuffleBack) shuffle(pile, randomInt);
+}
+
+export function clearRetainedTrauma(state, randomInt) {
+  if (!state) return;
+  state.drawn = state.drawn.filter(draw => {
+    const card = cards.get(draw.card);
+    if (!draw.kept || card?.return !== 'retained_condition') return true;
+    returnCard(state, card, false, randomInt);
+    return false;
+  });
+}
+
 export function applyTrauma(room, actor, body, randomInt) {
   const host = actor.role === 'host';
   if (body.type === 'trauma-setup') {
@@ -182,19 +200,26 @@ export function applyTrauma(room, actor, body, randomInt) {
   if (body.type === 'trauma-resolve') {
     const index = state.drawn.findIndex(draw => draw.id === body.draw && draw.seat === seat);
     if (index === -1) fail('这张创伤已归还。', 409);
-    if (body.operation === 'keep') {
-      state.drawn[index].kept = true;
-      return;
-    }
-    if (!['bottom', 'shuffle'].includes(body.operation)) fail('请选择创伤归还方式。');
-    const [draw] = state.drawn.splice(index, 1);
+    const draw = state.drawn[index];
     const card = cards.get(draw.card);
-    if (card.return !== 'temporary') {
-      const pile = state.piles[card.deck];
-      pile.push(card.id);
-      if (card.deck === 'obol' || card.return?.startsWith('shuffle') || body.operation === 'shuffle') shuffle(pile, randomInt);
+    const retained = card.return === 'retained_condition';
+    if (body.operation === 'keep') {
+      if (draw.kept) fail('这张创伤已保留。', 409);
+      if (card.statusGrant) fail('这张创伤应结算授予的状态牌，再归还创伤。', 409);
+      draw.kept = true;
+      return retained ? '保留状态创伤 · ' + card.name : '';
     }
-    return;
+    let detail;
+    if (body.operation === 'grant' && card.statusGrant && !draw.kept) {
+      detail = card.name + ' · ' + changeStatusCard(room, seat, card.statusGrant, 'gain', body.confirmDeath === true);
+    } else if (body.operation === 'discard-status' && retained && draw.kept) {
+      detail = '弃除状态创伤 · ' + card.name;
+    } else {
+      if (!['bottom', 'shuffle'].includes(body.operation)) fail('请选择适用的创伤结算方式。');
+    }
+    state.drawn.splice(index, 1);
+    returnCard(state, card, body.operation === 'shuffle', randomInt);
+    return detail;
   }
   if (body.type !== 'trauma-draw') fail('未知的创伤操作。');
   if (hero.condition === 'dead') fail('请先确认泰坦状态。', 409);

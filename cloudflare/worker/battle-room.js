@@ -16,7 +16,8 @@ import gearProduction from '../../technology/ato_gear_production.json';
 import { ApiError, activeCycle, errorResponse, object, response } from './campaign.js';
 import { applyRoomBoard, priorityTarget, setupRoomBoard, titanAttackTarget } from './board.js';
 
-import { applyTrauma, createTrauma, savedTraumaConfig, traumaView } from './room-trauma.js';
+import { applyTrauma, clearRetainedTrauma, createTrauma, savedTraumaConfig, traumaView } from './room-trauma.js';
+import { changeStatusCard, setHeroCondition } from './room-status.js';
 import { applySquad, createSquad, syncCampaignStock, latestBattleRoll, roomGearCategory, squadSkills, squadStats, squadView } from './room-squad.js';
 
 export const roomIdPattern = /^[a-f0-9]{32}$/;
@@ -175,18 +176,18 @@ const activityLabels = {
   'board-move': '移动泰坦', 'board-undo-move': '撤回上一步', 'board-apostle-move': '移动骇物',
   'board-forced-effect': '结算非主动移动', 'board-ai-route': '执行推荐移动', 'board-ai-trample-confirm': '确认冲撞',
   'board-apostle-undo': '撤回骇物移动', 'board-face': '调整骇物朝向', 'priority-target': '调整首要目标', round: '开启新一轮',
-  stat: '调整三曲盘', 'titan-marker': '调整泰坦标记', condition: '调整泰坦状态', gear: '使用装备', 'gear-card': '调整装备卡', 'gear-ready-all': '回正所有横置卡牌',
+  stat: '调整三曲盘', 'titan-marker': '调整泰坦标记', condition: '调整泰坦状态', 'status-card': '调整状态牌', gear: '使用装备', 'gear-card': '调整装备卡', 'gear-ready-all': '回正所有横置卡牌',
   'mnemos-card': '调整旧忆卡', 'pattern-card': '调整样式卡牌', 'argo-use': '使用阿尔戈能力', 'argo-undo': '撤回阿尔戈能力',
   'ai-request': '揭示 AI', 'bp-settle': '结算部位牌', 'bp-request': '揭示部位牌', 'trauma-draw': '抽取创伤或结算受击', 'trauma-resolve': '结算创伤', 'pool-clear': '清空克拉托斯池',
   roll: '掷骰', pool: '调整克拉托斯池', end: '结束战斗', reroll: '重掷骰子', convert: '转换威力骰', 'roll-wounds': '记录击破结果',
 };
 
-function recordBattleActivity(room, actor, body, previousProjection) {
+function recordBattleActivity(room, actor, body, previousProjection, resolution) {
   let label = Object.hasOwn(activityLabels, body.type) ? activityLabels[body.type] : '';
   let seat = body.type === 'response-use' && actor.role === 'player' ? actor.seat
     : Number.isInteger(body.seat) && room.heroes[body.seat] ? body.seat : null;
   const hero = room.heroes[seat];
-  let detail = '';
+  let detail = resolution || '';
   const projection = room.projection;
   if (body.type === 'response-open') detail = room.turn.responseWindow.label;
   if (body.type === 'response-use') detail = room.turn.responseWindow.label + ' · ' + room.turn.responseWindow.used.at(-1).label;
@@ -689,10 +690,10 @@ export class BattleRoom extends DurableObject {
     const previousConditions = room.heroes.map(hero => hero.condition);
     const undoWasAvailable = canUndoTurn(room);
     const turnUndo = captureTurnUndo(room, actor, body);
-    this.apply(room, actor, body, savedTrauma);
+    const resolution = this.apply(room, actor, body, savedTrauma);
     if (turnUndo) room.turnUndo = turnUndo;
     else delete room.turnUndo;
-    recordBattleActivity(room, actor, body, previousProjection);
+    recordBattleActivity(room, actor, body, previousProjection, typeof resolution === 'string' ? resolution : '');
     room.revision++;
     this.ctx.storage.transactionSync(() => {
       this.save(room);
@@ -717,7 +718,7 @@ export class BattleRoom extends DurableObject {
   apply(room, actor, body, savedTrauma) {
     if (room.tableBoss) {
       const allowed = actor.role === 'host' ? ['room-projection', 'end']
-        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'trauma-draw', 'trauma-resolve',
+        : ['stat', 'condition', 'titan-marker', 'roll', 'reroll', 'convert', 'trauma-draw', 'trauma-resolve', 'status-card',
           'gear-card', 'mnemos-card', 'pattern-card', 'gear-ready-all'];
       if (!allowed.includes(body.type) || (body.type === 'room-projection' && body.deck)) {
         reject('此操作不适用于实体桌战远程席位。', 403);
@@ -745,7 +746,7 @@ export class BattleRoom extends DurableObject {
       const responseRoll = body.type === 'roll' && !['attack', 'power'].includes(body.mode);
       if (!responseMove && !responseRoll && !['stat', 'condition', 'titan-marker', 'pool', 'gear-card',
         'gear', 'mnemos-card', 'pattern-card', 'reroll', 'convert', 'roll-reaction', 'board-forced-effect', 'board-ping',
-        'board-overlay', 'trauma-draw', 'trauma-resolve', 'argo-use', 'argo-undo'].includes(body.type)) {
+        'board-overlay', 'trauma-draw', 'trauma-resolve', 'status-card', 'argo-use', 'argo-undo'].includes(body.type)) {
         reject('请先结束当前响应窗口，再推进原步骤。', 409);
       }
     }
@@ -902,12 +903,16 @@ export class BattleRoom extends DurableObject {
         if (latestBattleRoll(room)) room.squad.lastBattleRoll = latestBattleRoll(room);
         room.squad.phase = 'story';
       } else room.closed = true;
-      if (room.tableBoss) return;
+      clearRetainedTrauma(room.trauma, randomInt);
       for (const hero of room.heroes) {
+        delete hero.impaled;
+        delete hero.statusCards;
+        delete hero.knockdownRound;
+        if (hero.condition !== 'dead') hero.condition = 'standing';
+        if (room.tableBoss) continue;
         hero.stats = squadStats();
         if (room.squad) hero.storyStats = squadStats();
         delete hero.markers;
-        if (hero.condition !== 'dead') hero.condition = 'standing';
       }
       return;
     }
@@ -991,22 +996,12 @@ export class BattleRoom extends DurableObject {
       }
       case 'condition':
         if (!conditions.includes(body.value)) reject('未知英雄状态。');
-        if (body.value === 'down' && hero.condition !== 'down'
-            && room.turn?.phase === 'titans' && room.turn.seat === seat) hero.knockdownRound = room.round;
-        else if (body.value !== 'down') delete hero.knockdownRound;
-        hero.condition = body.value;
-        if (hero.condition === 'dead') {
-          if (room.turn?.seat === seat && !room.turn.responseWindow) {
-            room.turn.seat = null;
-            delete room.turn.actions;
-          }
-          if (room.board?.titanMoves) delete room.board.titanMoves[seat];
-          if (room.board?.abilityTitanMoves) delete room.board.abilityTitanMoves[seat];
-          if (room.board?.forcedTitanMoves) delete room.board.forcedTitanMoves[seat];
-          if (room.board?.lastTitanMove?.seat === seat) delete room.board.lastTitanMove;
-        }
-        room.priorityTarget = priorityTarget(room);
+        setHeroCondition(room, seat, body.value);
         break;
+      case 'status-card':
+        if (!body.key && typeof body.value !== 'boolean') reject('请选择状态卡牌。');
+        return changeStatusCard(room, seat, body.key || 'impaled',
+          body.key ? body.operation : body.value ? 'gain' : 'discard', body.confirmDeath === true);
       case 'gear': {
         const item = hero.gear.find(entry => entry.id === body.key);
         if (!item) reject('该英雄没有这件装备。');

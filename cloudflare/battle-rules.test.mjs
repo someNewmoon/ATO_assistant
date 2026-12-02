@@ -81,6 +81,82 @@ test('实体桌战远程席位由队员掷骰和改状态，房主只能同步�
   assert.equal(r.heroes[0].stats.rage, 1);
 });
 
+test('贯穿状态仅在对应战斗由房主或角色本人登记和弃除', () => {
+  const r = room();
+  r.board = { apostle: 'MIDASCORE' };
+  const change = (value, actor = player, seat = 0) => reducer.apply(r, actor, { type: 'status-card', seat, value });
+  assert.throws(() => change(true, player, 1), /自己的英雄/);
+  change(true);
+  assert.equal(r.heroes[0].impaled, true);
+  change(false, host);
+  assert.equal(r.heroes[0].impaled, false);
+  r.board.apostle = 'HEKATON';
+  assert.throws(() => change(true), /状态卡牌/);
+});
+
+test('不同状态牌并存，同一状态只占一位，牌面重复效果与翻面生效', () => {
+  const r = room();
+  const hero = r.heroes[0];
+  const change = (key, operation = 'gain', fields = {}, actor = player) =>
+    reducer.apply(r, actor, { type: 'status-card', seat: 0, key, operation, ...fields });
+  assert.throws(() => change('fear', 'gain', {}, { role: 'player', seat: 1 }), /自己的英雄/);
+  change('down');
+  change('down');
+  change('fear');
+  change('hatred');
+  change('time-departing');
+  change('time-departing');
+  assert.deepEqual(hero.statusCards, { fear: 'fear', hatred: 'hatred', temporal: 'time-departing' });
+  assert.equal(hero.condition, 'down');
+  change('down', 'flip');
+  assert.equal(hero.condition, 'rising');
+  change('rising', 'discard');
+  assert.equal(hero.condition, 'standing');
+  change('down');
+  change('time-departing', 'flip');
+  assert.equal(hero.statusCards.temporal, 'time-arriving');
+  assert.throws(() => change('time-departing', 'discard'), /已变化/);
+  change('fear');
+  assert.equal(hero.statusCards.fear, 'dread');
+  assert.equal(hero.statusCards.hatred, 'hatred');
+  assert.throws(() => change('dread'), /会导致死亡/);
+  assert.equal(hero.condition, 'down');
+  change('dread', 'gain', { confirmDeath: true });
+  assert.equal(hero.condition, 'dead');
+  change('hatred', 'discard');
+  assert.equal(hero.statusCards.hatred, undefined);
+});
+
+test('创伤授予其他状态后原子归底，状态创伤留在泰坦旁并于战后归底', () => {
+  const r = room();
+  r.trauma.piles.light = ['light_fear', 'light_inevitable_wound'];
+  r.trauma.piles.heavy = ['heavy_dread'];
+  const directDraw = (deck, id) => draw(r, { deck, id });
+  const resolveDraw = (draw, operation, fields = {}) => reducer.apply(r, player,
+    { type: 'trauma-resolve', seat: 0, draw, operation, ...fields });
+  directDraw('light', 'a');
+  assert.throws(() => resolveDraw('a', 'keep'), /应结算/);
+  resolveDraw('a', 'grant');
+  assert.deepEqual(r.trauma.piles.light, ['light_inevitable_wound', 'light_fear']);
+  assert.equal(r.heroes[0].statusCards.fear, 'fear');
+  directDraw('light', 'b');
+  resolveDraw('b', 'keep');
+  assert.deepEqual(r.trauma.piles.light, ['light_fear']);
+  assert.deepEqual(traumaView(r, player).drawn.map(draw => [draw.card.id, draw.kept]), [['light_inevitable_wound', true]]);
+  directDraw('heavy', 'c');
+  resolveDraw('c', 'grant');
+  assert.equal(r.heroes[0].statusCards.fear, 'dread');
+  directDraw('light', 'd');
+  assert.throws(() => resolveDraw('d', 'grant'), /会导致死亡/);
+  assert.equal(r.trauma.drawn.at(-1).id, 'd');
+  resolveDraw('d', 'bottom');
+  assert.equal(r.heroes[0].condition, 'standing');
+  reducer.apply(r, host, { type: 'end' });
+  assert.deepEqual(r.trauma.piles.light, ['light_fear', 'light_inevitable_wound']);
+  assert.deepEqual(r.trauma.drawn, []);
+  assert.equal(r.heroes[0].statusCards, undefined);
+});
+
 test('官方中文规则 p42：凶险为0的普通创伤抽取无事发生', () => {
   const r = room(), before = structuredClone(r);
   draw(r);

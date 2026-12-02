@@ -1192,6 +1192,7 @@
               + cue.conditions.map(condition => '<li>' + escape(condition) + '</li>').join('') + '</ol></details>';
           }
         }
+        if (resolving) guidance += statusOpenButton(turn.aiTarget);
         if (targeting && host) guidance += renderAiTargetChoice(step);
         if (resolving && state.board) {
           guidance += '<button type="button" data-forced-context="ai"'
@@ -1285,7 +1286,7 @@
         : actor.role === 'player' && canStartBonusAttack(actor.seat)
           ? action('bonus-attack-start', '结算奖励攻击', bonusSeatAttr(actor.seat)) : '';
     if (!guidance && !bonus && state.board && (state.projection?.aiPending || signatureActive)) {
-      controls += '<button type="button" data-forced-context="ai"'
+      controls += statusOpenButton(turn?.aiTarget) + '<button type="button" data-forced-context="ai"'
         + (Number.isInteger(turn?.aiTarget) ? ' data-forced-seat="' + turn.aiTarget + '"' : '')
         + '>结算击退／推斥／拖拽</button>';
     }
@@ -1462,23 +1463,31 @@
     }
   }
 
+  const roomStatuses = window.ATO_ROOM_STATUS_CARDS;
+
   function traumaOptions(auto = false) {
     return (auto ? '<option value="auto">按泰坦创伤表</option>' : '')
       + Object.entries(traumaDecks).map(([key, name]) => '<option value="' + key + '">' + name + '</option>').join('');
   }
 
   function traumaCardList(seat, editable) {
-    return (state.trauma?.drawn || []).filter(item => item.seat === seat).map(item => {
+    return (state.trauma?.drawn || []).filter(item => item.seat === seat
+      && !(item.kept && item.card.return === 'retained_condition')).map(item => {
       const { card } = item;
       const data = ' data-seat="' + seat + '" data-draw="' + escape(item.id) + '"';
       const act = (operation, label) => '<button type="button" data-action="trauma-resolve" data-value="' + operation + '"' + data + '>' + label + '</button>';
       const shuffle = card.deck === 'obol' || card.return?.startsWith('shuffle');
+      const grant = roomStatuses.cards[card.statusGrant];
+      const retain = card.return === 'retained_condition';
+      const actions = grant ? act('grant', '获得' + grant.name + '并归底') + act('bottom', '按牌面处理后归底')
+        : retain ? act('keep', '保留为状态创伤') + act('bottom', '按牌面处理后归底')
+          : (!item.kept ? act('keep', '保留') : '') + (card.return === 'temporary' ? act('bottom', '移除临时牌')
+            : shuffle ? act('shuffle', '结算并洗回') : act('bottom', '结算并放回牌底') + act('shuffle', '按卡文洗回'));
       return '<li>' + (card.art ? cardImage('../aibp/images/trauma/' + card.art, card.name) : '<p>' + escape(card.note) + '</p>')
         + '<strong>' + escape(card.name) + '</strong><small>' + traumaDecks[card.deck] + ' · 凶险 ' + item.danger
         + (item.kept ? ' · 持续' : ' · 待结算') + '</small>'
-        + (editable ? '<div class="room-trauma-actions">' + (!item.kept ? act('keep', '保留') : '')
-          + (card.return === 'temporary' ? act('bottom', '移除临时牌') : shuffle ? act('shuffle', '结算并洗回')
-            : act('bottom', '结算并放回牌底') + act('shuffle', '按卡文洗回')) + '</div>' : '') + '</li>';
+        + (card.statusHint || card.statusNote ? '<small>' + escape(card.statusHint || card.statusNote) + '</small>' : '')
+        + (editable ? '<div class="room-trauma-actions">' + actions + '</div>' : '') + '</li>';
     }).join('');
   }
 
@@ -1601,6 +1610,92 @@
     window.ATO_LANGUAGE?.refresh();
   }
 
+  function heldStatusTrauma(seat) {
+    return (state.trauma?.drawn || []).filter(item => item.seat === seat && item.kept && item.card.return === 'retained_condition');
+  }
+
+  function statusOpenButton(seat, label = '获得状态牌') {
+    if (state.closed || !['host', 'player'].includes(actor.role) || (actor.role === 'host' && state.tableBoss)) return '';
+    const target = actor.role === 'player' ? actor.seat : seat;
+    return '<button type="button" data-status-open data-seat="' + (target ?? '') + '">' + label + '</button>';
+  }
+
+  function statusCards(hero, seat, editable) {
+    const held = Object.values(roomStatuses.held(hero)).filter(id => roomStatuses.cards[id]);
+    const button = (id, action, label) => '<button type="button" data-status-card="' + action + '" data-status-key="' + id
+      + '" data-seat="' + seat + '">' + label + '</button>';
+    const cards = held.map(id => {
+      const card = roomStatuses.cards[id];
+      const src = id === 'impaled' ? '/aibp/ps/MIDASCORE/MIDASCORE_STATUS_X_001.jpg'
+        : window.ATO_BATTLE_ASSETS?.conditionSrc(id);
+      return '<li>' + cardImage(src, card.name) + '<div><strong>' + card.name + '</strong>'
+        + (card.note ? '<small>' + card.note + '</small>' : '')
+        + (editable ? '<div class="room-trauma-actions">' + (card.flip && hero.condition !== 'dead'
+          ? button(id, 'flip', '翻至' + roomStatuses.cards[card.flip].name) : '')
+          + (hero.condition !== 'dead' || card.family !== 'knockdown' ? button(id, 'discard', '弃除') : '') + '</div>' : '') + '</div></li>';
+    });
+    const trauma = heldStatusTrauma(seat).map(({ card, id }) => '<li>'
+      + cardImage(card.art && '/aibp/images/trauma/' + card.art, card.name)
+      + '<div><strong>' + escape(card.name) + '</strong><small>状态创伤</small>'
+      + (card.statusNote ? '<small>' + escape(card.statusNote) + '</small>' : '')
+      + (editable ? '<button type="button" data-action="trauma-resolve" data-value="discard-status" data-seat="' + seat
+        + '" data-draw="' + escape(id) + '">弃除并归底</button>' : '') + '</div></li>');
+    const gain = editable && hero.condition !== 'dead' ? statusOpenButton(seat) : '';
+    if (!gain && !cards.length && !trauma.length) return '';
+    return '<section class="room-status-cards"><header><h5>状态卡牌</h5>' + gain + '</header>'
+      + (cards.length || trauma.length ? '<ul>' + cards.concat(trauma).join('') + '</ul>' : '') + '</section>';
+  }
+
+  function confirmStatusDeath(seat, key) {
+    if (!roomStatuses.gainResult(state.heroes[seat], key)?.death) return false;
+    return window.confirm('重复获得' + roomStatuses.cards[key].name + '会导致死亡。已按牌面核对免疫及其他效果，确认记录死亡吗？')
+      ? true : null;
+  }
+
+  function changeStatusCard(seat, key, operation) {
+    const confirmDeath = operation === 'gain' && confirmStatusDeath(seat, key);
+    if (confirmDeath === null) return false;
+    send({ id: crypto.randomUUID(), type: 'status-card', seat, key, operation, confirmDeath });
+    return true;
+  }
+
+  function openStatusFrom(event) {
+    const button = event.target.closest('[data-status-open]');
+    if (!button || !state || state.closed) return false;
+    event.stopPropagation();
+    const requestedSeat = button.dataset.seat === '' ? null : Number(button.dataset.seat);
+    const seats = state.heroes.map((hero, seat) => ({ hero, seat })).filter(({ hero, seat }) =>
+      hero.condition !== 'dead' && (actor.role === 'host' || actor.role === 'player' && actor.seat === seat));
+    if (!seats.length) return true;
+    const options = Object.entries(roomStatuses.cards).filter(([, card]) => !card.boss || card.boss === (state.board?.apostle || state.tableBoss));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'room-trauma-dialog';
+    dialog.setAttribute('aria-label', '获得状态牌');
+    dialog.innerHTML = '<form><h3>获得状态牌</h3><label>泰坦<select name="seat">'
+      + seats.map(({ hero, seat }) => '<option value="' + seat + '"' + (seat === requestedSeat ? ' selected' : '')
+        + '>' + escape(hero.name) + '</option>').join('')
+      + '</select></label><label>牌面指定状态<select name="card" required><option value="">请选择</option>'
+      + options.map(([id, card]) => '<option value="' + id + '">' + card.name + '</option>').join('')
+      + '</select></label><p aria-live="polite"></p><footer class="room-trauma-actions"><button type="button" data-cancel>取消</button>'
+      + '<button type="submit">确认获得</button></footer></form>';
+    const form = dialog.querySelector('form');
+    form.onchange = () => {
+      const id = form.elements.card.value;
+      const result = roomStatuses.gainResult(state.heroes[Number(form.elements.seat.value)], id);
+      form.querySelector('p').textContent = result?.death ? '按牌面核对重复获得引发的死亡。'
+        : result?.duplicate ? '已持有这类状态牌。' : result ? '结算后持有' + roomStatuses.cards[result.id].name + '。' : '';
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (changeStatusCard(Number(form.elements.seat.value), form.elements.card.value, 'gain')) dialog.close();
+    };
+    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    root.append(dialog);
+    dialog.showModal();
+    return true;
+  }
+
   function heroCard(hero, seat, { equipmentOnly = false } = {}) {
     const own = seat === (actor.role === 'host' ? equipmentSeat : personalSeat());
     const editable = !state.closed && ((actor.role === 'host' && !state.tableBoss) || (actor.role === 'player' && actor.seat === seat));
@@ -1640,10 +1735,13 @@
       dead: 'M5 11H3V6a5 5 0 0 1 10 0v5h-2v3H5zM6 8h.1m3.9 0h.1M8 12v2',
     };
     const conditionKey = Object.hasOwn(conditionNames, hero.condition) ? hero.condition : 'standing';
-    const condition = '<span class="room-titan-condition" data-titan-condition="' + conditionKey + '">'
-      + '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="' + conditionPaths[conditionKey] + '"/>'
+    const conditionSrc = art?.conditionSrc(conditionKey);
+    const conditionIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="' + conditionPaths[conditionKey] + '"/>'
       + ({ standing: '<circle cx="8" cy="3.2" r="1.3"/>', down: '<circle cx="3.1" cy="9" r="1.3"/>',
-        rising: '<circle cx="5" cy="4.6" r="1.3"/>' }[conditionKey] || '') + '</svg>' + conditionField + '</span>';
+        rising: '<circle cx="5" cy="4.6" r="1.3"/>' }[conditionKey] || '') + '</svg>';
+    const condition = '<span class="room-titan-condition" data-titan-condition="' + conditionKey + '">'
+      + (conditionSrc ? cardImage(conditionSrc, '击倒 · ' + conditionNames[conditionKey], 'room-titan-condition-art') : conditionIcon)
+      + conditionField + '</span>';
     const last = state.rolls.find(roll => roll.seat === seat);
     const summary = last && (!own || !editable) ? '<p class="battle-room-result" data-dice-summary="' + escape(last.id) + '">最近一次掷骰 · ' + rollSummary(last) + '</p>' : '';
     const hasExhausted = hero.gear.some(item => findGearSlot(item, 'exhausted') >= 0)
@@ -1690,7 +1788,7 @@
       + '<section class="room-hero-status"' + (own ? ' id="room-status"' : '') + '><h4>状态</h4>'
       + '<div class="room-status-counters"><div class="battle-room-stats" role="group" aria-label="三曲盘">' + stats + '</div>'
       + '<div class="battle-room-stats room-titan-markers" role="group" aria-label="泰坦状态标记">'  + markers + '</div></div>'
-      + traumaControls(hero, seat, editable) + '</section>'
+      + traumaControls(hero, seat, editable) + statusCards(hero, seat, editable) + '</section>'
       + equipmentPanel
       + summary + '</article>';
   }
@@ -1957,7 +2055,8 @@
           + '<small>' + (projection ? '等待揭示本次部位牌' : '等待房主同步') + '</small>')
       + control + (currentResponse && state.board && (actor.role === 'host' || actor.seat === seat)
         ? '<button type="button" data-forced-context="bp" data-forced-seat="' + seat + '">结算非主动移动</button>' : '')
-      + (currentResponse ? responseOpenButton('bp') : '') + outcome + '</aside>';
+      + (currentResponse ? responseOpenButton('bp')
+        + ((actor.role === 'host' || actor.seat === seat) ? statusOpenButton(seat) : '') : '') + outcome + '</aside>';
   }
 
   function kratosReminder(hero) {
@@ -2486,7 +2585,15 @@
     }
   }
 
+  function battleEndStatusNames() {
+    return state.heroes.flatMap((hero, seat) => [
+      ...Object.values(roomStatuses.held(hero)).map(id => roomStatuses.cards[id]).filter(card => card?.end),
+      ...heldStatusTrauma(seat).map(item => item.card).filter(card => card.statusEnd),
+    ].map(card => hero.name + ' · ' + card.name));
+  }
+
   function finishSquadBattle() {
+    const statusNames = battleEndStatusNames();
     if (pendingFinish || root.querySelector('.room-battle-finish[open]')) return;
     const battleNumber = state.squad?.battleNumber;
     const trip = roomVoyage();
@@ -2494,7 +2601,9 @@
     dialog.className = 'room-trauma-dialog room-battle-finish';
     dialog.innerHTML = '<form><h3>结束战斗</h3><p>已按部位牌结算累计损伤。</p><ul>'
       + state.heroes.map((hero, seat) => '<li>' + escape(hero.name) + ' · ' + (state.damageBySeat?.[seat] ?? 0) + '</li>').join('')
-      + '</ul><details><summary>调整其他来源造成的损伤</summary>'
+      + '</ul>' + (statusNames.length ? '<p>结束前请先按牌面结算战斗结束效果。</p><ul>'
+        + statusNames.map(name => '<li>' + escape(name) + '</li>').join('') + '</ul>' : '')
+      + '<details><summary>调整其他来源造成的损伤</summary>'
       + state.heroes.map((hero, seat) => '<label>' + escape(hero.name)
         + '<input type="number" min="0" max="999" step="1" name="damage-' + seat
         + '" placeholder="' + (state.damageBySeat?.[seat] ?? 0) + '"></label>').join('')
@@ -2843,11 +2952,13 @@
       .map(([key, label]) => label + ' ' + hero.markers[key]);
     const condition = hero.condition !== 'standing' && conditionNames[hero.condition];
     const trauma = traumaCardList(seat, false);
+    const status = [...Object.values(roomStatuses.held(hero)).filter(id => id !== hero.condition).map(id => roomStatuses.cards[id]?.name),
+      ...heldStatusTrauma(seat).map(item => item.card.name)];
     const titan = hero.titan && window.ATO_GEAR_INVENTORY.titanLabel(hero.titan);
     return '<article class="room-screen-hero"><header>' + rollAvatar(seat) + '<div><h4>' + escape(hero.name)
       + '</h4>' + (titan ? '<small>' + escape(titan) + '</small>' : '') + '</div></header>'
       + '<div class="room-screen-stats">' + stats + '</div>'
-      + ([condition, ...markers].filter(Boolean).length ? '<p>' + [condition, ...markers].filter(Boolean).join(' · ') + '</p>' : '')
+      + ([condition, ...status, ...markers].filter(Boolean).length ? '<p>' + [condition, ...status, ...markers].filter(Boolean).map(escape).join(' · ') + '</p>' : '')
       + (trauma ? '<ul class="room-screen-trauma">' + trauma + '</ul>' : '') + '</article>';
   }
 
@@ -2989,7 +3100,7 @@
       editable && '<section class="room-dice-panel" id="room-dice"></section>',
       '<section class="room-table-cards" id="room-table-cards"><h3>桌边揭示</h3><div>' + cards + '</div></section>',
       '<section class="room-hero-status" id="room-status"><h3>我的状态</h3>' + condition
-        + '<div class="battle-room-stats">' + counters + '</div>' + traumaControls(hero, seat, editable) + '</section>',
+        + '<div class="battle-room-stats">' + counters + '</div>' + traumaControls(hero, seat, editable) + statusCards(hero, seat, editable) + '</section>',
       heroCard(hero, seat, { equipmentOnly: true }),
       !editable && rollHistoryMarkup(),
     ]);
@@ -3378,10 +3489,10 @@
     send({ id: crypto.randomUUID(), type: 'response-open', source, context: context.key, round: state.round });
     return true;
   }
-  turnWindow.addEventListener('click', openResponseFrom);
+  turnWindow.addEventListener('click', event => openStatusFrom(event) || openResponseFrom(event));
 
   root.addEventListener('click', async event => {
-    if (openResponseFrom(event)) return;
+    if (openStatusFrom(event) || openResponseFrom(event)) return;
     const boardLink = event.target.closest('a[href="#room-movement"]');
     if (boardLink && !combatTabs.hidden) {
       event.preventDefault();
@@ -3431,6 +3542,10 @@
       send({ id: crypto.randomUUID(), type, seat, value: button.dataset.value, roll: attack.roll,
         ...(hitField && { hits: hitField.valueAsNumber }), ...bonusContext(seat) });
       if (type === 'attack-finish') switchCombatView('board');
+      return;
+    }
+    if (button.dataset.statusCard) {
+      changeStatusCard(Number(button.dataset.seat), button.dataset.statusKey, button.dataset.statusCard);
       return;
     }
     if (button.hasAttribute('data-fill-weapon-power')) {
@@ -3540,7 +3655,10 @@
       void send({ id: crypto.randomUUID(), type: action, key, seat: Number(seat), slot: Number(slot), value });
       render();
     } else if (action === 'trauma-resolve') {
-      send({ id: crypto.randomUUID(), type: action, seat: Number(seat), draw: button.dataset.draw, operation: value });
+      const drawn = state.trauma?.drawn.find(item => item.id === button.dataset.draw);
+      const confirmDeath = value === 'grant' && confirmStatusDeath(Number(seat), drawn?.card.statusGrant);
+      if (confirmDeath !== null) send({ id: crypto.randomUUID(), type: action, seat: Number(seat),
+        draw: button.dataset.draw, operation: value, confirmDeath });
     } else if (action === 'public-lobby') {
       send({ id: crypto.randomUUID(), type: action, value: value === 'true' });
     } else if (action === 'assign-turn') {
@@ -3551,7 +3669,11 @@
       send({ id: crypto.randomUUID(), type: action });
     } else if (action) {
       if (action === 'end' && state.squad) return finishSquadBattle();
-      if (action === 'end' && !window.confirm('确认结束本场战斗？结束后，房间将转为只读。')) return;
+      if (action === 'end') {
+        const statuses = battleEndStatusNames();
+        const reminder = statuses.length ? '\n请先按牌面结算战斗结束效果：\n' + statuses.join('\n') : '';
+        if (!window.confirm('确认结束本场战斗？结束后，房间将转为只读。' + reminder)) return;
+      }
       void send({ id: crypto.randomUUID(), type: action, key, seat: Number(seat), delta: Number(delta) });
     }
   });

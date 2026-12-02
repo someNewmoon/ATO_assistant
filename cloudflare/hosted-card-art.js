@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, posix } from 'node:path';
+import status from '../aibp/room-status-cards.js';
 
 const roots = ['aibp', 'assets', 'hero', 'map', 'record', 'ss', 'story', 'technology'];
 const supported = new Set(['.jpg', '.jpeg', '.png', '.webp', '.svg']);
@@ -61,5 +62,7 @@ export function roomCardArt(files, gearCards) {
   }));
   const thumbs = Object.fromEntries([...Object.keys(equipment), ...Object.keys(titanScans), ...Object.keys(mnemos)]
     .map(id => [id, 'aibp/images/room-thumbs/' + id + '.jpg']).filter(([, path]) => paths.has(path)));
-  return { equipment, officialEquipment, fanEquipment, titans, titanScans, mnemos, thumbs };
+  const conditionCards = Object.fromEntries(Object.entries(status.cards).filter(([, card]) => card.art)
+    .map(([id, card]) => [id, 'aibp/images/status-cards/' + card.art]).filter(([, path]) => paths.has(path)));
+  return { equipment, officialEquipment, fanEquipment, titans, titanScans, mnemos, thumbs, conditionCards };
 }

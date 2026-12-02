@@ -7,7 +7,7 @@
   let markerKey = '';
   const error = box.querySelector('[data-art-error]');
   const toggle = box.querySelector('[data-art-switch]');
-  let hosted = { equipment: {}, titans: [], titanScans: {}, mnemos: {}, thumbs: {}, ...window.ATO_ROOM_ART };
+  let hosted = { equipment: {}, titans: [], titanScans: {}, mnemos: {}, thumbs: {}, conditionCards: {}, ...window.ATO_ROOM_ART };
 
   function refreshZoomMarkers() {
     const tokens = markerSource?.() || [];
@@ -72,6 +72,7 @@
     gearThumbSrc: (id, language) => gearSrc(id, language) === gearImage(hosted.fanEquipment || {}, id)
       ? gearImage(hosted.thumbs, id) : '',
     mnemosSrc: id => imageURL(Object.hasOwn(hosted.mnemos, id) && hosted.mnemos[id]),
+    conditionSrc: id => imageURL(Object.hasOwn(hosted.conditionCards, id) && hosted.conditionCards[id]),
     thumbSrc: id => gearImage(hosted.thumbs, id),
     titanArt(titan) {
       const art = window.ATO_GEAR_INVENTORY.titanArtwork(titan, hosted);

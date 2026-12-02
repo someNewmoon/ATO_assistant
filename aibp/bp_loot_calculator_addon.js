@@ -1460,9 +1460,11 @@ Add these script tags after the main viewer script:
     const activeProfile = sections.dashboard?.profiles?.[userId] || null;
     const activeCycle = activeProfile?.activeCycleId || sections.dashboard?.activeCycleId || "";
     const recordSection = sections.record;
-    const state = recordSection?.users
-      ? recordSection.users[userId] || null
-      : recordSection;
+    let state = recordSection;
+    if (isPlainObject(recordSection?.users) || isPlainObject(recordSection?.accounts)) {
+      const buckets = Object.hasOwn(recordSection.users || {}, userId) ? recordSection.users : recordSection.accounts;
+      state = buckets && Object.hasOwn(buckets, userId) ? buckets[userId] : null;
+    }
     return {
       available: true,
       state: isPlainObject(state) ? state : null,

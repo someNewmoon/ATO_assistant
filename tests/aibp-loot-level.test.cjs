@@ -159,6 +159,36 @@ test('opening and reopening loot fetches the latest record level; manual edits s
   assert.match(dialog.querySelector('.loot-summary').innerHTML, /倍率来源：记录表/);
 });
 
+test('loot preserves the correct legacy or partially migrated profile when updating resources', async () => {
+  const original = { enemies: { 'c1:hekaton:2c': true }, resources: { untouched: 9 },
+    lootSettlements: { previous: { added: ['old reward'], skipped: [], cycle: 'c1' } } };
+  const other = { resources: { unrelated: 4 } };
+  for (const section of [{ accounts: { A: original, B: other } },
+    { accounts: { A: original }, users: { B: other } },
+    { accounts: { A: other }, users: { A: original } }]) {
+    const ctx = harness();
+    let write;
+    ctx.fetch = async (_, options) => {
+      if (options.method === 'POST') {
+        write = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ ok: true, revision: 2 }) };
+      }
+      const payload = await recordResponse({}).json();
+      payload.campaign.sections.record = section;
+      return { ok: true, json: async () => payload };
+    };
+    await ctx.AIBP_showBpLootDialog();
+    const dialog = lootDialog(ctx);
+    assert.equal(dialog.querySelector('.loot-multiplier-input').value, '3');
+    await dialog.querySelector('.loot-record-button').listeners.click();
+    assert.equal(write?.userId, 'A');
+    assert.equal(write.state.resources.untouched, 9);
+    assert.deepEqual(write.state.lootSettlements.previous, original.lootSettlements.previous);
+    assert.equal(write.state.resources.unrelated, undefined);
+    assert.equal(write.state.accounts, undefined);
+  }
+});
+
 test('offline automatic loot uses the locally saved record level', async () => {
   const ctx = harness();
   ctx.apostleLevelOverrides.HEKATON = 9;

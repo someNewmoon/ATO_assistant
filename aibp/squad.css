@@ -82,6 +82,13 @@ button,.squad-action{cursor:pointer}button:disabled{opacity:.52;cursor:default}.
 .squad-reference-cards img { display:block; width:100%; border-radius:6px; }
 .squad-player-kit [data-gear-group] > h4 { margin:12px 0 4px; }
 .squad-player-kit .squad-gear { max-height:none; }
+.squad-stock-warning {
+  padding: .7rem;
+  border: 1px solid var(--folio-rule);
+  border-inline-start: 4px solid var(--danger);
+  background: var(--folio-inset);
+  color: var(--folio-ink);
+}
 .squad-player-kit [type=submit] { position:sticky; bottom:.7rem; z-index:1; }
 
 .squad-head h1, .squad-stack > h2, .squad-panel > h2, .squad-roster > summary {

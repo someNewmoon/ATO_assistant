@@ -132,7 +132,7 @@
     const focus = document.activeElement;
     return {
       selected, search: form.querySelector('[data-kit-search]').value,
-      selectedOnly: form.elements.selectedOnly.checked,
+      selectedOnly: form.elements.selectedOnly.checked, revealedGear: form.dataset.revealedGear || '',
       titanId: form.elements.titanId.value, panelId: form.elements.titanPanelId.value,
       focusName: form.contains(focus) ? focus.name : '',
     };
@@ -166,7 +166,7 @@
     const memories = hero.mnemos.map(item => '<figure data-prep-memory="' + e(item.id) + '"><img alt="" loading="lazy" hidden>'
       + '<figcaption>' + e(item.name) + '</figcaption></figure>').join('');
     return '<section class="squad-panel squad-player-kit"><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装')
-      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
+      + '</h2><div class="squad-hero">' + portrait(hero) + '<strong>' + e(hero.name) + '</strong></div><form data-form="kit" class="squad-form" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
       + '"><div class="squad-kit-titan"><div><label>泰坦 <select name="titanId"><option value="">未分配</option>' + options + '</select></label>'
       + '<label data-titan-panel>梦行者面板 <select name="titanPanelId"><option value="">默认</option>' + panels + '</select></label>'
       + '</div><img data-prep-titan alt="" hidden></div>'
@@ -177,6 +177,8 @@
       + '<label class="squad-choice"><input type="checkbox" name="selectedOnly"' + (draft?.selectedOnly ? ' checked' : '') + '><span>只看已选</span></label>'
       + '<label>搜索装备<input type="search" name="gearSearch" data-kit-search value="' + e(draft?.search || '') + '" placeholder="按名称或编号查找"></label>'
       + gear + '<p class="squad-sub" data-kit-empty role="status" hidden></p></section>'
+      + '<div class="squad-stock-warning" data-stock-warning hidden><p id="kitStockMessage" role="status"></p>'
+      + '<button type="button" data-locate-stock aria-describedby="kitStockMessage">定位装备</button></div>'
       + '<button type="submit">保存配装</button></form></section>';
   }
 
@@ -195,6 +197,7 @@
     const heroId = room.heroes[seat].id;
     const quantity = room.squad.loadouts[seat].gear;
     const goods = new Map(room.squad.gear.map(item => [item.id, item]));
+    const conflicts = [];
     for (const label of form.querySelectorAll('[data-stock]')) {
       const item = goods.get(label.dataset.stock);
       if (!item) continue;
@@ -206,6 +209,8 @@
       const count = card.querySelector('[data-gear-count]');
       const countLabel = count.closest('label');
       const conflict = check.checked && Math.max(1, Number(count.value)) > cap;
+      card.toggleAttribute('data-stock-conflict', conflict);
+      if (conflict) conflicts.push({ item, selected: count.value, available: cap });
       check.setCustomValidity(conflict ? item.name + ' 可用数量不足，请调整数量或取消选择。' : '');
       check.disabled = cap === 0 && !check.checked;
       count.max = Math.max(cap, 1);
@@ -223,6 +228,17 @@
       const markup = holders.map(holder => '<span title="' + e(holder.name) + '">' + portrait(holder)
         + e(holder.name) + ' ×' + holder.count + '</span>').join('');
       if (owners.innerHTML !== markup) owners.innerHTML = markup;
+    }
+    const warning = form.querySelector('[data-stock-warning]');
+    warning.hidden = conflicts.length === 0;
+    if (conflicts.length) {
+      const { item, selected, available } = conflicts[0];
+      const message = warning.querySelector('[role="status"]');
+      const text = (conflicts.length > 1 ? conflicts.length + ' 种装备需要调整。' : '')
+        + item.name + '：已选 ' + selected + ' 件，可用 ' + available + ' 件。';
+      if (message.textContent !== text) message.textContent = text;
+      warning.dataset.stockId = item.id;
+      warning.dataset.target = available > 0 ? 'qty:' : 'gear:';
     }
   }
 
@@ -385,7 +401,7 @@
         }
         const name = card.querySelector('label span').textContent;
         const matches = (check.name.slice(5) + ' ' + name).toLowerCase().includes(query);
-        card.hidden = selectedOnly ? !check.checked : !matches;
+        card.hidden = selectedOnly ? !check.checked : !matches && check.name.slice(5) !== form.dataset.revealedGear;
         if (!card.hidden) shown++;
       }
       group.hidden = !cards.some(card => !card.hidden);
@@ -444,15 +460,39 @@
     });
   }
 
+  // Native form validation fires before submit for both pointer and keyboard activation.
+  content.addEventListener('invalid', event => {
+    const input = event.target;
+    if (!input.closest('[data-stock-conflict]') || !(input.validity.customError || input.validity.rangeOverflow)) return;
+    event.preventDefault();
+    if (input === input.form.querySelector('input:invalid, select:invalid, textarea:invalid')) {
+      input.form.querySelector('[data-locate-stock]').focus();
+    }
+  }, true);
   content.addEventListener('input', event => {
-    if (event.target.matches('[data-kit-search]')) filterPrepGear(event.target.form);
+    if (event.target.matches('[data-kit-search]')) {
+      delete event.target.form.dataset.revealedGear;
+      filterPrepGear(event.target.form);
+    }
     if (event.target.matches('[data-gear-count]')) updatePrepStock();
   });
-  content.addEventListener('change', () => {
+  content.addEventListener('change', event => {
+    if (event.target.name === 'selectedOnly') delete event.target.form.dataset.revealedGear;
     syncFields();
     updatePrepStock();
   });
   content.addEventListener('click', event => {
+    const locate = event.target.closest('[data-locate-stock]');
+    if (locate) {
+      const form = locate.form;
+      const { stockId, target } = locate.closest('[data-stock-warning]').dataset;
+      form.dataset.revealedGear = stockId;
+      filterPrepGear(form);
+      const input = form.elements.namedItem(target + stockId);
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: 'center' });
+      return;
+    }
     if (event.target.closest('[data-open-prep]') && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
       show('正在打开骇物备战页…');
     }

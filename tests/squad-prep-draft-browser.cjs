@@ -16,7 +16,8 @@ const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, 
       heroes: players.map(p => ({ ...p, skills: {}, mnemos: [] })),
       squad: { phase: 'prep', hostSeat: 0, language: 'official', cycle: 'c1', battleNumber: 0,
         titans: [{ id: 't', count: 1, name: '撼地者' }],
-        gear: [{ id: 'k', name: '船材剑', category: 'arm', count: 2, holders: [] }],
+        gear: [{ id: 'k', name: '船材剑', category: 'arm', count: 2, holders: [] },
+          { id: 'shield', name: '盾牌', category: 'arm', count: 1, holders: [] }],
         checks: [], loadouts: [emptyKit(), emptyKit()] } };
     const actors = [{ role: 'host' }, { role: 'player', seat: 1 }];
     const contexts = [], pages = [];
@@ -40,10 +41,12 @@ const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, 
           assert.equal(fields.seat, seat); assert.deepEqual(fields.base, room.squad.loadouts[seat]);
           const kit = fields.kit;
           room.squad.loadouts[seat] = kit;
-          room.squad.gear[0].holders = room.heroes.flatMap((hero, i) => {
-            const count = room.squad.loadouts[i].gear.k;
-            return count ? [{ id: hero.id, name: hero.name, count }] : [];
-          });
+          for (const item of room.squad.gear) {
+            item.holders = room.heroes.flatMap((hero, i) => {
+              const count = room.squad.loadouts[i].gear[item.id];
+              return count ? [{ id: hero.id, name: hero.name, count }] : [];
+            });
+          }
           await publish();
         }
         return snapshot(client);
@@ -66,7 +69,8 @@ const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, 
     }
     const [host, member] = pages;
     const gear = page => page.locator('input[name="gear:k"]');
-    const qty = page => page.locator('[data-gear-count]');
+    const qty = page => page.locator('input[name="qty:k"]');
+    const shield = page => page.locator('input[name="gear:shield"]');
     const review = host.getByRole('checkbox', { name: '只看已选' });
     const search = host.locator('[data-kit-search]');
     const empty = host.locator('[data-kit-empty]');
@@ -76,8 +80,8 @@ const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, 
     assert.equal(await empty.isVisible(), true);
     await review.uncheck();
     await host.locator('[name=titanId]').selectOption('t');
-    await gear(host).check(); await qty(host).fill('2'); await search.fill('x-unmatched');
-    assert.equal(await count.textContent(), '已选择 1 种 · 2 件');
+    await shield(host).check(); await gear(host).check(); await qty(host).fill('2'); await search.fill('x-unmatched');
+    assert.equal(await count.textContent(), '已选择 2 种 · 3 件');
     assert.equal(await empty.textContent(), '没有匹配的装备。');
     assert.equal(await empty.isVisible(), true);
     await review.check();
@@ -93,15 +97,35 @@ const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, 
     await review.uncheck();
     assert.equal(await search.inputValue(), 'x-unmatched');
     assert.equal(await empty.isVisible(), true);
-    await search.fill('船材');
     assert.equal(await host.locator('[name=titanId]').inputValue(), 't');
-    await gear(member).check();
+    await host.locator('[data-kit-search]').fill('其他装备');
+    await shield(member).check(); await gear(member).check();
     await member.getByRole('button',{name:'保存配装'}).click();
-    await host.getByText('乙 ×1').waitFor();
+    const fix = host.getByRole('button', { name: '定位装备' });
+    const stock = host.locator('#kitStockMessage');
+    await fix.waitFor();
+    assert.match(await stock.textContent(), /2 种.*船材剑.*已选 2 件，可用 1 件/);
+    const titan = host.locator('[name=titanId]');
+    await titan.evaluate(el => el.setCustomValidity('请选择可用泰坦'));
+    await host.getByRole('button', { name: '保存配装' }).click();
+    assert(await titan.evaluate(el => document.activeElement === el), '其他字段沿用原生校验');
+    await titan.evaluate(el => el.setCustomValidity(''));
+    await host.getByRole('button', { name: '保存配装' }).click();
+    assert(await fix.evaluate(el => document.activeElement === el));
+    await fix.click();
+    assert(await qty(host).evaluate(el => document.activeElement === el));
     assert.equal(await gear(host).evaluate(input => input.validity.customError), true);
     assert.equal(room.squad.loadouts[0].gear.k, undefined, '冲突和提示不应写入存档');
     await qty(host).fill('1');
     assert.equal(await gear(host).evaluate(input => input.validity.valid), true);
+    assert.match(await stock.textContent(), /盾牌.*已选 1 件，可用 0 件/);
+    await host.locator('[data-kit-search]').press('Enter');
+    assert(await fix.evaluate(el => document.activeElement === el));
+    await fix.click();
+    assert(await shield(host).evaluate(el => document.activeElement === el));
+    await shield(host).uncheck();
+    assert.equal(await host.locator('[data-kit-search]').inputValue(), '其他装备');
+    assert.equal(await fix.isVisible(), false);
     await host.getByRole('button',{name:'保存配装'}).click();
     await member.getByText('甲 ×1').waitFor();
     assert.equal(room.squad.loadouts[0].gear.k, 1);
@@ -111,6 +135,6 @@ const script = fs.readFileSync(process.env.SQUAD_SCRIPT || path.join(__dirname, 
     assert.equal(await host.locator('[data-form=kit]').count(), 0);
     room.squad.phase = 'battle'; await publish();
     assert.equal(await member.locator('[data-form=kit]').count(), 0);
-    console.log('PASS: second-seat claim, draft fields, live inventory conflict, explicit save, loss of seat, transition to battle');
+    console.log('PASS: second-seat claim, draft fields, filtered conflicts, keyboard and pointer validation, zero stock, native validation, explicit save, loss of seat, transition to battle');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

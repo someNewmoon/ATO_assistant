@@ -1766,33 +1766,24 @@
       overflow-wrap: anywhere;
     }
 
-    #mnemosChoiceDialog h2 { margin: 0 0 8px; font-size: 20px; }
-    #mnemosChoiceDialog p { margin: 0 0 12px; }
-    #mnemosChoiceRows { display: grid; gap: 10px; }
-    #mnemosChoiceRows p { margin: 0; }
-    #mnemosChoiceRows fieldset {
-      min-width: 0;
-      margin: 0;
-      padding: 4px 12px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
+    #mnemosChoiceDialog form { display: flex; flex-direction: column; max-height: calc(90dvh - 36px); }
+    #mnemosChoiceDialog h2 { margin: 0 0 6px; font-size: 20px; }
+    #mnemosChoiceDialog p { margin: 0 0 8px; }
+    #mnemosChoiceRows { display: grid; gap: 14px; overflow-y: auto; min-height: 0; padding: 3px; }
+    #mnemosChoiceRows fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    #mnemosChoiceRows legend { font-weight: 750; padding: 0; }
+    #mnemosChoiceRows label, #mnemosChoiceRows .mnemos-fixed {
+      display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 5px 0 0;
+      padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px;
     }
-    #mnemosChoiceRows legend { font-weight: 800; }
-    #mnemosChoiceRows label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 40px;
-      cursor: pointer;
-    }
+    #mnemosChoiceRows label { cursor: pointer; }
+    #mnemosChoiceRows label:has(:checked) { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); font-weight: bold; }
+    #mnemosChoiceRows label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
     #mnemosChoiceRows input { width: auto; flex: none; accent-color: var(--accent); }
-    #mnemosChoiceDialog .mnemos-choice-actions {
-      display: flex;
-      justify-content: end;
-      gap: 8px;
-      margin-top: 16px;
-    }
-    #mnemosChoiceConfirm:disabled { opacity: .5; cursor: default; }
+    #mnemosChoiceRows .node-change { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #mnemosChoiceDialog .mnemos-choice-actions { display: flex; align-items: center; justify-content: end; gap: 8px; padding-top: 10px; }
+    #mnemosChoiceStatus { margin-inline-end: auto; font-size: 14px; }
+    #mnemosChoiceConfirm:disabled { opacity: .6; }
 
     .step-card-tracks {
       margin-block: 12px;
@@ -3162,10 +3153,11 @@
     <form method="dialog">
       <h2 id="mnemosChoiceTitle">选择回忆卡</h2>
       <p id="mnemosChoiceSource"></p>
-      <p id="mnemosChoiceInstructions">请由对应玩家为每位同进度的英雄选一张卡增加 1 个回忆节点。</p>
+      <p id="mnemosChoiceInstructions">请选择本次增加节点的旧忆卡。</p>
       <div id="mnemosChoiceRows"></div>
       <div class="mnemos-choice-actions">
-        <button type="submit" value="cancel" class="secondary" formnovalidate>取消</button>
+        <span id="mnemosChoiceStatus" role="status"></span>
+        <button type="button" id="mnemosChoiceCancel" class="secondary">取消</button>
         <button id="mnemosChoiceConfirm" type="submit" value="confirm" disabled>确认增加</button>
       </div>
     </form>
@@ -8071,7 +8063,7 @@
       };
     }
 
-    function chooseMnemosProgress(source, rows, instructions = "请由对应玩家为每位同进度的英雄选一张卡增加 1 个回忆节点。", title = "选择旧忆卡") {
+    function chooseMnemosProgress(source, rows, instructions = "请选择本次增加节点的旧忆卡。", title = "选择旧忆卡") {
       const dialog = document.getElementById("mnemosChoiceDialog");
       if (typeof dialog?.showModal !== "function") {
         window.alert("当前浏览器不支持 dialog 弹窗。请使用新版 Chrome / Edge。");
@@ -8093,20 +8085,26 @@
           image.alt = "";
           element.appendChild(image);
         }
-        element.append(choice.label);
+        if (!choice.cardName) return element.append(choice.label);
+        const progress = document.createElement("span");
+        progress.className = "node-change";
+        progress.textContent = choice.progressLabel;
+        element.append(choice.cardName, progress);
       };
       rows.forEach(({ name, cards }, index) => {
-        if (cards.length === 1) {
-          const line = document.createElement("p");
-          line.textContent = cards[0].portrait ? "" : `${name} · `;
-          appendChoiceLabel(line, cards[0]);
-          rowList.append(line);
-          return;
-        }
         const group = document.createElement("fieldset");
         const legend = document.createElement("legend");
         legend.textContent = name;
         group.append(legend);
+        if (cards.length === 1) {
+          const line = document.createElement("div");
+          line.className = "mnemos-fixed";
+          line.append("✓ ");
+          appendChoiceLabel(line, cards[0]);
+          group.append(line);
+          rowList.append(group);
+          return;
+        }
         cards.forEach(choice => {
           const { change } = choice;
           const option = document.createElement("label");
@@ -8122,7 +8120,13 @@
         rowList.append(group);
       });
 
-      const updateSubmit = () => { submit.disabled = !form.matches(":valid"); };
+      const choices = rows.filter(row => row.cards.length > 1).length;
+      const updateSubmit = () => {
+        const picked = rowList.querySelectorAll("input:checked").length;
+        document.getElementById("mnemosChoiceStatus").textContent = choices ? `手选 ${picked} / ${choices} 组` : "";
+        submit.disabled = picked !== choices;
+      };
+      document.getElementById("mnemosChoiceCancel").onclick = () => dialog.close("cancel");
       form.onchange = updateSubmit;
       updateSubmit();
       dialog.returnValue = "cancel";
@@ -8190,11 +8194,12 @@
       };
 
       const rows = proposals.map(({ hero, type, cards }) => ({
-        name: heroDisplayName(hero),
+        name: `${heroDisplayName(hero)} · ${type === "fated" ? "宿命" : "旧忆"}`,
         cards: cards.map(({ cardId, current, max }) => {
           const fated = type === "fated";
           const cardName = (fated ? FATED_CARD_NAMES[cardId] : MNEMOS_CARD_NAMES[cardId]) || cardId;
           return {
+            cardName, progressLabel: `${current} → ${current + 1} / ${max}`,
             label: `「${cardName}」(${fated ? "宿命" : "回忆"}) ${current} → ${current + 1}/${max}`,
             change: { heroId: hero.id, type, cardId, max },
           };
@@ -8203,9 +8208,9 @@
       let progressChanges;
       if (rows.some(({ cards }) => cards.length > 1)) {
         progressChanges = await chooseMnemosProgress(`定数框标签【${tagZh}】 · ${hubTitle} · ${boxLabel}`, rows,
-          "每组请选择一张带有该关键词的卡增加 1 个节点。只有一张可用卡的组会自动选中。");
+          "同一英雄的旧忆和宿命分别结算。每组选一张加 1 节点；✓ 表示本组只有这一张，确认后一起增加。");
       } else {
-        const lines = rows.map(({ name, cards }) => `${name}${cards[0].label}`);
+        const lines = rows.map(({ name, cards }) => `${name} · ${cards[0].cardName} · ${cards[0].progressLabel}`);
         const confirmMsg = `定数框标签【${tagZh}】\n来源：${hubTitle} · ${boxLabel}\n\n以下英雄将获得回忆节点：\n${lines.join("\n")}\n\n确认增加？`;
         if (confirm(confirmMsg)) progressChanges = rows.map(({ cards }) => cards[0].change);
       }
@@ -17320,7 +17325,7 @@
   </script>
   <script src="./assets/ato-terms.js?v=20261110-loop-terms"></script>
   <script src="./assets/english-terms.js?v=20261011-english4"></script>
-  <script src="./assets/english-ui.js?v=20261116-mnemos-choice"></script>
+  <script src="./assets/english-ui.js?v=20261202-mnemos-choice"></script>
   <script src="./assets/english-language.js?v=20261011-english4"></script>
   <script src="./assets/term-language.js?v=20261114-picker-label1"></script>
   <script src="./assets/update/app-version.js?v=3.8.6-rc.1"></script>

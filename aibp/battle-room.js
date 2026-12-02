@@ -2188,11 +2188,11 @@
     return '<section class="room-roll-reference" data-power-context="' + escape(powerDraftContext(seat)) + '"><h4>'
       + heading + '</h4><div>' + (item ? gearCardReference(item) : '') + '<div>' + titanLine + summary
       + (profile?.[1] ? diceCountField('weaponHits', '命中数', 1, attack?.dice.length ?? dice.limits.d10, hits ?? '', '次')
-        + ' <button type="button" data-fill-weapon-power>' + (titanSummary ? '带入泰坦与武器威力骰' : '带入武器威力骰') + '</button>'
+        + ' <button type="button" data-fill-weapon-power>' + (pool ? '按命中数重算' : titanSummary ? '带入泰坦与武器威力骰' : '带入武器威力骰') + '</button>'
         + '<small>' + (titanSummary ? '其他能力与牌面修正请手动补入。' : '泰坦面板骰及其他修正请按牌面补入。')
         + '原始威力单独计入。</small><p data-weapon-power-status role="status">'
-        + (hits ? '已确认 ' + hits + ' 次命中。' + (pool ? (pool.raw ? '另计 ' + pool.raw + ' 原始威力。' : '')
-          : '请按牌面调整骰池。') : '请填写实际命中数。') + '</p>' : '')
+        + (hits ? '已确认 ' + hits + ' 次命中。' + (pool ? '骰池已预填，可直接投掷或调整。'
+          + (pool.raw ? '另计 ' + pool.raw + ' 原始威力。' : '') : '请按牌面调整骰池。') : '请填写实际命中数。') + '</p>' : '')
       + '</div></div></section>';
   }
 

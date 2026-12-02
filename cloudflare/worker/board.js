@@ -198,6 +198,9 @@ export function applyRoomBoard(room, actor, body) {
     if (room.heroes[seat].condition === 'dead') fail('死亡的泰坦无法移动。', 409);
     const deadSeats = room.heroes.flatMap((hero, index) => hero.condition === 'dead' ? [index] : []);
     const response = room.turn?.responseWindow;
+    if (response && body.ability === true && seat !== response.seat && body.type === 'board-move') {
+      fail('仅当前响应泰坦可以启动响应移动。', 403);
+    }
     const forced = response && body.ability === true ? false : forcedTitanMove(room, body);
     const ability = body.ability === true && !forced;
     const normal = !forced && !ability && room.turn?.phase === 'titans';

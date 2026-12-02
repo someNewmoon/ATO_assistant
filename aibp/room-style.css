@@ -754,3 +754,43 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
 .room-dice-steps { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.22em; font:500 .76rem/1.45 system-ui,sans-serif; }
 .room-dice-steps > span { padding:.1em .3em; }
 .room-dice-steps > span[aria-current] { color:#fff2d3; background:linear-gradient(#54432c,#322a23); border-bottom:2px solid #c69950; font-weight:700; }
+
+.room-dock-attack-guide:empty { display:none; }
+.room-dock-attack-guide .room-attack-progress { color:#fff0d1; border:0; border-top:1px solid #947749; }
+.room-dock-attack-guide .room-attack-progress small { flex-basis:auto; color:#efdfc5; }
+.room-dock-attack-guide a { color:#ffdf94; }
+.bp-outcome-mark { display:inline-grid; place-items:center; width:1.2em; height:1.2em; margin-right:.3em; background:#514a40; color:#fff6dd; font-weight:bold; border-radius:50%; }
+[data-bp-settle="1"] .bp-outcome-mark { background:#863e32; }
+[data-bp-settle="2"] .bp-outcome-mark { background:#755014; }
+.room-duel {
+  overflow:hidden;
+  background: repeating-linear-gradient(115deg,transparent 0 8px,#cfaa6720 9px,transparent 10px),radial-gradient(ellipse at 80% 48%,#704536,#231e1a 72%);
+  border:1px solid #9d8056;
+}
+.room-duel > .room-titan-link-art { width:68%; height:100%; inset:0 auto 0 0; mask-image:linear-gradient(95deg,#000 54%,transparent 100%); }
+.room-duel .room-titan-link-identity { max-width:57%; z-index:1; }
+.room-duel-opponent { position:absolute; inset:0 0 0 55%; display:grid; justify-items:center; align-items:end; }
+.room-duel-opponent[hidden] { display:none; }
+.room-duel-opponent img { position:absolute; height:125%; width:100%; object-fit:contain; align-self:center; filter:drop-shadow(-4px 4px 5px #130b08); }
+.room-duel-opponent strong { z-index:1; margin:.65rem; padding:.2em .8em; color:#ffedc9; background:linear-gradient(100deg,#33261be8,#211914ed); border-block:1px solid #b6925f; font-family:serif; }
+
+.evasion-stat-icon { width:1.2em; height:1.2em; object-fit:contain; margin-right:.2em; vertical-align:text-bottom; }
+
+.room-reroll-fate .battle-room-marker img { filter:brightness(0) saturate(100%) invert(32%) sepia(54%) saturate(692%) hue-rotate(155deg); }
+.room-dice-modes [data-dice-discard-ai] { margin-inline-start:auto; }
+
+.room-tool-dock.room-style-dock .room-dock-attack-guide:not(:empty) {
+  position:absolute; inset-block-start:calc(100% + .35rem); inset-inline-end:.25rem;
+  max-width:min(25rem,94vw); border:3px double #b79862; background:var(--folio-nav);
+  box-shadow:0 .2rem .6rem #221b1740;
+}
+.room-dock-attack-guide .room-attack-progress { border:0; }
+.room-tool-dock.room-style-dock :is(.room-dock-attack-guide, #room-kratos-pool > header) button {
+  color:#35251c; background:#f3dfb5; border:1px solid #977647; text-shadow:none;
+}
+.room-tool-dock.room-style-dock :is(.room-dock-attack-guide, #room-kratos-pool > header) button:not(:disabled):hover {
+  background:#ffeccc; border-color:#bf9659;
+}
+.room-tool-dock.room-style-dock :is(.room-dock-attack-guide, #room-kratos-pool > header) button:disabled {
+  color:#50483c; background:#c9c0af; opacity:1;
+}

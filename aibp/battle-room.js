@@ -709,6 +709,9 @@
   titanLink.hidden = true;
   titanLink.innerHTML = '<img class="room-titan-link-art" alt=""><div class="room-titan-link-identity">'
     + '<img class="room-titan-link-avatar" alt="" hidden><div><strong></strong><span></span></div></div>';
+  const opponent = document.createElement('div');
+  opponent.className = 'room-duel-opponent';
+  titanLink.append(opponent);
   summary.after(titanLink);
   const pilotImage = titanLink.querySelector('.room-titan-link-art');
   const pilotPortrait = titanLink.querySelector('.room-titan-link-avatar');
@@ -745,6 +748,9 @@
   turnStatus.setAttribute('role', 'status');
   turnStatus.hidden = true;
   dock.prepend(turnStatus);
+  const attackGuide = document.createElement('div');
+  attackGuide.className = 'room-dock-attack-guide';
+  turnStatus.after(attackGuide);
   const responsePanel = document.createElement('section');
   responsePanel.className = 'room-response-panel';
   responsePanel.id = 'room-response-panel';
@@ -765,7 +771,7 @@
   }
 
   function responseSeat() {
-    return actor.role === 'player' ? actor.seat : Number(responseForm.elements.seat?.value ?? personalSeat());
+    return state.turn?.responseWindow?.seat;
   }
 
   function showResponsePanel() {
@@ -835,16 +841,20 @@
       + (status.tags?.length ? '<div class="room-turn-action-tags" aria-label="行动余量">'
         + status.tags.map(tag => '<span>' + escape(tag) + '</span>').join('') + '</div>' : '')
       + (response && editable ? '<button type="button" data-response-show aria-controls="room-response-panel">查看响应</button>' : roster));
+    const attackSeat = turn?.bonusAttack?.seat ?? turn?.seat;
+    const attack = activeAttackFor(attackSeat);
+    const showAttack = attack && attack.stage !== 'done' && !state.closed && !response && !turn.aiSignatureId;
+    const canAct = actor.role === 'host' || (actor.role === 'player' && actor.seat === attackSeat);
+    renderMarkup(attackGuide, showAttack ? titanAttackControls(attackSeat, true, canAct) : '');
     responsePanel.hidden = !editable || !response;
     if (!response || !editable) return;
     responseHeading.textContent = response.label + ' · 响应窗口';
     const canRespond = item => item && !['dead', 'down'].includes(item.condition);
-    const eligible = state.heroes.map((item, seat) => canRespond(item)
-      ? '<option value="' + seat + '">' + escape(item.name) + '</option>' : '').join('');
-    const seatField = actor.role === 'host' ? '<label>响应泰坦 <select name="seat">' + eligible + '</select></label>' : '';
-    const canRecord = actor.role === 'host' ? Boolean(eligible) : canRespond(state.heroes[actor.seat]);
-    renderMarkup(responseForm, canRecord ? seatField + '<label>能力名称 <input name="name" maxlength="64" required></label>'
-      + '<button type="submit">记录响应</button>' : '<p>当前没有可以主动响应的泰坦。</p>');
+    const hero = state.heroes[response.seat];
+    const canRecord = canRespond(hero) && (actor.role === 'host' || actor.seat === response.seat);
+    const seatField = '<strong>响应泰坦 · ' + escape(hero?.name || '未指定目标') + '</strong> ';
+    renderMarkup(responseForm, seatField + (canRecord ? '<label>能力名称 <input name="name" maxlength="64" required></label>'
+      + '<button type="submit">记录响应</button>' : ''));
     renderMarkup(responseLog, response.used.map(entry => '<li>' + escape(state.heroes[entry.seat]?.name) + ' · ' + escape(entry.label) + '</li>').join(''));
     const canClose = actor.role === 'host' || response.opener === String(actor.seat);
     const moves = [...Object.values(state.board?.abilityTitanMoves || {}), ...Object.values(state.board?.forcedTitanMoves || {})];
@@ -898,7 +908,13 @@
     if (portraitSrc && pilotPortrait.getAttribute('src') !== portraitSrc) pilotPortrait.src = portraitSrc;
     pilotName.textContent = hero.name;
     pilotTitan.textContent = titan;
-    pilotStatusIdentity.textContent = hero.name + ' · ' + titan;
+    const boss = state.projection?.title || state.board?.apostle;
+    const art = window.BattleBoardSprites?.forApostle(state.board?.apostle)?.restored;
+    opponent.hidden = !boss;
+    titanLink.classList.toggle('room-duel', Boolean(boss));
+    renderMarkup(opponent, boss ? (art ? '<img src="' + escape(art) + '" alt="">' : '')
+      + '<strong>' + escape(boss) + '</strong>' : '');
+    pilotStatusIdentity.textContent = hero.name + (boss ? '　⚔　' + boss : ' · ' + titan);
     pilotStatusIdentity.title = pilotStatusIdentity.textContent;
     for (const [key, value] of Object.entries(pilotValues)) value.textContent = hero.stats?.[key] ?? 0;
 
@@ -1074,6 +1090,7 @@
     send({ id: crypto.randomUUID(), type, round: state.round, phase: state.turn?.phase ?? null,
       ...(seat !== undefined && { seat: Number(seat) }), ...(value && { value }),
       ...(type === 'ai-guide' && aiGuide.isInsertedSignature(value) && { signatureId: state.turn.aiSignatureId }),
+      ...(button.dataset.sourceAi && { sourceAi: button.dataset.sourceAi }),
       ...(selection && { target: selection === 'manual' ? null : Number(selection) }) });
   });
 
@@ -1420,7 +1437,20 @@
       progress.append(item);
     }
     flow.append(progress);
-    if (current === 3) {
+    if (current === 3 && step === 'resolve') {
+      const controls = body.querySelector('.room-turn-controls');
+      if (actor.role === 'host' && controls && state.projection?.signature && state.projection.aiPending && state.projection.ai?.src) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'room-style-ai-settle';
+        button.textContent = '结算招牌技';
+        button.dataset.turnAction = 'ai-guide';
+        button.dataset.value = 'signature-begin';
+        button.dataset.sourceAi = state.projection.ai.src;
+        button.disabled = Boolean(state.turn.responseWindow || state.turn.aiMovement?.pending || (state.board?.apostleMovement && !state.turn.aiMovement));
+        controls.insertBefore(button, controls.querySelector('button:not([data-turn-action="turn-undo"])'));
+      }
+    } else if (current === 3 && aiGuide.usesSignature(step)) {
       const checklist = document.createElement('section');
       checklist.className = 'room-style-ai-checklist';
       checklist.id = 'room-style-ai-checklist';
@@ -1442,7 +1472,7 @@
         const settle = document.createElement('button');
         settle.className = 'room-style-ai-settle';
         settle.type = 'button';
-        settle.textContent = aiGuide.usesSignature(step) ? '招牌技结算顺序' : '结算指令技';
+        settle.textContent = '招牌技结算顺序';
         settle.setAttribute('aria-controls', checklist.id);
         const update = open => {
           checklist.hidden = !open;
@@ -1619,7 +1649,7 @@
     if (output.textContent !== text) output.textContent = text;
   }
 
-  function openTraumaDialog(mode, seat) {
+  function openTraumaDialog(mode, seat, defenseRoll) {
     const title = { setup: '准备创伤牌库', manage: '调整本场创伤牌库', hit: '结算受击', draw: '抽创伤', gain: '获得凶险' }[mode];
     const name = state.heroes[seat]?.name;
     let fields = '';
@@ -1673,6 +1703,7 @@
       else if (mode === 'manage') Object.assign(action, event.submitter?.name === 'awakening' ? { type: 'trauma-awakening' }
         : { type: 'trauma-deck', card: fields.get('card'), operation: fields.get('operation') });
       else Object.assign(action, { type: 'trauma-draw', mode, deck: fields.get('deck') || 'auto', amount: Number(fields.get('amount')) });
+      if (mode === 'hit' && defenseRoll) action.defenseRoll = defenseRoll;
       traumaDialog.close();
       send(action);
     };
@@ -1925,11 +1956,11 @@
     if (!evasion) return '';
     const { dice: count, difficulty, baseDice, baseDifficulty } = evasion;
     const modified = count !== baseDice || difficulty !== baseDifficulty;
-    return '<div class="room-evasion-stats"><strong>闪避骰 ' + count + ' 枚 · 闪避难度 ' + difficulty + '+</strong>'
+    return '<div class="room-evasion-stats"><strong><img class="evasion-stat-icon" src="room-dice-art/d10-1.svg" alt="">闪避骰 ' + count + ' 枚 · <img class="evasion-stat-icon" src="room-dice-art/dodge.webp" alt="">闪避难度 ' + difficulty + '+</strong>'
       + (modified ? '<small>牌面 ' + baseDice + ' 枚 · ' + baseDifficulty + '+，已计入骇物修正标记。</small>' : '')
       + (count > dice.limits.d10 ? '<small>超过骰盘上限，请按牌面手动处理。</small>' : '')
       + (evasion.condition ? '<small>' + escape(evasion.condition) + '</small>' : '')
-      + '<small>牌面条件和装备修正请按实际情况核对。</small></div>';
+      + '</div>';
   }
 
   function diceDraftContext(seat, mode) {
@@ -2139,7 +2170,7 @@
   function bpOutcomeButtons(roll) {
     return ['失败', '伤口', '暴击'].map((label, value) =>
       '<button type="button" data-bp-settle="' + value + '" data-roll-id="' + escape(roll.id)
-      + '" data-seat="' + roll.seat + '"' + (state.turn?.responseWindow || state.turn?.aiSignatureId ? ' disabled' : '') + '>' + label + '</button>').join('');
+      + '" data-seat="' + roll.seat + '"' + (state.turn?.responseWindow || state.turn?.aiSignatureId ? ' disabled' : '') + '><span class="bp-outcome-mark" aria-hidden="true">' + ['×', '╱', '✷'][value] + '</span>' + label + '</button>').join('');
   }
 
   function powerPartCard(seat, roll) {
@@ -2526,7 +2557,7 @@
     status.textContent = applied + (total.raw ? '另计 ' + total.raw + ' 原始威力。' : '');
   }
 
-  function titanAttackControls(seat) {
+  function titanAttackControls(seat, docked = false, canAct = true) {
     const attack = activeAttackFor(seat);
     if (!attack || attack.stage === 'done') return '';
     const bonus = state.turn?.bonusAttack?.seat === seat;
@@ -2550,7 +2581,7 @@
       select: '<a href="#room-movement">回版图选择武器并宣告</a>',
     };
     const inMode = rollMode === attackDiceMode(attack.stage);
-    const step = inMode || ['select', 'declared', 'bp', 'power'].includes(attack.stage)
+    const step = !canAct ? '' : docked && attack.stage === 'rolled' ? go('progress', '核对骰面并确认命中') : docked || inMode || ['select', 'declared', 'bp', 'power'].includes(attack.stage)
       ? controls[attack.stage] : go('progress', '返回本次作战结算');
     return '<section class="room-attack-progress" aria-label="攻击进度" tabindex="-1"><strong>' + (bonus ? '奖励攻击 · ' : '攻击 · ')
       + (attack.stage === 'select' ? '待宣告' : attackStageLabel(attack.stage)) + '</strong>'
@@ -2601,13 +2632,13 @@
       + (weapon ? '<input type="hidden" name="weapon" value="' + escape(weapon.id) + '">' : '')
       + (rollMode === 'attack' ? attackDifficultyMarkup() : '')
       + '<div>' + fields + '<button type="submit"' + (canSubmit ? '' : ' disabled') + '>' + rollLabel + '</button></div>'
-      + (!canSubmit ? '<p class="room-dice-help">'
-        + (state.heroes[seat]?.condition === 'down' ? '倒地期间无法投掷攻击、威力或闪避骰。仍可结算护甲。'
+      + '</form>';
+    const combatMode = ['attack', 'power'].includes(rollMode);
+    const unavailable = !canSubmit ? (state.heroes[seat]?.condition === 'down' ? '倒地期间无法投掷攻击、威力或闪避骰。仍可结算护甲。'
           : state.heroes[seat]?.condition === 'dead' ? '该泰坦已死亡。' : usesTitanActions(seat)
           ? rollMode === 'attack' ? (attack?.stage === 'done' ? '本回合作战行动已使用。' : attack ? '请继续结算当前作战。' : '请从版图选武器、核对射程并宣告攻击。')
             : '请处理第一能力时段，并揭示本次攻击的部位牌。'
-          : rollMode === 'attack' ? '普通攻击须等该泰坦的回合。' : '威力须在该泰坦回合结算，或从本轮的额外攻击结果进入。') + '</p>' : '') + '</form>';
-    const combatMode = ['attack', 'power'].includes(rollMode);
+          : rollMode === 'attack' ? '普通攻击须等该泰坦的回合。' : '威力须在该泰坦回合结算，或从本轮的额外攻击结果进入。') : '';
     const guided = usesTitanActions(seat) || Boolean(attack);
     const steps = combatMode ? ['攻击投掷', '确认命中', '第一能力', '部位与威力', '击破响应', '清池', '第二能力']
       : rollMode === 'dodge' || rollMode === 'defense' ? ['闪避', '按需护甲'] : ['检定投掷'];
@@ -2618,10 +2649,15 @@
       + (combatMode && index === -1 ? '<b>' + (attackStageLabel(attack?.stage) || '待宣告') + '</b>' : '') + '</span>';
     const modes = '<div class="room-dice-modes" role="group" aria-label="投掷用途">' + Object.entries(dice.modes)
       .filter(([key]) => !['armor', 'defense', 'power'].includes(key))
-      .map(([key, entry]) => '<button type="button" data-roll-mode="' + (key === 'attack' && attack ? attackDiceMode(attack.stage) : key) + '" aria-pressed="'
+      .map(([key, entry]) => '<button type="button"' + (key === 'attack' ? ' title="' + escape([unavailable, notes[combatMode ? rollMode : 'attack']].filter(Boolean).join(' ')) + '"' : '') + ' data-roll-mode="' + (key === 'attack' && attack ? attackDiceMode(attack.stage) : key) + '" aria-pressed="'
         + (key === 'attack' ? combatMode : key === (rollMode === 'defense' ? 'dodge' : rollMode)) + '">'
         + (key === 'dodge' ? '<img class="room-mode-icon" src="room-dice-art/dodge.webp" alt="">'
           : '<span class="room-mode-icon" aria-hidden="true"></span>') + (key === 'attack' ? '作战' : key === 'dodge' ? '闪避／防御' : entry.name) + '</button>').join('')
+      + (actor.role === 'host' && state.turn?.phase === 'apostle' && aiGuide.stepFor(state.turn.aiGuide) === 'resolve'
+        && state.deckRevision && state.projection?.aiPending && state.projection.ai?.src
+        ? '<button type="button" data-dice-discard-ai="' + escape(state.projection.ai.src) + '"'
+          + (state.turn.aiMovement?.pending || state.turn.responseWindow || state.turn.bonusAttack ? ' disabled' : '')
+          + '>结算完毕，弃置 AI 牌</button>' : '')
       + (combatMode && !guided ? '<button type="button" data-roll-mode="' + (rollMode === 'attack' ? 'power' : 'attack') + '">'
         + (rollMode === 'attack' ? '手动投威力' : '返回攻击投掷') + '</button>' : '')
       + (state.turn?.phase === 'titans' && state.turn.seat === seat
@@ -2631,10 +2667,10 @@
     const showFirstAbility = ['attack', 'power'].includes(rollMode);
     const pendingPower = dice.pendingPowerRoll(state, seat);
     renderSections(panel, [
-      '<h3 class="room-dice-heading">掷骰' + stepTrack + '</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, !confirmBesideRoll && titanAttackControls(seat), rollReference(seat),
-      form, showFirstAbility && powerPool, '<section class="room-personal-result"></section>',
+      '<h3 class="room-dice-heading">掷骰' + stepTrack + '</h3>', actor.role === 'host' && !hostPersonalView && heroSeatButtons(seat, 'roll'), modes, rollReference(seat),
+      form, !combatMode && unavailable && '<p class="room-dice-help">' + unavailable + '</p>', showFirstAbility && powerPool, '<section class="room-personal-result"></section>',
       state.tableBoss ? '<p class="room-dice-help">骰果会同步到桌边。请按实际战况调整人物状态。</p>'
-        : notes[rollMode] && '<p class="room-dice-help">' + notes[rollMode] + '</p>',
+        : !combatMode && notes[rollMode] && '<p class="room-dice-help">' + notes[rollMode] + '</p>',
       !state.tableBoss && (showFirstAbility || attack?.stage === 'second') && kratosReminder(state.heroes[seat], seat, attack), !showFirstAbility && powerPool,
     ]);
     const incoming = (rollMode === 'dodge' || rollMode === 'defense')
@@ -2648,9 +2684,12 @@
       '<h4>' + (dodge === last && dodge ? '本次闪避结果' : dodge ? '闪避与护甲' : '最新投掷') + '</h4>',
       confirmBesideRoll ? '<div class="room-hit-review">' + latestResult + titanAttackControls(seat) + '</div>' : latestResult,
       !state.tableBoss && (rollMode === 'power' || pendingPower) && powerPartCard(seat, pendingPower),
-      incoming && canResolveTrauma && state.trauma && state.heroes[seat].condition !== 'dead'
-        && '<div class="room-roll-next room-roll-next-defense"><button type="button" data-trauma-dialog="hit" data-seat="' + seat
-        + '">录入净凶险并结算创伤</button><small>完全闪避时跳过护甲。有命中但净凶险为 0 时，仍按牌面核对其他效果。</small></div>',
+      incoming && ((dodge || last).hitResult ? '<p class="room-roll-next-defense" role="status">受击已结算 · 净凶险 '
+        + (dodge || last).hitResult.amount + ' · ' + ((dodge || last).hitResult.drew ? '已抽取创伤牌' : '未抽取创伤牌') + '</p>'
+        : canResolveTrauma && state.trauma && state.heroes[seat].condition !== 'dead'
+        && '<div class="room-roll-next room-roll-next-defense"><button type="button" data-trauma-dialog="hit" data-defense-roll="'
+        + escape((dodge || last).id) + '" data-seat="' + seat
+        + '">录入净凶险并结算创伤</button><small>完全闪避时跳过护甲。有命中但净凶险为 0 时，仍按牌面核对其他效果。</small></div>'),
       traumaCards && '<section class="room-trauma-result"><h5>当前创伤</h5><ul class="room-trauma-cards">'
         + traumaCards + '</ul></section>',
       outgoing && !attack && '<div class="room-roll-next room-roll-next-defense"><a href="#room-kratos-pool">结算响应后前往清池与第二能力时段</a></div>',
@@ -2911,11 +2950,9 @@
     const { apostle, level } = state.board;
     const row = window.AIBP_BOSS_LEVEL_DATA?.bosses?.[apostle]?.levels?.[level];
     const base = row?.stats.hitRequirement;
-    if (!Number.isFinite(base)) return '<div class="room-hit-stats">当前命中难度请按骇物面板核对。</div>';
+    if (!Number.isFinite(base)) return '<div class="room-hit-stats">命中难度 · 见骇物面板</div>';
     const change = bossTokenAdjustment(state.projection?.tokens, 'HT');
-    return '<div class="room-hit-stats"><strong>当前命中难度 ' + hitLabel(base + change) + '</strong>'
-      + (change ? '<small>骇物面板 ' + hitLabel(base) + ' · 标记 ' + (change > 0 ? '+' : '−') + Math.abs(change) + '</small>' : '')
-      + '<small>武器精准与临时修正按牌面核对。</small></div>';
+    return '<div class="room-hit-stats"><strong>命中难度 ' + hitLabel(base + change) + '</strong></div>';
   }
 
   function roomBossTokens(tokens) {
@@ -3722,6 +3759,7 @@
   turnWindow.addEventListener('click', event => openStatusFrom(event) || openResponseFrom(event));
 
   root.addEventListener('click', handleRoomClick);
+  attackGuide.addEventListener('click', handleRoomClick);
   stickyPool.addEventListener('click', handleRoomClick);
   async function handleRoomClick(event) {
     if (event.target.closest('a[href="#room-kratos-pool"]')) {
@@ -3752,7 +3790,7 @@
       return;
     }
     const button = event.target.closest('button');
-    if (!button || (!summary.contains(button) && !content.contains(button) && !toolsBody.contains(button) && !turnWindow.contains(button) && !stickyPool.contains(button))) return;
+    if (!button || (!summary.contains(button) && !content.contains(button) && !toolsBody.contains(button) && !turnWindow.contains(button) && !attackGuide.contains(button) && !stickyPool.contains(button))) return;
     if (button.dataset.rollSeat !== undefined && actor?.role === 'host') {
       const selected = Number(button.dataset.rollSeat);
       if (state.heroes[selected] && selected !== rollSeat) {
@@ -3773,6 +3811,12 @@
       chooseWeapon(seat, button.dataset.attackWeapon);
       const form = content.querySelector('#room-dice form[data-roll]');
       if (form) restoreDiceDraft(form, seat);
+      return;
+    }
+    if (button.dataset.diceDiscardAi) {
+      if (!actions.some(action => action.type === 'ai-guide-discard')) {
+        send({ id: crypto.randomUUID(), type: 'ai-guide-discard', card: button.dataset.diceDiscardAi });
+      }
       return;
     }
     if (button.dataset.attackFocus) {
@@ -3844,7 +3888,7 @@
     const { roomCopy, action, key, seat, delta, armCard, slot, value,
       rollMode: mode, rollFollowup, rollId, dieId, symbol } = button.dataset;
     if (button.dataset.traumaDialog) {
-      openTraumaDialog(button.dataset.traumaDialog, Number(seat));
+      openTraumaDialog(button.dataset.traumaDialog, Number(seat), button.dataset.defenseRoll);
       return;
     }
     if (button.dataset.diceStep) {

@@ -270,7 +270,7 @@ function recordBattleActivity(room, actor, body, previousProjection, resolution)
     detail = [roomDice.modes[roll.mode]?.name, roomDice.rollSummary(roll)].filter(Boolean).join(' · ');
   }
   if (body.type === 'trauma-draw' && room.trauma?.latest?.id !== body.id) {
-    detail = hero ? '凶险 ' + hero.stats.danger : '';
+    detail = body.mode === 'hit' ? '净凶险 ' + body.amount + ' · 未抽取创伤牌' : hero ? '凶险 ' + hero.stats.danger : '';
   } else if (body.type === 'trauma-draw') {
     detail = traumaView(room, actor).latest?.card?.name;
   }
@@ -817,6 +817,14 @@ export class BattleRoom extends DurableObject {
     }
     if (body.type === 'turn-undo') return undoTurn(room, actor, body);
     if (['turn-phase', 'turn-take', 'turn-finish', 'ai-guide'].includes(body.type)) return applyTurn(room, actor, body);
+    if (body.type === 'trauma-draw' && body.mode === 'hit' && body.defenseRoll) {
+      const roll = room.rolls.find(entry => entry.id === body.defenseRoll && entry.seat === body.seat
+        && entry.round === room.round && ['dodge', 'defense'].includes(entry.mode));
+      if (!roll || roll.hitResult || roll.parentRoll) reject('受击骰已结算或已更新。', 409);
+      applyTrauma(room, actor, body, randomInt);
+      roll.hitResult = { amount: body.amount, drew: room.trauma.latest?.id === body.id };
+      return;
+    }
     if (typeof body.type === 'string' && body.type.startsWith('trauma-')) return applyTrauma(room, actor, body, randomInt);
     if (typeof body.type === "string" && body.type.startsWith("board-")) return applyRoomBoard(room, actor, body);
     if (room.turn?.bonusAttack && ['ai-guide-discard', 'ai-request', 'round'].includes(body.type)) {
@@ -1148,6 +1156,7 @@ export class BattleRoom extends DurableObject {
     if (!window || body.windowId !== window.id) reject('响应窗口已更换或关闭。', 409);
     if (body.type === 'response-use') {
       const seat = actor.role === 'player' ? actor.seat : body.seat;
+      if (seat !== window.seat) reject('仅当前响应泰坦可以记录能力。', 403);
       if (!Number.isInteger(seat) || !room.heroes[seat] || room.heroes[seat].condition === 'dead') {
         reject('请选择可以响应的泰坦。', 403);
       }

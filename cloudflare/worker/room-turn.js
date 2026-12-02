@@ -55,7 +55,9 @@ function confirmInsertedSignature(room, action) {
   const { value, target, signatureId } = action;
   const endStep = guide.stepFor(turn?.aiGuide);
   const apostleEnd = turn?.phase === 'apostle' && ['other', 'ready'].includes(endStep) && !room.projection?.aiPending;
-  if (turn?.phase !== 'titans' && !apostleEnd && !(turn?.phase === 'apostle' && turn.aiSignatureId)) {
+  const fromAi = turn?.phase === 'apostle' && endStep === 'resolve' && room.projection?.aiPending
+    && room.projection.ai?.src && action.sourceAi === room.projection.ai.src;
+  if (turn?.phase !== 'titans' && !fromAi && !apostleEnd && !(turn?.phase === 'apostle' && turn.aiSignatureId)) {
     throw new ApiError(409, '请在骇物轮末或泰坦回合结算招牌技。');
   }
   if (value === 'signature-begin' && !turn.aiSignatureId) {
@@ -67,6 +69,11 @@ function confirmInsertedSignature(room, action) {
     if (action.bpResponseId && !fromCard) throw new ApiError(409, '部位牌响应已变化，请重新打开。');
     if ((attackInProgress(turn) && !fromCard) || (turn.actions && room.board?.titanMoves?.[turn.seat])) throw new ApiError(409, '请先结束正在结算的移动或作战，再执行招牌技。');
     if (!room.board || !room.projection?.signature) throw new ApiError(409, '本场招牌技尚未同步。');
+    if (fromAi) {
+      if (turn.aiMovement?.pending || (room.board.apostleMovement && !turn.aiMovement)) throw new ApiError(409, '请先完成指令技的移动与冲撞。');
+      turn.signatureReturnAi = { target: turn.aiTarget, movement: turn.aiMovement, manual: turn.aiManualMovementEnded };
+      turn.signatureReturnStep = turn.aiGuide;
+    }
     finishAiMovement(room);
     if (apostleEnd) turn.signatureReturnStep = endStep;
     turn.aiSignatureId = action.id;
@@ -86,6 +93,13 @@ function confirmInsertedSignature(room, action) {
       else delete turn.aiGuide;
       delete turn.signatureReturnStep;
       delete turn.aiTarget;
+      if (turn.signatureReturnAi) {
+        const { target, movement, manual } = turn.signatureReturnAi;
+        turn.aiTarget = target;
+        if (movement) turn.aiMovement = movement;
+        if (manual) turn.aiManualMovementEnded = manual;
+        delete turn.signatureReturnAi;
+      }
       delete turn.aiSignatureId;
       return;
     }

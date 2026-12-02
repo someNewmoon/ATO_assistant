@@ -1704,13 +1704,15 @@ test('响应窗口绑定同张牌的具体步骤，保留归属并允许不同�
     assert.throws(() => act(host, source === 'ai' ? 'ai-guide-discard' : 'bp-settle'), /结束当前响应窗口/);
     act(player, 'response-use', { windowId: 'response-1', name: '急 停' });
     assert.throws(() => act(player, 'response-use', { windowId: 'response-1', name: '急停' }), /同名能力/);
-    act(member, 'response-use', { windowId: 'response-1', name: '急停' });
-    assert.deepEqual(r.turn.responseWindow.used.map(entry => entry.seat), [0, 1]);
+    assert.throws(() => act(member, 'response-use', { windowId: 'response-1', name: '急停' }), /仅当前响应泰坦/);
+    assert.throws(() => act(host, 'response-use', { windowId: 'response-1', seat: 1, name: '急停' }), /仅当前响应泰坦/);
+    assert.deepEqual(r.turn.responseWindow.used.map(entry => entry.seat), [0]);
     const pieces = r.board.map.pieces;
-    const from = pieces.titans[1] = { column: 2, row: 2 };
-    act(member, 'board-move', { id: 'response-move', seat: 1, from, point: { column: 2, row: 3 }, speed: 1, ability: true });
+    const from = pieces.titans[0] = { column: 2, row: 2 };
+    assert.throws(() => act(member, 'board-move', { seat: 1, ability: true }), /仅当前响应泰坦/);
+    act(player, 'board-move', { id: 'response-move', seat: 0, from, point: { column: 2, row: 3 }, speed: 1, ability: true });
     assert.throws(() => act(host, 'response-close', { windowId: 'response-1' }), /结束本窗口内/);
-    act(member, 'board-end-move', { seat: 1, move: 'response-move', ability: true });
+    act(player, 'board-end-move', { seat: 0, move: 'response-move', ability: true });
     assert.throws(() => act(member, 'response-close', { windowId: 'response-1' }), /开启者/);
     act(player, 'response-close', { windowId: 'response-1' });
     assert.deepEqual(r.turn, before);
@@ -1864,4 +1866,29 @@ test('部位牌响应中插入招牌技，校验来源并保留普通或奖励�
     assert.equal(attack.stage, 'power');
     assert.equal(r.turn.aiSignatureId, undefined);
   }
+});
+
+test('净凶险为零时保存受击结果，同一投掷只结算一次', () => {
+  const r = room(4);
+  r.rolls.push({ id:'dodge', mode:'dodge', seat:0, round:1 });
+  const action = { type:'trauma-draw', mode:'hit', id:'hit', amount:0, seat:0, defenseRoll:'dodge' };
+  reducer.apply(r, player, action);
+  assert.deepEqual(r.rolls[0].hitResult, { amount:0, drew:false });
+  assert.equal(r.heroes[0].stats.danger, 4);
+  assert.equal(r.trauma.drawn.length, 0);
+  assert.throws(() => reducer.apply(r, host, action), /已结算/);
+});
+
+test('指令技中结算招牌技后回到原目标，原牌仍待弃置', () => {
+  const r = room();
+  r.board = { apostle:'HEKATON' };
+  r.projection = { aiPending:true, ai:{src:'ai.jpg'}, signature:'sig.jpg' };
+  r.turn = { phase:'apostle', aiGuide:'resolve', aiTarget:1, aiMovement:{steps:0}, finished:[] };
+  const before = structuredClone(r.turn);
+  const act = (value, data) => reducer.apply(r, host, { type:'ai-guide', phase:'apostle', round:1, value, ...data });
+  act('signature-begin', { id:'sig', sourceAi:'ai.jpg' });
+  act('signature-target', { signatureId:'sig', target:0 });
+  act('signature-resolve', { signatureId:'sig' });
+  assert.deepEqual(r.turn,before);
+  assert.equal(r.projection.aiPending,true);
 });

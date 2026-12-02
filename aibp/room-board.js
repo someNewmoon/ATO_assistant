@@ -211,8 +211,6 @@
         send({ type: "board-end-move", seat, move: movement.move.id, ability: Boolean(movement.ability), forced: Boolean(movement.forced) });
       } else if (entry === "move" || entry === "ability") {
         control.openTitanMovement(seat, entry === "ability" || movement?.ability, movement?.forced);
-        const destination = window.matchMedia("(max-width: 640px)").matches ? grid : panel.querySelector("[data-board-tactics-info]");
-        destination?.scrollIntoView({ block: "nearest" });
       } else if (entry === "attack") {
         control.openTitanAttack(seat);
         if (activeAttack() || !actions.tracked(seat)) actions.openDice(seat);

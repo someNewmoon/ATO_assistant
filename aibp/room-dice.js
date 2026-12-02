@@ -57,14 +57,14 @@
       if (turn.bonusAttack) return null;
       const signature = turn.aiSignatureId || turn.aiGuide === 'hope-resolve';
       const src = signature ? projection?.signature : projection?.aiPending && turn.phase === 'apostle' && projection.ai?.src;
-      return src ? { kind, seat: turn.aiTarget, label: signature ? '招牌技响应' : '指令技响应',
+      return src && Number.isInteger(turn.aiTarget) ? { kind, seat: turn.aiTarget, label: signature ? '招牌技响应' : '指令技响应',
         key: JSON.stringify([room.round, deck, src, turn.aiGuide, turn.aiSignatureId, turn.aiTarget]) } : null;
     }
     if (kind !== 'bp') return null;
     const attack = turn.bonusAttack || turn.actions?.attack;
-    const seat = room.bpSeat ?? room.battleDeck?.bpSeat ?? turn.bonusAttack?.seat ?? turn.seat;
+    const seat = turn.bonusAttack?.seat ?? turn.seat ?? room.bpSeat ?? room.battleDeck?.bpSeat;
     const settled = attack?.stage === 'cleanup' && attack.powerRoll && attack.powerRoll === room.secondAbility?.roll;
-    return projection?.bp?.src && (projection.bpPending || settled) ? { kind, seat,
+    return Number.isInteger(seat) && projection?.bp?.src && (projection.bpPending || settled) ? { kind, seat,
       label: '部位牌响应', key: JSON.stringify([room.round, deck, projection.bp.src, attack?.roll, settled && room.secondAbility.id]) } : null;
   }
 

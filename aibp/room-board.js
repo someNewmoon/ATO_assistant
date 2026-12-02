@@ -19,10 +19,10 @@
       send({ type: "board-setup", ...layout, layoutRevision: room.board?.layoutRevision });
     });
 
-    const toolbar = document.createElement("div");
+    const toolbar = document.createElement("details");
     toolbar.className = "room-board-turn-tools";
-    const targetLabel = document.createElement("strong");
-    targetLabel.textContent = "首要目标";
+    const targetLabel = document.createElement("summary");
+    const controls = document.createElement("div");
     const targets = document.createElement("div");
     targets.className = "room-seat-tabs";
     targets.setAttribute("role", "group");
@@ -35,7 +35,8 @@
       if (!canEdit() || !Number.isInteger(room.priorityTarget?.seat)) return;
       send({ type: "priority-target", seat: room.priorityTarget.seat, locked: !room.priorityTarget.locked });
     });
-    toolbar.append(targetLabel, targets, lock);
+    controls.append(targets, lock);
+    toolbar.append(targetLabel, controls);
     mount.prepend(toolbar);
     const forcedButton = document.createElement("button");
     forcedButton.type = "button";
@@ -517,6 +518,8 @@
         for (const button of targets.children) {
           button.setAttribute("aria-pressed", String(Number(button.dataset.prioritySeat) === room.priorityTarget?.seat));
         }
+        const holder = room.heroes[room.priorityTarget?.seat];
+        targetLabel.textContent = "首要标记 · " + (holder?.name || "未设置") + (room.priorityTarget?.locked ? " · 已锁定" : "");
         lock.disabled = !Number.isInteger(room.priorityTarget?.seat);
         lock.setAttribute("aria-pressed", String(room.priorityTarget?.locked === true));
         toolbar.hidden = !canEdit();

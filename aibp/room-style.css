@@ -650,9 +650,13 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
 .room-target-tag small, .room-target-tag strong { display: block; overflow-wrap: anywhere; line-height: 1.4; }
 .room-target-tag small { color: var(--folio-label); }
 .room-target-tag .room-target-sign { display: grid; place-items: center; flex: none; width: 1.1rem; height: 1.1rem; }
+.room-target-tag.room-target-priority {
+  align-self: center; padding: .2rem .3rem; border: 0; background: transparent;
+}
+.room-target-priority strong { font-weight: 500; }
 .room-target-priority .room-target-sign {
   border: 1px solid #a85952; border-radius: 50%;
-  color: #fff8e8; background: #8b3139; font: 800 .85rem/1 system-ui;
+  color: #fff2df; background: #773b3b; font: 800 .85rem/1 system-ui;
 }
 .room-target-strike .room-target-sign {
   position: relative; box-sizing: border-box;

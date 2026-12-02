@@ -1074,8 +1074,8 @@
     const tag = (type, label, name) => '<div class="room-target-tag room-target-' + type + '">'
       + '<span class="room-target-sign" aria-hidden="true">' + (type === 'priority' ? '◎' : '') + '</span>'
       + '<span><small>' + label + '</small><strong>' + escape(name) + '</strong></span></div>';
-    return '<div class="room-target-pair">' + tag('priority', '首要目标', priority?.name || '未设置')
-      + tag('strike', '本次目标', target?.name || (targeting ? '待选择' : '按牌面裁定')) + '</div>';
+    return '<div class="room-target-pair">' + tag('strike', '本次目标', target?.name || (targeting ? '待选择' : '按牌面裁定'))
+      + tag('priority', '首要标记', priority?.name || '未设置') + '</div>';
   }
 
   function renderTurn() {

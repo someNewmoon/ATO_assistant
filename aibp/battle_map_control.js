@@ -244,13 +244,10 @@
         const pieces = terrain.getBoardPieces(map, apostle, level);
         const forced = losState.mode === "titan-move" && forcedMove();
         const priorityTarget = options.priorityTarget?.();
-        const target = pieces.titans[priorityTarget];
-        const priorityVisible = target && window.BattleLOS?.buildLosOverlay(map, { active: true, mode: "apostle-sight" },
-          terrain, apostle, { level, targetCell: { c: target.column, r: target.row } }).targetVisible;
         window.BattleBoardPieces.render(startLayer, pieces, {
           apostle, size: window.BattleTerrain.getApostleProfile(apostle, level)?.size || 1,
           selected: losState.selectedTitan, mode: losState.mode, names: options.titanNames?.(), roster: options.titanRoster?.(),
-          portraits: options.heroPortraits?.(), deadSeats: options.deadSeats?.(), priorityTarget, priorityVisible,
+          portraits: options.heroPortraits?.(), deadSeats: options.deadSeats?.(), priorityTarget,
           aiTarget: options.aiTarget?.(), aiRoute: options.aiRoute?.(), forcedPreview: options.forcedPreview?.(),
           aiFootsteps: options.aiFootsteps?.(), settledAiMove: options.settledAiMove?.(),
           pendingCollisionSeats: options.pendingCollisionSeats?.(),

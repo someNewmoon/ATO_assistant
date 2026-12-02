@@ -128,7 +128,7 @@
     layer.appendChild(overlay);
   }
 
-  function drawPriorityLink(layer, boss, target) {
+  function drawPriorityLink(layer, boss, target, name) {
     if (!boss || !target) return;
     const document = layer.ownerDocument;
     const svg = document.createElementNS(svgNS, "svg");
@@ -136,13 +136,24 @@
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("class", "battle-piece-priority-link");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "骇物到首要目标的连线");
-    const overlapping = boss.column === target.column && boss.row === target.row;
-    const shape = document.createElementNS(svgNS, overlapping ? "circle" : "line");
-    const attributes = overlapping
-      ? { cx: target.column - .5, cy: 14.5 - target.row, r: .58 }
-      : { x1: boss.column - .5, y1: 14.5 - boss.row, x2: target.column - .5, y2: 14.5 - target.row };
-    for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
+    const label = "首要目标状态 · " + name;
+    svg.setAttribute("aria-label", label);
+    const x = boss.column - .5, y = 14.5 - boss.row;
+    const dx = target.column - boss.column, dy = boss.row - target.row;
+    const distance = Math.hypot(dx, dy);
+    const shape = document.createElementNS(svgNS, distance ? "path" : "circle");
+    if (distance) {
+      // Bow the thread away from a straight route to the same Titan.
+      const bow = Math.min(.95, distance * .22);
+      const midX = x + dx / 2 - dy / distance * bow;
+      const midY = y + dy / 2 + dx / distance * bow;
+      shape.setAttribute("d", `M${x} ${y} Q${midX} ${midY} ${x + dx} ${y + dy}`);
+    } else {
+      shape.setAttribute("cx", x);
+      shape.setAttribute("cy", y);
+      shape.setAttribute("r", .58);
+      svg.classList.add("is-coincident");
+    }
     shape.setAttribute("vector-effect", "non-scaling-stroke");
     svg.appendChild(shape);
     layer.appendChild(svg);
@@ -187,20 +198,22 @@
   }
 
   function render(layer, pieces, {
-    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, priorityVisible, aiTarget, aiRoute, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
+    apostle, size = 1, selected = 0, mode, names = [], roster, portraits = [], deadSeats = [], priorityTarget, aiTarget, aiRoute, aiFootsteps, settledAiMove, forcedPreview, pendingCollisionSeats = [], trail, bossTrail, onSelect, onSelectBoss,
   } = {}) {
     layer.replaceChildren();
     layer.hidden = false;
     const routes = forcedPreview?.effect && Object.keys(forcedRoles).map(role => ({
       role, id: forcedPreview.effect[role], path: forcedPreview.result?.[role + "Path"],
     }));
+    if (Number.isInteger(priorityTarget) && !deadSeats.includes(priorityTarget)) {
+      drawPriorityLink(layer, pieces.apostle, pieces.titans[priorityTarget], (priorityTarget + 1) + "号 · " + (names[priorityTarget] || "泰坦"));
+    }
     if (!routes && aiRoute) {
       drawTrail(layer, { route: aiRoute.centers }, true, true);
     } else if (!routes) {
       if (!deadSeats.includes(trail?.seat)) drawTrail(layer, trail);
       if (!settledAiMove || bossTrail?.id !== settledAiMove || mode === "apostle-move") drawTrail(layer, bossTrail, true);
       drawFootsteps(layer, aiFootsteps);
-      if (priorityVisible) drawPriorityLink(layer, pieces.apostle, pieces.titans[priorityTarget]);
     }
     const document = layer.ownerDocument;
     const sprites = window.BattleBoardSprites || {};

@@ -851,22 +851,31 @@
     const canRespond = item => item && !['dead', 'down'].includes(item.condition);
     const hero = state.heroes[response.seat];
     const canRecord = canRespond(hero) && (actor.role === 'host' || actor.seat === response.seat);
-    const choices = new Set();
-    for (const item of hero?.gear || []) {
-      if (!Array.from({ length:item.count }, (_, slot) => gearState(item, slot)).includes('ready')) continue;
-      const keywords = gearRolls.defenseKeywords[item.id] || [];
-      for (const effect of [...keywords, ...(gearRolls.cardResponses[item.id] || [])]) {
-        choices.add(item.name + ' · ' + effect);
-      }
-    }
-    const suggestions = Array.from(choices, name => '<button type="button" data-response-choice="' + escape(name) + '"'
-      + (response.used.some(entry => entry.seat === response.seat && entry.label === name) ? ' disabled' : '')
-      + '>' + escape(name) + '</button>').join('');
-    const seatField = '<strong>响应泰坦 · ' + escape(hero?.name || '未指定目标') + '</strong> ';
-    renderMarkup(responseForm, seatField + (canRecord ? (suggestions ? '<fieldset class="room-response-choices"><legend>牌面触发时可选</legend>'
-      + suggestions + '</fieldset>' : '') + '<label>能力名称 <input name="name" maxlength="64" required></label>'
-      + '<button type="submit">记录响应</button>' : ''));
-    renderMarkup(responseLog, response.used.map(entry => '<li>' + escape(state.heroes[entry.seat]?.name) + ' · ' + escape(entry.label) + '</li>').join(''));
+    const groups = (hero?.gear || []).map(item => {
+      const abilities = gearRolls.reactions[item.id] || [];
+      const triggers = (gearRolls.defenseKeywords[item.id] || []).map(word =>
+        (word.startsWith('格挡') ? '闪避投掷时' : '护甲投掷时') + ' · ' + word
+      ).concat(gearRolls.defenseTriggers[item.id] || []);
+      if (!abilities.length && !triggers.length) return '';
+      const ready = findGearSlot(item, 'ready') >= 0;
+      const choices = abilities.map(ability => {
+        const reason = gearRolls.reactionReason(ability, state, response.seat) || (!ready && '装备未就绪');
+        return '<button type="button" data-response-choice="' + escape(ability.name) + '" data-gear="' + escape(item.id) + '"'
+          + (!canRecord || reason ? ' disabled' : '') + '>' + escape(ability.name + ' · ' + ability.effect)
+          + (reason ? '（' + escape(reason) + '）' : '') + '</button>';
+      }).join('');
+      const assets = window.ATO_BATTLE_ASSETS;
+      const art = assets?.gearThumbSrc(item.id, roomLanguage) || assets?.gearSrc(item.id, roomLanguage);
+      return '<article class="room-response-equipment">' + (art ? '<img src="' + escape(art) + '" alt="">' : '<span></span>')
+        + '<section><strong>' + escape(item.name) + '</strong>' + choices
+        + (triggers.length ? '<details><summary>其他发动时机</summary><ul>'
+          + triggers.map(text => '<li>' + escape(text) + '</li>').join('') + '</ul></details>' : '') + '</section></article>';
+    }).join('');
+    renderMarkup(responseForm, '<strong>响应泰坦 · ' + escape(hero?.name || '未指定目标') + '</strong>'
+      + '<small>时机 · ' + escape(response.label.replace(/响应$/, '')) + '出现机会窗口符号时，在对应指示执行前发动。</small>'
+      + (groups || '<small>当前装备没有已收录的响应能力。</small>'));
+    renderMarkup(responseLog, response.used.map(entry => '<li>' + escape(state.heroes[entry.seat]?.name) + ' · '
+      + (entry.source ? escape(entry.source) + ' · ' : '') + escape(entry.label) + '</li>').join(''));
     const canClose = actor.role === 'host' || response.opener === String(actor.seat);
     const moves = [...Object.values(state.board?.abilityTitanMoves || {}), ...Object.values(state.board?.forcedTitanMoves || {})];
     const active = moves.some(move => move.responseId === response.id);
@@ -880,19 +889,10 @@
   });
   responseForm.addEventListener('click', event => {
     const choice = event.target.closest('[data-response-choice]');
-    if (choice) {
-      responseForm.elements.namedItem('name').value = choice.dataset.responseChoice;
-      responseForm.querySelector('[type="submit"]').focus({ preventScroll:true });
-    }
-  });
-  responseForm.addEventListener('submit', event => {
-    event.preventDefault();
     const response = state.turn?.responseWindow;
-    const input = responseForm.elements.name;
-    if (!response || !input?.value.trim()) return;
-    send({ id: crypto.randomUUID(), type: 'response-use', seat: responseSeat(), name: input.value,
-      round: state.round, windowId: response.id });
-    input.value = '';
+    if (!response || !choice || choice.disabled) return;
+    send({ id: crypto.randomUUID(), type:'response-use', seat:response.seat, name:choice.dataset.responseChoice,
+      gearId:choice.dataset.gear, round:state.round, windowId:response.id });
   });
   responseControls.addEventListener('click', event => {
     if (event.target.closest('[data-response-close]') && state.turn?.responseWindow) {

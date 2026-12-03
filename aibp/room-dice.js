@@ -54,7 +54,7 @@
     if (!turn || room.closed) return null;
     const deck = room.deckRevision ?? room.battleDeck?.revision;
     if (kind === 'ai') {
-      if (turn.bonusAttack) return null;
+      if (turn.bonusAttack || !['resolve', 'signature-resolve', 'hope-resolve', 'move', 'evade', 'effects', 'after'].includes(turn.aiGuide)) return null;
       const signature = turn.aiSignatureId || turn.aiGuide === 'hope-resolve';
       const src = signature ? projection?.signature : projection?.aiPending && turn.phase === 'apostle' && projection.ai?.src;
       return src && Number.isInteger(turn.aiTarget) ? { kind, seat: turn.aiTarget, label: signature ? '招牌技响应' : '指令技响应',

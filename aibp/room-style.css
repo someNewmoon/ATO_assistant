@@ -813,8 +813,15 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
   max-height:55dvh; overflow:auto; box-sizing:border-box; background:#fbf3e4; color:#38291e;
   border:3px double #a1814a; box-shadow:0 .25rem .75rem #271b163b;
 }
-.room-response-choices { width:100%; margin:.3rem 0; padding:.35rem; border:1px solid #b89969; }
-.room-response-choices button { margin:.15rem; text-align:start; }
+.room-response-panel .room-response-equipment {
+  width:100%; display:grid; grid-template-columns:3.6rem minmax(0,1fr); gap:.6rem;
+  padding:.45rem 0; border-top:1px solid var(--room-border);
+}
+.room-response-equipment img { width:100%; height:auto; }
+.room-response-equipment section { display:grid; align-content:start; gap:.25rem; }
+.room-response-equipment button { text-align:start; white-space:normal; }
+.room-response-equipment summary { cursor:pointer; font-size:.85em; }
+.room-response-equipment ul { padding-inline-start:1.25rem; }
 .room-dock-attack-guide .room-attack-progress { max-height:48dvh; overflow:auto; }
 .room-dock-attack-guide .room-phase-kratos { flex-basis:100%; padding:0; margin:.2rem; list-style:none; }
 .room-phase-kratos li { display:flex; align-items:start; gap:.5rem; margin:.2rem 0; }

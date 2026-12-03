@@ -1672,6 +1672,30 @@ test('奖励攻击独立于回合行动，支持骇物轮次、取消、触发�
   }
 });
 
+test('装备响应按就绪状态、发动时机、凶险与同名限制登记', () => {
+  const r = room();
+  const hero = r.heroes[0];
+  hero.gear = ['AJ0199','AJ0211','AJ0261','AJ0262','AJ0269'].map(id => ({id, name:id, count:1, used:0}));
+  r.turn = { phase:'apostle', aiGuide:'target', aiTarget:0 };
+  r.projection = { aiPending:true, ai:{src:'ai.jpg'} };
+  assert.equal(dice.responseSource(r, 'ai'), null);
+  r.turn.aiGuide = 'resolve';
+  r.turn.responseWindow = { ...dice.responseSource(r, 'ai'), id:'window', used:[] };
+  const use = (gearId, name) => reducer.apply(r, player, {
+    type:'response-use', gearId, name, windowId:'window', round:r.round, phase:r.turn.phase
+  });
+  assert.throws(() => use('AJ0211', '格挡 1'), /没有该响应/);
+  assert.throws(() => use('AJ0262', '随行移动'), /非目标/);
+  assert.throws(() => use('AJ0269', '挑衅'), /需要凶险/);
+  hero.stats.danger = 6;
+  use('AJ0269', '挑衅');
+  hero.gear[0].used = 1;
+  assert.throws(() => use('AJ0199', '反射'), /未就绪/);
+  use('AJ0211', '反射');
+  assert.equal(r.turn.responseWindow.used.at(-1).source, 'AJ0211');
+  assert.throws(() => use('AJ0261', '高级反射'), /本窗口已使用/);
+});
+
 test('响应窗口绑定同张牌的具体步骤，保留归属并允许不同泰坦各记录同名能力', () => {
   const r = room();
   const member = { role: 'player', seat: 1 };

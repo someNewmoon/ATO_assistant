@@ -391,15 +391,34 @@
     AJ0230: { first:"自动破势 1", second:"造成伤口时横置沉重武器" },
     AJ0273: { second:"走位 2" },
   };
-  // These responses depend on the card event and are offered for manual confirmation.
-  const cardResponses = {
-    AJ0163: ["关键闪避 · 放置 2 伺机"],
-    AJ0211: ["完全闪避 · 对骇物击退 2", "关键闪避 · 放置 2 破势或 2 伺机"],
-    AJ0222: ["受到击退 · 减少 1 格", "关键闪避 · 获得固守至当前指令技结束"],
-    AJ0215: ["受到击退 · 减少最多 3 格，获得 1 命运"],
-    AJ0220: ["关键闪避 · 获得稳固至当前指令技结束"],
+  // Only abilities bearing the reaction symbol (including danger unlocks) belong here.
+  const reflex = { name:"反射", family:"反射", effect:"移动最多 1 格" };
+  const reactions = {
+    AJ0199:[reflex], AJ0211:[reflex],
+    AJ0237:[reflex, { name:"跨越地形", effect:"移动时将一块可通行地形视为 1 格", danger:7 }],
+    AJ0261:[{ name:"高级反射", family:"反射", effect:"移动最多 2 格" }],
+    AJ0262:[{ name:"随行移动", effect:"沿骇物移动方向直线移动 3 格", nonTargetAi:true }],
+    AJ0269:[{ name:"挑衅", effect:"使用本卡的挑衅能力", danger:6 }],
+    AJ0275:[{ name:"慰藉", effect:"弃除自己或相邻泰坦的 1 张心灵状态牌或 1 个绝望标记", danger:7 }],
   };
-  const api = { attackWindows, cardResponses, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
+  const defenseTriggers = {
+    AJ0163:["关键闪避时 · 放置 2 伺机"],
+    AJ0211:["完全闪避时 · 对骇物击退 2", "凶险 5+ 且关键闪避时 · 放置 2 破势或 2 伺机"],
+    AJ0222:["受到击退时 · 减少 1 格", "凶险 6+ 且关键闪避时 · 获得固守至指令技结束"],
+    AJ0215:["受到击退时 · 可获得 1 命运，减少最多 3 格击退"],
+    AJ0220:["关键闪避时 · 获得稳固至指令技结束"],
+  };
+
+  function reactionReason(ability, room, seat) {
+    const window = room.turn?.responseWindow;
+    if (!window || window.seat !== seat) return "等待响应窗口";
+    if (ability.nonTargetAi && (window.kind !== "ai" || room.turn.aiSignatureId
+      || room.turn.aiGuide === "hope-resolve" || room.turn.aiTarget === seat)) return "仅指令技结算时的非目标泰坦可用";
+    if ((room.heroes[seat]?.stats?.danger || 0) < (ability.danger || 0)) return "需要凶险 " + ability.danger + "+";
+    if (window.used.some(entry => entry.seat === seat && entry.key === (ability.family || ability.name))) return "本窗口已使用";
+    return "";
+  }
+  const api = { attackWindows, reactions, reactionReason, defenseTriggers, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ATO_GEAR_ROLL_PROFILES = api;
 })();

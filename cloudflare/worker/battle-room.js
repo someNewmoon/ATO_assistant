@@ -1165,7 +1165,18 @@ export class BattleRoom extends DurableObject {
         reject('请选择可以响应的泰坦。', 403);
       }
       rejectKnockdown(room.heroes[seat]);
-      recordAbility(window.used, seat, body.name);
+      if (body.gearId != null) {
+        const item = room.heroes[seat].gear.find(card => card.id === body.gearId);
+        const ability = item && gearRolls.reactions[item.id]?.find(entry => entry.name === body.name);
+        if (!ability || cardState.findGearSlot(item, 'ready') < 0) reject('装备未就绪或没有该响应能力。', 409);
+        const reason = gearRolls.reactionReason(ability, room, seat);
+        if (reason) reject(reason, 409);
+        recordAbility(window.used, seat, ability.family || ability.name);
+        Object.assign(window.used.at(-1), { label:ability.name, source:item.name });
+      } else {
+        if (/格挡|加固|关键闪避|完全闪避|受到击退/.test(body.name)) reject('该效果在对应防御时机结算。', 409);
+        recordAbility(window.used, seat, body.name);
+      }
       return;
     }
     if (actor.role !== 'host' && window.opener !== owner) reject('由开启者或房主关闭响应窗口。', 403);

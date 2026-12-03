@@ -98,7 +98,11 @@
       declaring: () => Boolean(pendingAttackDeclaration),
       returnToDice: () => switchCombatView('dice', false),
       startBonus: startBonusAttack, canStartBonus: canStartBonusAttack, hostSeat: personalSeat,
-      speed: seat => window.ATO_TITAN_PANEL_REFERENCE?.forTitan(state.heroes[seat]?.titan, window.ATO_GEAR_INVENTORY)?.movement,
+      speed: seat => {
+        const hero = state.heroes[seat], inventory = window.ATO_GEAR_INVENTORY;
+        const base = window.ATO_TITAN_PANEL_REFERENCE?.forTitan(hero?.titan, inventory)?.movement ?? 5;
+        return Math.max(0, Math.min(20, base + inventory.modifierValue(hero, 'speed')));
+      },
     });
 
   function storageGet(key) {
@@ -382,13 +386,13 @@
     current.onclose = event => disconnect(event.code);
   }
 
-  function buttons(type, key, count, seat, label, limit, enabled) {
+  function buttons(type, key, count, seat, label, limit, enabled, min = 0) {
     const keyAttr = key ? ' data-key="' + escape(key) + '"' : '';
     const seatAttr = seat === undefined ? '' : ' data-seat="' + seat + '"';
     const button = (delta, symbol, disabled) => '<button type="button" data-action="' + type + '"' + keyAttr + seatAttr
       + ' data-delta="' + delta + '" aria-label="' + (delta < 0 ? '减少' : '增加') + escape(label) + '"'
       + (disabled ? ' disabled' : '') + '>' + symbol + '</button>';
-    return '<span class="battle-room-counter">' + (enabled ? button(-1, '−', count === 0) : '')
+    return '<span class="battle-room-counter">' + (enabled ? button(-1, '−', count <= min) : '')
       + '<strong>' + count + '</strong>' + (enabled ? button(1, '+', count >= limit) : '') + '</span>';
   }
 
@@ -866,7 +870,7 @@
       }).join('');
       const assets = window.ATO_BATTLE_ASSETS;
       const art = assets?.gearThumbSrc(item.id, roomLanguage) || assets?.gearSrc(item.id, roomLanguage);
-      return '<article class="room-response-equipment">' + (art ? '<img src="' + escape(art) + '" alt="">' : '<span></span>')
+      return '<article class="room-response-equipment">' + (art ? '<img width="58" src="' + escape(art) + '" alt="">' : '<span></span>')
         + '<section><strong>' + escape(item.name) + '</strong>' + choices
         + (triggers.length ? '<details><summary>其他发动时机</summary><ul>'
           + triggers.map(text => '<li>' + escape(text) + '</li>').join('') + '</ul></details>' : '') + '</section></article>';
@@ -1009,6 +1013,7 @@
 
   let turnHeading = '';
   let turnMarkup = '';
+  let promptedRetaliation = '';
   let promptedAiRound = '';
   let aiRange = 1;
   let aiRouteId = '';
@@ -1030,6 +1035,10 @@
       return;
     }
     const { turnAction: type, seat, value } = button.dataset;
+    if (type === 'hekaton-retaliation') {
+      send({ id: crypto.randomUUID(), type, value, round: state.round, phase: state.turn.phase, deckRevision: state.deckRevision });
+      return;
+    }
     if (type === 'bonus-attack-start') { startBonusAttack(Number(seat)); return; }
     if (type === 'bonus-attack-open') {
       turnWindow.open = false;
@@ -1415,7 +1424,21 @@
     summary.hidden = !cueText;
     turnBar.classList.toggle('has-card-cue', Boolean(cueText));
     roomBoard?.setAiRoute(route, attackZone?.cells);
-    const next = (bonus ? '' : guidance) + responseOpenButton('ai') + actions + (step && !signatureActive ? '' : '<ul>' + roster + '</ul>') + hint;
+    const count = host && aiGuide.retaliationCount(state, state.hostBattleDeck?.data.tokens || state.projection?.tokens);
+    let reminder = '';
+    if (count && state.deckRevision) {
+      const key = [aiRound, turn.phase, state.deckRevision].join(':');
+      const deferred = turn.retaliationDeferred === state.deckRevision;
+      if (!deferred && promptedRetaliation !== key) {
+        promptedRetaliation = key;
+        turnWindow.open = true;
+      }
+      reminder = '<section class="room-ai-collisions"><strong>以拳还拳 · ' + count + ' 枚标记</strong><p>'
+        + (deferred ? '已暂缓，可在这里继续结算。' : '当前动作已结束。是否移除全部标记并执行招牌技？')
+        + '</p>' + action('hekaton-retaliation', '移除标记并结算招牌技', ' data-value="resolve"')
+        + (deferred ? '' : action('hekaton-retaliation', '暂不结算', ' data-value="defer"')) + '</section>';
+    }
+    const next = reminder + (bonus ? '' : guidance) + responseOpenButton('ai') + actions + (step && !signatureActive ? '' : '<ul>' + roster + '</ul>') + hint;
     if (turnMarkup !== next) {
       turnMarkup = next;
       const body = turnWindow.querySelector('[data-turn-body]');
@@ -1908,6 +1931,11 @@
       + '<section class="room-hero-status"' + (own ? ' id="room-status"' : '') + '><h4>状态</h4>'
       + '<div class="room-status-counters"><div class="battle-room-stats" role="group" aria-label="三曲盘">' + stats + '</div>'
       + '<div class="battle-room-stats room-titan-markers" role="group" aria-label="泰坦状态标记">'  + markers + '</div></div>'
+      + '<details class="room-modifiers"><summary>属性修正标记</summary><table><thead><tr><th>属性</th><th>剧情永久</th><th>本场持续</th><th>临时</th><th>合计</th></tr></thead><tbody>'
+      + Object.entries(inventory.modifierLabels).map(([key,label]) => '<tr><th>' + label + '</th><td>' + (hero.storyModifiers?.[key] || 0)
+        + '</td>' + ['battle-', 'temp-'].map(prefix => '<td>' + buttons('titan-marker', prefix + key, hero.markers?.[prefix + key] || 0, seat, label, 99, editable, -99) + '</td>').join('')
+        + '<td><b>' + inventory.modifierValue(hero,key) + '</b></td></tr>').join('')
+      + '</tbody></table><small>临时标记生效后按牌面移除。本场标记在下一场战斗重置。剧情永久标记在英雄配装中调整。</small></details>'
       + traumaControls(hero, seat, editable) + statusCards(hero, seat, editable) + '</section>'
       + equipmentPanel
       + summary + '</article>';
@@ -1966,8 +1994,11 @@
       ? { src: projection?.signature, label: '当前招牌技' } : projection?.aiPending ? projection.ai : null;
   }
 
-  function cardEvasion(card) {
-    return window.ATO_AI_CARD_CUE?.evasion?.(card?.src, state.projection?.tokens);
+  const signedModifier = n => n > 0 ? '+' + n : String(n);
+  function cardEvasion(card, seat = state.turn?.aiTarget) {
+    const printed = window.ATO_AI_CARD_CUE?.evasion?.(card?.src, state.projection?.tokens);
+    const mod = window.ATO_GEAR_INVENTORY.modifierValue(state.heroes[seat], 'evasion');
+    return printed && { ...printed, difficulty:printed.difficulty - mod, modifier:mod };
   }
 
   function evasionStatsMarkup(evasion) {
@@ -1975,7 +2006,7 @@
     const { dice: count, difficulty, baseDice, baseDifficulty } = evasion;
     const modified = count !== baseDice || difficulty !== baseDifficulty;
     return '<div class="room-evasion-stats"><strong><img class="evasion-stat-icon" src="room-dice-art/d10-1.svg" alt="">闪避骰 ' + count + ' 枚 · <img class="evasion-stat-icon" src="room-dice-art/dodge.webp" alt="">闪避难度 ' + difficulty + '+</strong>'
-      + (modified ? '<small>牌面 ' + baseDice + ' 枚 · ' + baseDifficulty + '+，已计入骇物修正标记。</small>' : '')
+      + (modified ? '<small>牌面 ' + baseDice + ' 枚 · ' + baseDifficulty + '+，已计入修正标记。' + (evasion.modifier ? '泰坦闪避 ' + signedModifier(evasion.modifier) : '') + '</small>' : '')
       + (count > dice.limits.d10 ? '<small>超过骰盘上限，请按牌面手动处理。</small>' : '')
       + (evasion.condition ? '<small>' + escape(evasion.condition) + '</small>' : '')
       + '</div>';
@@ -2072,6 +2103,14 @@
         + movementDetails(entry) + '</div></li>').join('') + '</ol></section>';
   }
 
+  function powerSummary(roll) {
+    const symbols = ['ϟ', '△', '●'];
+    const labels = ['威力', '潜力', '圆点'];
+    return '<p class="room-power-totals" data-dice-reveal>' + dice.powerTotals(roll).map((n, i) =>
+      '<span><i aria-hidden="true">' + symbols[i] + '</i>' + labels[i] + ' <b>' + n + '</b></span>'
+    ).join('') + '</p>';
+  }
+
   function rollCard(roll, latest, { quickFeedback = false, showBpControls = true, readOnly = false } = {}) {
     const editable = !readOnly && Boolean(roll.id) && !state.closed && (actor.role === 'host' || (actor.role === 'player' && actor.seat === roll.seat));
     const selection = selectedDice.get(roll.id);
@@ -2110,8 +2149,8 @@
       && (state.projection?.bpPending ? canSettleBp(roll.seat) : canRequestBp(roll.seat));
     const outcome = ['失败', '伤口', '暴击'];
     const result = !state.tableBoss && roll.mode === 'power' ? '<div class="room-wound-result" data-dice-reveal>'
-      + '<span>击破结果 · ' + (roll.bpOutcome === undefined ? dice.woundResults[wounds] : outcome[roll.bpOutcome])
-      + (roll.wounds === undefined ? '（待确认）' : '') + '</span>'
+      + '<span>击破结果 · ' + (roll.bpOutcome === undefined ? (roll.wounds === undefined ? '待确认' : dice.woundResults[wounds]) : outcome[roll.bpOutcome])
+      + '</span>'
       + (showBp ? '<div class="room-bp-actions">'
         + (state.projection?.bpPending ? bpOutcomeButtons(roll) : bpDrawButton(roll.seat))
         + '</div>' : '')
@@ -2137,7 +2176,8 @@
           + marker('../hero/assets/tri_fate.png', '命运') + buttons('stat', 'fate', state.heroes[roll.seat].stats.fate, roll.seat, '命运', 30, true)
           + '</div>' : '') + '</div>' : '';
     return '<li class="room-roll" data-motion-roll="' + escape(roll.id) + '">' + (quickFeedback ? '<div class="room-roll-head">' + heading + feedback + '</div>' : heading)
-      + supplement + rerollControls + '<div class="room-dice-results">' + faces + '</div><p data-dice-reveal>' + rollSummary(roll) + '</p>'
+      + supplement + rerollControls + '<div class="room-dice-results">' + faces + '</div>'
+      + (roll.mode === 'power' ? powerSummary(roll) : '<p data-dice-reveal>' + rollSummary(roll) + '</p>')
       + (editable && (attackFollowup || followup) ? '<button type="button" data-dice-reveal data-roll-followup="'
         + (followup ? 'defense' : 'power') + '"' + attrs + '>' + (followup ? '仍受命中时结算护甲' : '命中后准备投掷威力骰') + '</button>' : '')
       + result + (quickFeedback ? '' : feedback) + '</li>';
@@ -2191,6 +2231,26 @@
       + '" data-seat="' + roll.seat + '"' + (state.turn?.responseWindow || state.turn?.aiSignatureId ? ' disabled' : '') + '><span class="bp-outcome-mark" aria-hidden="true">' + ['×', '╱', '✷'][value] + '</span>' + label + '</button>').join('');
   }
 
+  function bpFieldGuide(bp, roll, seat) {
+    const base = dice.printedField(bp.src);
+    if (!Number.isFinite(base)) return '<small>请对照牌面的永世力场与本次总威力。</small>';
+    const delta = bossTokenAdjustment(state.projection.tokens, 'AT');
+    const field = base + delta;
+    const heading = '<strong>永世力场 ' + field + '</strong>'
+      + (delta ? '<small>牌面 ' + base + (delta > 0 ? ' + ' : ' − ') + Math.abs(delta) + ' 修正</small>' : '');
+    const active = activeAttackFor(seat);
+    if (!roll || (active && active.powerRoll !== roll.id) || !canSettleBp(seat)) return heading;
+    const parent = state.rolls.find(entry => entry.id === roll.parentRoll && entry.seat === seat && entry.mode === 'attack');
+    const profile = gearRolls.weapons[parent?.weapon];
+    const hits = active?.roll === parent?.id ? active?.hits : null;
+    const raw = profile && hits ? gearRolls.power(profile[1] || '', profile[2] || '', hits).raw : 0;
+    const total = dice.powerTotals(roll)[0] + raw;
+    const critical = parent?.dice.some(die => dice.criticalLabel('attack', die));
+    const verdict = total < field ? '差 ' + (field - total) + ' 威力 · 预计失败'
+      : (critical ? '已达力场 · 有关键机会，预计暴击' : '已达力场 · 预计伤口');
+    return heading + '<span>当前威力 ' + total + (raw ? '（含原始威力 ' + raw + '）' : '') + '</span><b>' + verdict + '</b>';
+  }
+
   function powerPartCard(seat, roll) {
     const projection = state.projection;
     const response = window.ATO_FORCED_MOVEMENT.bpResponse(state);
@@ -2221,8 +2281,9 @@
       + (bp?.src ? cardImage('/aibp/' + bp.src, bp.label || '部位牌')
         : (back?.src ? cardImage('/aibp/' + back.src, back.label || '部位牌牌背') : '')
           + '<small>' + (projection ? '等待揭示本次部位牌' : '等待房主同步') + '</small>')
+      + (bp?.src && !settled ? '<div class="room-bp-field" data-dice-reveal>' + bpFieldGuide(bp, roll, seat) + '</div>' : '')
       + control + (outcome ? '<section class="room-bp-group"><h5>击破结果</h5>' + outcome + '</section>' : '')
-      + (helpers ? '<section class="room-bp-group room-bp-helpers"><h5>响应辅助</h5>' + helpers + '</section>' : '') + '</aside>';
+      + (helpers ? '<details class="room-bp-helpers"><summary>响应辅助</summary><div>' + helpers + '</div></details>' : '') + '</aside>';
   }
 
   function kratosReminder(hero, seat, attack, windowOnly = false) {
@@ -2565,7 +2626,7 @@
             + (keywords ? '<small>' + escape(keywords.join(' · ')) + '</small>' : '<small>护甲按牌面</small>') + '</span></li>' : '';
       }).join('');
       return '<section class="room-roll-reference"><h4>本次闪避参考</h4>'
-        + evasionStatsMarkup(cardEvasion(card))
+        + evasionStatsMarkup(cardEvasion(card, seat))
         + (card?.src ? cardImage('/aibp/' + card.src, window.ATO_AI_CARD_CUE?.(card.src)?.name || card.label || '当前指令技')
           : '<p>目前没有待结算的指令技。</p>')
         + (defenseCards ? '<div class="room-defense-cards"><strong>格挡、加固与护甲装备</strong><ul>' + defenseCards + '</ul></div>' : '')
@@ -2613,12 +2674,28 @@
       const hero = state.heroes[seat], weapon = hero.gear.find(item => item.id === attack.weapon);
       const printed = gearRolls.attackWindows[weapon?.id]?.[attack.stage];
       const kratos = kratosReminder(hero, seat, attack, true);
-      abilities = (printed ? '<p>' + escape(weapon.name + ' · ' + printed) + '</p>' : '') + kratos;
+      const powerRoll = state.rolls.find(r => r.id === attack.powerRoll);
+      const wound = powerRoll?.wounds ?? Number(powerRoll?.bpOutcome > 0);
+      const carving = weapon?.id === 'AJ0273' && attack.stage === 'second' && wound > 0
+        ? '<p><b>切削 1</b> · 检定智慧 8+，成功时从该部位牌额外获得 1 个非核心资源。</p>' : '';
+      const speed = attack.stage === 'second' && gearRolls.weaponReposition(weapon?.id, hero.stats.danger);
+      let move = '';
+      if (speed && canAct) {
+        const routes = gearRolls.weaponMoveRoutes(state, seat, attack, window.BattleTerrain, window.BattleLOS);
+        const from = state.board?.map.pieces.titans[seat];
+        move = attack.weaponMove ? '<small>已走位至（' + attack.weaponMove.column + '，' + attack.weaponMove.row + '）</small>'
+          : routes.length ? '<label>走位落点 <select data-weapon-landing><option value="">选择最多 ' + speed + ' 格的落点</option>'
+            + routes.map(path => { const p = path.at(-1); return '<option value="' + p.column + ',' + p.row + '">'
+              + p.column + ' 列 ' + p.row + ' 行 · ' + (path.length - 1) + ' 格</option>'; }).join('')
+            + '</select></label><button type="button" data-weapon-move data-seat="' + seat + '" data-origin="' + from.column + ',' + from.row + '" data-roll="' + escape(attack.roll) + '">执行走位</button>'
+          : '<small>当前没有可走位的落点。</small>';
+      }
+      abilities = (printed ? '<p>' + escape(weapon.name + ' · ' + printed) + '</p>' : '') + move + carving + (weapon?.id === 'AJ0273' && state.board?.apostle === 'HERMESIAN_PURSUER' ? '<small>无视赫尔墨斯追踪者的「玩弄」特性。</small>' : '') + kratos;
       if (!abilities) abilities = '<small>本时段暂无已识别的可结算能力。</small>';
     }
     const controls = {
       declared: go('dice', '前往攻击投掷'),
-      bp: go('dice', '前往揭示与投掷'),
+      bp: (attack.weapon === 'AJ0273' && state.heroes[seat].stats.danger >= 5 ? '<small>钻心 · 可按牌面费用查看顶端两张部位牌，选择一张，另一张洗回。</small>' : '') + go('dice', '前往揭示与投掷'),
       rolled: '<small>核对精准、关键命中和重掷后确认结果。</small>'
         + diceCountField('confirmedHits', '实际命中数', 1, attackRoll?.dice.length ?? dice.limits.d10, 1, '次')
         + control('attack-check', '确认有命中', 'hit') + control('attack-check', '确认完全失手', 'miss'),
@@ -2680,7 +2757,7 @@
       + (rollMode === 'power' ? ' data-power-context="' + escape(powerDraftContext(seat)) + '"' : '')
       + (rollMode === 'dodge' ? ' data-evasion-context="' + escape(diceDraftContext(seat, 'dodge')) + '"' : '') + '>'
       + (weapon ? '<input type="hidden" name="weapon" value="' + escape(weapon.id) + '">' : '')
-      + (rollMode === 'attack' ? attackDifficultyMarkup() : '')
+      + (rollMode === 'attack' ? attackDifficultyMarkup(seat) : '')
       + '<div>' + fields + '<button type="submit"' + (canSubmit ? '' : ' disabled') + '>' + rollLabel + '</button></div>'
       + '</form>';
     const combatMode = ['attack', 'power'].includes(rollMode);
@@ -2995,14 +3072,15 @@
 
   const hitLabel = value => Number.isFinite(value) ? value + '+' : value;
 
-  function attackDifficultyMarkup() {
+  function attackDifficultyMarkup(seat) {
     if (state.tableBoss || !state.board) return '';
     const { apostle, level } = state.board;
     const row = window.AIBP_BOSS_LEVEL_DATA?.bosses?.[apostle]?.levels?.[level];
     const base = row?.stats.hitRequirement;
     if (!Number.isFinite(base)) return '<div class="room-hit-stats">命中难度 · 见骇物面板</div>';
+    const precision = window.ATO_GEAR_INVENTORY.modifierValue(state.heroes[seat], 'precision');
     const change = bossTokenAdjustment(state.projection?.tokens, 'HT');
-    return '<div class="room-hit-stats"><strong>命中难度 ' + hitLabel(base + change) + '</strong></div>';
+    return '<div class="room-hit-stats"><strong>命中难度 ' + hitLabel(base + change - precision) + '</strong>' + (precision ? '<small>已计入精准标记 ' + signedModifier(precision) + '</small>' : '') + '</div>';
   }
 
   function roomBossTokens(tokens) {
@@ -3880,6 +3958,15 @@
       target?.focus({ preventScroll: true });
       return;
     }
+    if (button.hasAttribute('data-weapon-move')) {
+      const field = button.parentElement.querySelector('[data-weapon-landing]');
+      if (!field?.value) { field?.focus(); return; }
+      const cell = value => { const [column,row] = value.split(',').map(Number); return {column,row}; };
+      const seat = Number(button.dataset.seat);
+      send({ id:crypto.randomUUID(), type:'attack-weapon-move', seat, roll:button.dataset.roll, point:cell(field.value),
+        from:cell(button.dataset.origin), ...bonusContext(seat) });
+      return;
+    }
     if (button.dataset.titanAttack) {
       const seat = Number(button.dataset.seat);
       const type = button.dataset.titanAttack;
@@ -4253,12 +4340,27 @@
       }
       const editor = squadEvolutionEditor(content.querySelector('.room-prep-record'), form.querySelector('[type="submit"]'),
         lobbyCampaign, data.room.squad.cycle);
+      let selectedBoss = data.room.squad.prepBoss || '';
+      let pendingBoss = Promise.resolve();
+      const syncBoss = boss => {
+        if (!boss || boss === selectedBoss) return pendingBoss;
+        selectedBoss = boss;
+        pendingBoss = pendingBoss.catch(() => {}).then(() => squadLink.request(squadId, 'action', credential.token, {
+          id: crypto.randomUUID(), type: 'squad-prep-boss', battleNumber, boss,
+        })).catch(error => {
+          if (selectedBoss === boss) selectedBoss = '';
+          form.querySelector('[data-prep-status]').textContent = error.message;
+          throw error;
+        });
+        return pendingBoss;
+      };
       const showBoss = () => {
         const selected = window.getAibpRoomProjection?.();
         const label = content.querySelector('[data-prep-apostle]');
         if (label) label.textContent = selected
           ? [selected.title, selected.level].filter(Boolean).join(' · ') : '请在 AIBP 选择骇物';
         editor.setApostle(selected?.apostle);
+        void syncBoss(selected?.apostle).catch(() => {});
       };
       showBoss();
       const ready = content.querySelector('[data-prep-ready]');
@@ -4299,6 +4401,7 @@
           const startEscalation = await window.getAibpTimelineEscalation?.(voyage) || 0;
           const board = window.getAibpBoardSetup?.();
           if (!board) throw new Error('请先选择骇物。');
+          await syncBoss(board.apostle);
           submitStatus.textContent = '正在开启战斗，等待服务器确认…';
           const deck = window.getAibpRoomBattleDeck?.(startEscalation);
           submitted = true;

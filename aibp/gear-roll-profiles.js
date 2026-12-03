@@ -391,6 +391,29 @@
     AJ0230: { first:"自动破势 1", second:"造成伤口时横置沉重武器" },
     AJ0273: { second:"走位 2" },
   };
+  function weaponReposition(weapon, danger) {
+    if (weapon === 'AJ0177' && danger >= 5) return 4;
+    return ({ AJ0169:2, AJ0173:1, AJ0177:2, AJ0197:1, AJ0273:2 })[weapon] || 0;
+  }
+
+  function weaponMoveRoutes(room, seat, attack, terrain, los) {
+    const board = room.board, hero = room.heroes[seat];
+    const speed = weaponReposition(attack?.weapon, hero?.stats.danger);
+    const from = board?.map.pieces.titans[seat];
+    if (!speed || !from || attack.stage !== 'second' || attack.weaponMove || !terrain || !los
+      || ['dead','down'].includes(hero.condition) || ['titanMoves','abilityTitanMoves','forcedTitanMoves'].some(k => board[k]?.[seat])) return [];
+    const deadSeats = room.heroes.flatMap((h, i) => h.condition === 'dead' ? [i] : []);
+    const overlay = los.buildLosOverlay(board.map, {active:true, mode:'titan-move', selectedTitan:seat, moveSpeed:speed},
+      terrain, board.apostle, {level:board.level, deadSeats});
+    const routes = [];
+    for (let row = Math.max(1, from.row-speed); row <= Math.min(los.ROWS, from.row+speed); row++) {
+      for (let column = Math.max(1, from.column-speed); column <= Math.min(los.COLUMNS, from.column+speed); column++) {
+        const route = los.titanMoveRoute(overlay, {column, row});
+        if (route) routes.push(route);
+      }
+    }
+    return routes.sort((a,b) => a.length-b.length);
+  }
   // Only abilities bearing the reaction symbol (including danger unlocks) belong here.
   const reflex = { name:"反射", family:"反射", effect:"移动最多 1 格" };
   const reactions = {
@@ -418,7 +441,7 @@
     if (window.used.some(entry => entry.seat === seat && entry.key === (ability.family || ability.name))) return "本窗口已使用";
     return "";
   }
-  const api = { attackWindows, reactions, reactionReason, defenseTriggers, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
+  const api = { weaponReposition, weaponMoveRoutes, attackWindows, reactions, reactionReason, defenseTriggers, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ATO_GEAR_ROLL_PROFILES = api;
 })();

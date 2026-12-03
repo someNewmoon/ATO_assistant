@@ -287,7 +287,7 @@ export class CampaignAccount extends DurableObject {
     }
   }
 
-  saveSquadKit({ roomId, profile, heroId, base, kit }) {
+  saveSquadKit({ roomId, profile, heroId, base, kit, boss }) {
     const binding = this.sql.exec('SELECT room FROM owned_squads WHERE profile = ?', profile).toArray()[0];
     if (!binding || binding.room !== roomId) throw new ApiError(409, '小队与原存档的绑定已改变，请由房主重新打开小队。');
     const campaign = this.loadCampaign();
@@ -296,11 +296,12 @@ export class CampaignAccount extends DurableObject {
     const section = campaign.sections.record;
     const record = section?.users || section?.accounts ? section.users?.[profile] || section.accounts?.[profile] || {} : section || {};
     const fresh = squadCampaignStock(campaign, profile);
-    const current = inventory.normalizeLoadout(fresh.stock.loadouts[heroId]);
+    const current = inventory.normalizeLoadout(inventory.encounterLoadouts(fresh.stock, boss)[heroId]);
     const same = value => JSON.stringify(current) === JSON.stringify(inventory.normalizeLoadout(value));
     if (!same(base) && !same(kit)) return response({ ok: false, error: '军械库已修改这位英雄的配装，请核对最新装备。', campaignStock: fresh }, 409);
     let updated;
-    try { updated = inventory.saveLoadout(record, fresh.stock.roster, heroId, record.loadouts?.[heroId], kit); }
+    try { updated = boss ? inventory.saveEncounterLoadout(record, fresh.stock.roster, heroId, boss, current, kit)
+      : inventory.saveLoadout(record, fresh.stock.roster, heroId, record.loadouts?.[heroId], kit); }
     catch (error) { return response({ ok: false, error: error.message, campaignStock: fresh }, 409); }
     if (updated) this.saveCampaign(new URL('https://campaign.internal/squad-kit'), null, {}, {
       section: 'record', userId: profile, state: updated

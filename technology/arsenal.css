@@ -128,3 +128,51 @@ body[data-theme-module="technology"] .arsenal-toolbar .tool-btn:hover:not(:disab
 .arsenal-management[open] summary { margin-bottom: 10px; }
 body[data-theme-module="technology"] .tools #hideUnknownLabel[hidden],
 body[data-theme-module="technology"] .tools #clearUnlocked[hidden] { display: none; }
+
+.arsenal-loadout-heading {
+  justify-content:flex-start; padding:12px 16px; border:3px double #ac8a50;
+  background:#302b24; color:#f5e7cf;
+}
+.arsenal-loadout-heading h2 {
+  display:flex; align-items:center; gap:12px; margin-right:auto;
+  font:700 22px/1.2 "Songti SC", Georgia, serif; color:#ffe8b3;
+}
+.arsenal-loadout-heading h2 img { width:52px; height:34px; object-fit:contain; }
+.arsenal-loadout-heading select, #arsenalComparePlans select { min-height:34px; padding:3px 8px; }
+.arsenal-loadout-heading .tool-btn { margin:0; }
+#arsenalComparePlans { padding:14px; margin-bottom:12px; background:var(--panel); border:1px solid var(--line); }
+#arsenalComparePlans[hidden] { display:none; }
+#arsenalComparePlans [data-plan-diff] { display:grid; gap:8px; margin-top:12px; }
+.plan-diff-hero { min-width:0; border:1px solid var(--line); background:var(--panel); }
+.plan-diff-hero > header { display:flex; align-items:center; gap:10px; padding:7px 12px; }
+.plan-diff-hero > header img { width:32px; height:32px; object-fit:cover; border-radius:50%; border:1px solid #ac8a50; }
+.plan-diff-hero h3, .plan-diff-hero h4 { margin:0; }
+.plan-diff-hero h3 { font-size:16px; }
+.plan-diff-hero header small { margin-left:auto; color:var(--muted); }
+.plan-diff-sides { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:0 12px 12px; }
+.plan-diff-side { --edge:#95652c; min-width:0; padding:10px; background:#f5eddf; border-top:3px solid var(--edge); color:#30271f; }
+.plan-diff-side + .plan-diff-side { --edge:#326158; background:#eaf0eb; }
+.plan-diff-side h4 { color:var(--edge); font-size:15px; }
+.plan-diff-side ul { list-style:none; margin:8px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:6px; }
+.plan-diff-side li { display:flex; align-items:center; gap:8px; background:#fffcf6; padding:7px; border:1px solid #d6cbb7; border-radius:4px; }
+.plan-diff-side li img { width:48px; height:66px; object-fit:contain; flex:none; }
+.plan-diff-side li strong, .plan-diff-side li small { display:block; overflow-wrap:anywhere; }
+.plan-diff-side li small { margin-top:4px; color:var(--edge); font-weight:600; }
+@media(max-width:600px) { .plan-diff-sides { grid-template-columns:1fr; } }
+/* Frame the printed emblem at the center of each boss's AI card back. */
+.arsenal-page :is([data-plan-target], [data-plan-other]) {
+  padding-inline-start: 42px;
+  background-image: var(--plan-art);
+  background-size: 38px auto;
+  background-repeat: no-repeat;
+  background-position: 2px 37%;
+}
+.arsenal-page select.plan-general { background-size: 34px auto; background-position: 4px center; }
+@supports (appearance: base-select) {
+  .arsenal-page :is([data-plan-target], [data-plan-other]),
+  .arsenal-page :is([data-plan-target], [data-plan-other])::picker(select) { appearance: base-select; }
+  .arsenal-page :is([data-plan-target], [data-plan-other]) option { display: flex; gap: 8px; align-items: center; padding: 4px 10px; }
+  .plan-emblem { width: 32px; height: 32px; flex: none; border-radius: 4px; background: var(--plan-art) center 37% / 120% auto no-repeat; }
+  option[value=""] .plan-emblem { background-size: contain; background-color: #332b21; }
+}
+#arsenalComparePlans select[data-plan-other] { padding-inline-start: 42px; }

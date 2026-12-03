@@ -1946,3 +1946,64 @@ test('走位和腾跃与同档标记一并提交，阻挡、旧位置和重复�
   assert.equal(r.pool.break,1);
   assert.ok(!r.turn.actions.movementUsed);
 });
+
+test('以拳还拳等待动作结束，房主可暂缓，确认后移除全部特性标记', () => {
+  const r = room();
+  r.board = api.setupRoomBoard({apostle:'HEKATON',level:3}, 2);
+  r.turn = {phase:'titans',seat:0,finished:[],actions:{attack:{stage:'second'}}};
+  const pile = () => ({ deck:[], removed:[], discard:[], supply:{} });
+  const cm = { file:'CM.jpg', criticalMass:true, count:4 };
+  const armor = { file:'CM.jpg', count:1 };
+  r.battleDeck = api.prepareRoomDeck({apostle:'HEKATON', AI:pile(), BP:pile(), tokens:[cm,armor], lastRevealed:{}}, 'HEKATON');
+  r.projection = api.roomDeckProjection(r.battleDeck,{signature:'ps/HEKATON/s.jpg'});
+  const act = {id:'retaliation', type:'hekaton-retaliation', round:1, phase:'titans', deckRevision:1,value:'resolve'};
+  assert.throws(() => reducer.apply(r,host,act), /当前动作/);
+  r.turn.actions.attack.stage = 'done';
+  assert.throws(() => reducer.apply(r,player,act), /房主/);
+  reducer.apply(r,host,{...act,value:'defer'});
+  assert.equal(r.turn.retaliationDeferred,1);
+  assert.equal(r.battleDeck.data.tokens[0].count,4);
+  reducer.apply(r,host,act);
+  assert.deepEqual(r.battleDeck.data.tokens,[armor]);
+  assert.equal(r.turn.aiGuide,'signature-target');
+  assert.throws(() => reducer.apply(r,host,act), /当前动作/);
+});
+
+test('爪钉矛的走位可选择两格路径，只结算一次', () => {
+  const r = room(), attack = {roll:'a', weapon:'AJ0273', stage:'second'};
+  r.board = api.setupRoomBoard({apostle:'HEKATON',level:2}, 2);
+  r.board.map.terrain = [];
+  r.board.map.pieces.titans[0] = {column:4,row:4};
+  r.turn = {phase:'titans',seat:0,finished:[],actions:{attack}};
+  const move = row => reducer.apply(r,player,{type:'attack-weapon-move', id:'step',seat:0,roll:'a', from:{column:4,row:4}, point:{column:4,row}});
+  assert.throws(() => move(7), /落点/);
+  move(6);
+  assert.deepEqual(r.board.map.pieces.titans[0],{column:4,row:6});
+  assert.equal(r.board.lastTitanMove.route.length,3);
+  assert.throws(() => move(5), /走位/);
+  assert.ok(!r.turn.actions.movementUsed);
+});
+
+test('切换备战骇物采用该英雄的独立方案，旧目标保存失效，剧情恢复通用配装', () => {
+  const r = room();
+  const id = r.heroes[0].id;
+  const kit = gear => ({ player:'', titanId:'', gear });
+  const general = kit({AJ0163:1});
+  const counter = kit({AJ0173:1});
+  r.squad = { phase:'prep', battleNumber:0, stock:{arsenal:{AJ0163:{quantity:2},AJ0173:{quantity:2}}, titans:[], loadouts:{[id]:general},
+    bossLoadouts:{HEKATON:{[id]:counter}}}, gearNames:{AJ0163:'武器',AJ0173:'矛'} };
+  const target = boss => applySquad(r,host,{type:'squad-prep-boss',boss,battleNumber:0},random);
+  target('HEKATON');
+  assert.deepEqual(r.squad.stock.loadouts[id].gear,counter.gear);
+  const base = r.squad.stock.loadouts[id];
+  target('LABYRINTHAUROS');
+  assert.deepEqual(r.squad.stock.loadouts[id].gear,general.gear);
+  assert.throws(() => applySquad(r,player,{type:'squad-kit',boss:'HEKATON',seat:0,base,kit:counter},random), /备战目标/);
+  applySquad(r,player,{type:'squad-kit',boss:'LABYRINTHAUROS',seat:0,base:general,kit:kit({})},random);
+  target('HEKATON');
+  assert.deepEqual(r.squad.stock.loadouts[id].gear,counter.gear);
+  target('LABYRINTHAUROS');
+  assert.deepEqual(r.squad.stock.loadouts[id].gear,{});
+  applySquad(r,host,{type:'squad-phase',phase:'story'},random);
+  assert.deepEqual(r.squad.stock.loadouts[id].gear,general.gear);
+});

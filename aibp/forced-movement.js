@@ -27,6 +27,14 @@
   const model = (room, id) => id === "apostle" ? room.board?.map.pieces?.apostle
     : Number.isInteger(id) && room.heroes[id]?.condition !== "dead" ? room.board?.map.pieces?.titans[id] : null;
 
+  function movementTrait(board, source, kind) {
+    if (board?.apostle !== "HEKATON" || source !== "apostle") return "";
+    if (board.level >= 3 && kind === "push") return "百手乱拳 · 推斥 +1";
+    if (board.level >= 3 && kind === "knockback") return "百手乱拳 · 击退 +2";
+    if (board.level <= 1 && kind === "knockback") return "温和警告 · 击退 −2";
+    return "";
+  }
+
   function validActor(actor, input) {
     return actor.role === "host" || actor.role === "player" && (input.source === actor.seat || input.target === actor.seat);
   }
@@ -88,6 +96,8 @@
       const pads = half(aId) + half(bId);
       return Math.max(0, Math.abs(a.column - b.column) - pads) + Math.max(0, Math.abs(a.row - b.row) - pads);
     };
+    const fallsOffEdge = point => board.apostle === "HEKATON" && board.level >= 2 && target !== "apostle"
+      && (point.column < 1 || point.column > los.COLUMNS || point.row < 1 || point.row > los.ROWS);
     const initialDistance = distance(sourceStart, source, targetStart, target);
     const isKnockback = kind === "knockback" || kind === "absolute";
     if (kind === "absolute") {
@@ -315,6 +325,11 @@
         const from = positions.get(target);
         let to = translate(from, dir);
         let blocked = blocker(target, from, to);
+        if (fallsOffEdge(to)) {
+          die(target, from, "机灵鬼 · 越出版图边缘，坠落死亡");
+          spent++;
+          break;
+        }
         if (blocked?.type === "edge") {
           const legal = directions.filter(candidate => candidate !== opposite(dir) && candidate !== dir
             && inside(target, translate(from, candidate)) && !targetPath.some(point => pointKey(point) === pointKey(translate(from, candidate))));
@@ -388,6 +403,12 @@
         const sourceBlocker = blocker(source, from, following, true, target);
         if (sourceBlocker) {
           notify("来源无法主动进入旧格 · 停下", source, from);
+          break;
+        }
+        if (fallsOffEdge(translate(at, dir))) {
+          die(target, at, "机灵鬼 · 越出版图边缘，坠落死亡");
+          move(source, following, "active", sourcePath);
+          spent++;
           break;
         }
         const blocked = blocker(target, at, translate(at, dir));
@@ -475,7 +496,7 @@
     };
   }
 
-  const api = { plan, stamp, validActor, bpResponse, bpResponseError, names, directions, upperLeft };
+  const api = { movementTrait, plan, stamp, validActor, bpResponse, bpResponseError, names, directions, upperLeft };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ATO_FORCED_MOVEMENT = api;
 })();

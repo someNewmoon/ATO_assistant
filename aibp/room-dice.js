@@ -39,6 +39,27 @@
 
   const woundResults = ['未造成伤口', '单次伤口', '二次伤口', '3 个伤口'];
 
+  // Printed AT, ordered by card number within each Cycle I BP deck.
+  const printedFields = {
+    HEKATON: { I:[2,2,3,3,4,4], II:[5,4,6,5,5,4], III:[6,8,5,6,5,7] },
+    LABYRINTHAUROS: { I:[4,2,4,2,3,3], II:[5,6,5,4,5,4], III:[7,8,6,5,5,6] },
+    HERMESIAN_PURSUER: { I:[4,5,4,5,4,4], II:[7,6,8,7,8,6], III:[9,11,8,8,8,10] },
+    ALPHA_TEMENOS: { I:[4,4,5,5,5,6], II:[7,6,8,8,7,6], III:[8,10,7,7,8,9] },
+  };
+
+  function printedField(src) {
+    const card = /(?:^|\/)([A-Z_]+)_BP_(I{1,3})_(\d{3})\.jpg$/i.exec(src || '');
+    return card && printedFields[card[1].toUpperCase()]?.[card[2].toUpperCase()]?.[Number(card[3]) - 1];
+  }
+
+  function powerTotals(roll) {
+    return roll.dice.reduce((sum, die) => {
+      const face = remainingFace(die);
+      if (face) face.forEach((count, index) => { sum[index] += count; });
+      return sum;
+    }, [0, 0, 0]);
+  }
+
   function rollSummary(roll) {
     const strengths = roll.dice.map(remainingFace).filter(Boolean);
     if (!strengths.length) return roll.dice.map(die => names[die.kind] + ' ' + die.value).join('、');
@@ -46,7 +67,7 @@
       const potential = roll.dice.reduce((sum, die) => sum + (naturalFace(die)?.[1] ?? 0), 0);
       return potential + ' 潜力 · 减免 ' + potential + ' 凶险';
     }
-    return faceLabel(strengths.reduce((sum, face) => sum.map((value, index) => value + face[index]), [0, 0, 0]));
+    return faceLabel(powerTotals(roll));
   }
 
   function responseSource(room, kind) {
@@ -165,5 +186,5 @@
     }));
   }
 
-  return { faces, names, limits, modes, naturalFace, remainingFace, canReroll, canAttackNormally, canAdjustRoll, faceIndex, faceLabel, rollSummary, woundResults, criticalLabel, pipMarkup, faceMarkup, storyFaces, rollOwner, pendingPowerRoll, canSupplementPower, canUseBodyPart, responseSource, latestByHero, reactionGroups };
+  return { printedField, powerTotals, faces, names, limits, modes, naturalFace, remainingFace, canReroll, canAttackNormally, canAdjustRoll, faceIndex, faceLabel, rollSummary, woundResults, criticalLabel, pipMarkup, faceMarkup, storyFaces, rollOwner, pendingPowerRoll, canSupplementPower, canUseBodyPart, responseSource, latestByHero, reactionGroups };
 });

@@ -192,3 +192,17 @@ test("AI and body-part knockback use their own eligibility, and absolute is trig
   const absolute = move(hekaton, "absolute", 1, { trigger: "collision", absoluteException: true });
   assert.ok(absolute.pending || absolute.used === 1);
 });
+
+test("百手乱拳仅标注骇物发起的移动，机灵鬼只在泰坦越界时触发", () => {
+  const state = room(point(18.5, 7.5), [point(20, 7)]);
+  Object.assign(state.board, {apostle:"HEKATON", level:3});
+  for (const kind of ["push", "knockback"]) {
+    assert.match(forced.movementTrait(state.board,"apostle",kind), /百手乱拳/);
+    assert.equal(forced.movementTrait(state.board,0,kind),"");
+    const result = move(state,kind,1);
+    assert.deepEqual(result.deaths,[0]);
+    assert.match(result.events.at(-1).message,/机灵鬼/);
+  }
+  state.board.level = 1;
+  assert.deepEqual(move(state,"knockback",1).deaths,[]);
+});

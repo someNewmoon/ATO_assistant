@@ -63,8 +63,9 @@
   gap: 12px;
   background: var(--folio-sheet);
 }
-.loadout-folio .folio-assigned { grid-column: 1; grid-row: 2; background: var(--folio-inset); }
-.loadout-folio .folio-supply { grid-column: 2; grid-row: 1 / span 2; background: var(--folio-paper); }
+.loadout-folio .folio-current-kit { min-width:0; background:var(--folio-inset); }
+.loadout-folio .folio-assigned { border-top:1px solid var(--folio-edge); background: var(--folio-inset); }
+.loadout-folio .folio-supply { grid-column: 2; grid-row: 1; background: var(--folio-paper); }
 .loadout-folio .folio-title {
   margin: 0;
   padding-bottom: 8px;

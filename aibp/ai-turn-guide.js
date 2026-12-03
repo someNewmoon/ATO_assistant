@@ -63,7 +63,20 @@
       room.turn.aiTarget, route.centers, route.facing, route.crossedSeats, route.endSeats, route.stopReason]);
   }
 
-  const api = { bosses, steps, stepFor, isInsertedSignature, usesSignature, resolvesMovement, apostleRoutes, routeStamp };
+  function retaliationCount(room, tokens) {
+    const board = room.board, turn = room.turn;
+    if (board?.apostle !== 'HEKATON' || board.level < 2 || !turn || !room.projection?.signature
+        || room.projection.bpPending || turn.responseWindow || turn.bonusAttack || turn.aiSignatureId
+        || turn.actions?.hold || (turn.actions?.attack && turn.actions.attack.stage !== 'done')
+        || [board.titanMoves, board.abilityTitanMoves, board.forcedTitanMoves].some(moves => Object.keys(moves || {}).length)
+        || board.apostleMovement || turn.aiMovement?.pending
+        || (turn.phase === 'apostle' && (room.projection.aiPending || usesSignature(turn.aiGuide)))) return 0;
+    const count = (tokens || []).filter(t => t.criticalMass || t.chimeraCriticalMass)
+      .reduce((sum, t) => sum + Number(t.count || 0), 0);
+    return count >= 3 ? count : 0;
+  }
+
+  const api = { retaliationCount, bosses, steps, stepFor, isInsertedSignature, usesSignature, resolvesMovement, apostleRoutes, routeStamp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ATO_AI_TURN_GUIDE = api;
 })(globalThis);

@@ -32,13 +32,13 @@ export function createSquad(record, roster, language, cycle, gearName) {
   const gearNames = Object.fromEntries([...new Set([...Object.keys(arsenal), ...Object.values(loadouts).flatMap(kit => Object.keys(kit.gear))])]
     .filter(key => !key.startsWith('T:')).map(key => [key, gearName(key)]));
   return { phase: 'story', cycle, language,
-    battleNumber: 0, hostSeat: null, checks: [], campaignLoadouts: structuredClone(loadouts), stock: { arsenal, titans, loadouts, roster: rosterLabels }, gearNames };
+    battleNumber: 0, hostSeat: null, checks: [], campaignLoadouts: structuredClone(loadouts), stock: { arsenal, titans, loadouts, bossLoadouts: record.bossLoadouts || {}, roster: rosterLabels }, gearNames };
 }
 
 export function syncCampaignStock(room, fresh) {
   if (!fresh || room.squad.phase === 'battle') return false;
   const squad = room.squad;
-  const latest = fresh.stock.loadouts;
+  const latest = inventory.encounterLoadouts(fresh.stock, squad.prepBoss);
   const baseline = squad.campaignLoadouts;
   const merged = { ...latest };
   for (const { id } of room.heroes) {
@@ -59,7 +59,7 @@ export function syncCampaignStock(room, fresh) {
   for (const kit of Object.values(merged)) {
     for (const id of Object.keys(kit.gear || {})) names[id] ??= squad.gearNames[id] || id;
   }
-  const stock = { ...fresh.stock, loadouts: merged };
+  const stock = { ...fresh.stock, generalLoadouts: fresh.stock.loadouts, loadouts: merged };
   const changed = JSON.stringify(stock) !== JSON.stringify(squad.stock)
     || JSON.stringify(names) !== JSON.stringify(squad.gearNames)
     || JSON.stringify(latest) !== JSON.stringify(baseline);
@@ -70,6 +70,16 @@ export function syncCampaignStock(room, fresh) {
     Object.assign(squad, { stock, gearNames: names, campaignLoadouts: latest });
   }
   return changed;
+}
+
+export function selectPrepBoss(squad, boss) {
+  if ((squad.prepBoss || '') === boss) return;
+  const stock = squad.stock;
+  stock.generalLoadouts ||= { ...stock.loadouts };
+  stock.loadouts = inventory.encounterLoadouts({ ...stock, loadouts: stock.generalLoadouts }, boss);
+  squad.campaignLoadouts = structuredClone(stock.loadouts);
+  squad.prepBoss = boss;
+  delete squad.ready;
 }
 
 export function squadSkills(hero) {
@@ -102,7 +112,7 @@ export function squadView(room, actor) {
   const squad = room.squad;
   if (!squad) return null;
   const { phase, cycle, language, battleNumber, hostSeat, checks, story, stock, gearNames } = squad;
-  const result = { phase, cycle, language, battleNumber, hostSeat, checks, recap: squad.recap,
+  const result = { phase, cycle, language, prepBoss: squad.prepBoss || '', battleNumber, hostSeat, checks, recap: squad.recap,
     ...(actor.role === "host" && squad.voyage && { voyage: squad.voyage }), lastBattleRoll: latestBattleRoll(room) || squad.lastBattleRoll || null };
   if (actor.role === 'viewer' || actor.role === 'host') result.story = story;
   if (actor.role === 'host' && room.owner) {
@@ -110,6 +120,7 @@ export function squadView(room, actor) {
   }
   if (actor.role === 'host' || actor.role === 'player') {
     result.loadouts = room.heroes.map(hero => inventory.normalizeLoadout(stock.loadouts[hero.id]));
+    result.dedicatedKits = room.heroes.map(hero => Boolean(stock.bossLoadouts?.[squad.prepBoss]?.[hero.id]));
     result.titans = stock.titans;
     if (phase === 'prep') result.ready = room.heroes.map((hero, seat) =>
       Boolean(hero.player && squad.ready?.[seat] === kitSignature(stock.loadouts[hero.id])));
@@ -165,6 +176,8 @@ function refreshCombatKit(room, campaignStats) {
     }
     hero.storyStats = values;
     hero.stats = { ...values };
+    if (kit.storyModifiers) hero.storyModifiers = { ...kit.storyModifiers };
+    else delete hero.storyModifiers;
     delete hero.markers;
     delete hero.statusCards;
     delete hero.impaled;
@@ -185,6 +198,13 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   const host = actor.role === 'host';
   if (['squad-phase','squad-start','squad-loot','squad-story','squad-host-seat','squad-remove-player','squad-disband'].includes(body.type) && !host) fail('只有房主可以操作。', 403);
 
+  if (body.type === 'squad-prep-boss') {
+    if (!host) fail('只有房主可以选择备战骇物。', 403);
+    if (squad.phase !== 'prep' || squad.battleNumber !== body.battleNumber || !/^[A-Z][A-Z0-9_]{0,63}$/.test(body.boss || ''))
+      fail('请在当前备战中选择骇物。', 409);
+    selectPrepBoss(squad, body.boss);
+    return;
+  }
   if (body.type === 'squad-disband') {
     room.closed = true;
     room.publicLobby = false;
@@ -196,6 +216,7 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
       fail('请先完成上场战利品入账。', 409);
     }
     if (squad.phase !== body.phase) delete squad.ready;
+    if (body.phase === 'story') selectPrepBoss(squad, '');
     squad.phase = body.phase;
     return;
   }
@@ -240,6 +261,8 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   if (body.type === 'squad-start') {
     if (squad.phase !== 'prep' || body.battleNumber !== squad.battleNumber) fail('请先进入备战，或刷新小队状态。', 409);
     const board = setupRoomBoard(body.board, room.heroes.length);
+    if (squad.prepBoss && squad.prepBoss !== board.apostle) fail('备战目标已变化，请重新核对配装。', 409);
+    selectPrepBoss(squad, board.apostle);
     const missing = room.heroes.filter(hero => {
       const kit = squad.stock.loadouts[hero.id];
       return kit?.titanId && !squad.stock.titans.some(titan => titan.id === kit.titanId);
@@ -311,6 +334,7 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   if ((host ? squad.hostSeat : actor.seat) !== seat) fail('只能操作自己认领的英雄。', 403);
 
   if (body.type === 'squad-ready') {
+    if ((body.boss || '') !== (squad.prepBoss || '')) fail('备战目标已变化，请核对后重新确认。', 409);
     if (squad.phase !== 'prep') fail('请先进入备战。', 409);
     if (typeof body.ready !== 'boolean') fail('准备状态无效。');
     const kit = kitSignature(squad.stock.loadouts[hero.id]);
@@ -321,10 +345,11 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
   }
   if (body.type === 'squad-kit') {
     if (squad.phase === 'battle') fail('请在读剧情或备战时更改配装。', 409);
+    if ((body.boss || '') !== (squad.prepBoss || '')) fail('备战目标已变化，请重新核对配装。', 409);
     const { stock } = squad;
     const current = inventory.normalizeLoadout(stock.loadouts[hero.id]);
     const next = inventory.normalizeLoadout({
-      ...body.kit, player: current.player,
+      ...body.kit, player: current.player, ...(squad.prepBoss && { storyModifiers: current.storyModifiers }),
       ...Object.fromEntries(Object.keys(inventory.PATTERN_FIELDS).map(field => [
         field, body.kit?.titanId === current.titanId ? current[field] : undefined,
       ])),
@@ -343,6 +368,12 @@ export function applySquad(room, actor, body, randomInt, savedTrauma) {
         squad.stock = updated;
         if (squad.ready) delete squad.ready[seat];
       }
+      const saved = squad.stock.loadouts[hero.id] || next;
+      if (squad.prepBoss) {
+        const plans = squad.stock.bossLoadouts ||= {};
+        (plans[squad.prepBoss] ||= {})[hero.id] = { ...saved };
+        delete plans[squad.prepBoss][hero.id].storyModifiers;
+      } else if (squad.stock.generalLoadouts) squad.stock.generalLoadouts[hero.id] = saved;
     } catch (error) { fail(error.message, 409); }
     return;
   }

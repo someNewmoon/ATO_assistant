@@ -108,10 +108,15 @@
       + (squad.phase !== 'battle' ? button('visibility', room.publicLobby ? '关闭快速加入' : '开放快速加入', !room.publicLobby) : '')
       + (hasRecap ? anchor(battleURL('host'), '回到战后结算') : '')
       + (squad.phase === 'story' ? anchor(storyURL(), '打开故事书') + (squad.recap?.lootStatus === 'recording' ? '' : button('phase', '开启备战', 'prep')) : '')
-      + (prep ? anchor(api.link('/aibp/', id), '选择骇物并开战', ' data-open-prep data-squad-primary') + button('phase', '返回读剧情', 'story') : '')
+      + (prep ? anchor(api.link('/aibp/', id) + (squad.prepBoss ? '&apostle=' + encodeURIComponent(squad.prepBoss) : ''), '选择骇物并开战', ' data-open-prep data-squad-primary') + button('phase', '返回读剧情', 'story') : '')
       + anchor('/aibp/trauma', '创伤牌库', ' target="_blank" rel="noopener"')
       + (squad.phase === 'battle' ? anchor(battleURL(actor.role), '打开战斗主控台', ' data-squad-primary') : '')
       + button('disband', '解散小队') + '</div>'
+      + (prep ? '<label>备战骇物 <select data-prep-target><option value="" disabled' + (squad.prepBoss ? '' : ' selected') + '>选择本场骇物</option>'
+        + window.AIBP_BOSS_SEARCH.planGroups(squad.cycle, [squad.prepBoss]).map(group => '<optgroup label="循环 ' + group.cycle + '">'
+          + group.bosses.map(b => '<option value="' + e(b.id) + '"' + (b.id === squad.prepBoss ? ' selected' : '') + '>' + e(b.label) + '</option>').join('')
+          + '</optgroup>').join('')
+        + '</select></label>' : '')
       + (prep ? '<ul class="squad-ready-roster" data-ready-roster aria-label="参战席位准备状态"></ul>' : '')
       + (squad.phase === 'story' ? '<details data-story-input><summary>手动投屏段落</summary><form data-form="story" class="squad-form">'
         + '<label>标题 <input name="title" maxlength="240" placeholder="故事段落"></label>'
@@ -134,7 +139,7 @@
     }
     const focus = document.activeElement;
     return {
-      selected, slot: form.dataset.slot, search: form.querySelector('[data-kit-search]').value,
+      modifiers: kitDraft(form).storyModifiers || {}, selected, slot: form.dataset.slot, search: form.querySelector('[data-kit-search]').value,
       reviewScroll: form.dataset.reviewScroll, selectedOnly: form.elements.selectedOnly.checked, revealedGear: form.dataset.revealedGear || '',
       titanId: form.elements.titanId.value, panelId: form.elements.titanPanelId.value,
       focusName: form.contains(focus) ? focus.name : '',
@@ -151,6 +156,7 @@
       + '>' + e(inventory.titanLabel(titan)) + ' · 库存 ' + titan.count + (titan.crippled ? ' · 残废' : '') + '</option>').join('');
     const panels = inventory.DREAMWALKER_PANELS.map(panel => '<option value="' + e(panel.id) + '"'
       + (panel.id === panelId ? ' selected' : '') + '>' + e(panel.name) + '</option>').join('');
+    const bossName = window.AIBP_BOSS_SEARCH.entries.find(b => b.id === squad.prepBoss)?.label || squad.prepBoss;
     const equipment = squad.gear.filter(item => item.count > 0 || draft?.selected.has(item.id));
     const stocked = new Set(equipment.map(item => item.id));
     const missing = Object.entries(kit.gear).filter(([id]) => !stocked.has(id)).reduce((sum, [, count]) => sum + count, 0);
@@ -171,7 +177,7 @@
     const memories = hero.mnemos.map(item => '<figure data-prep-memory="' + e(item.id) + '"><img alt="" loading="lazy" hidden>'
       + '<figcaption>' + e(item.name) + '</figcaption></figure>').join('');
     return '<section class="squad-panel squad-player-kit"><header class="kit-identity">' + portrait(hero)
-      + '<div><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装') + '</h2><strong>' + e(hero.name) + '</strong></div></header><form data-form="kit" class="squad-form" data-slot="' + e(draft?.slot || '') + '" data-review-scroll="' + e(draft?.reviewScroll || '') + '" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
+      + '<div><h2>' + (squad.phase === 'prep' ? '我的备战' : '我的配装') + '</h2><strong>' + e(hero.name) + '</strong></div></header><p>' + (bossName ? e(bossName) + ' · ' + (squad.dedicatedKits?.[seat] ? '专属应对方案' : '沿用通用方案') : '通用方案') + '</p><form data-form="kit" class="squad-form" data-slot="' + e(draft?.slot || '') + '" data-review-scroll="' + e(draft?.reviewScroll || '') + '" data-revealed-gear="' + e(draft?.revealedGear || '') + '" data-scope="' + e(scope) + '" data-base="' + e(JSON.stringify(kit))
       + '">'
       + (squad.phase === 'prep' ? '<div class="squad-row"><button type="button" data-action="ready">确认已准备</button>'
         + '<span data-kit-ready-status role="status"></span></div>' : '')
@@ -180,6 +186,8 @@
       + '</div><div class="kit-stage"><div>' + slot('arm') + slot('armor') + '</div>'
       + '<figure><img data-prep-titan alt="" hidden><figcaption data-model-caption></figcaption></figure><div>' + slot('aid') + slot('attachment')
       + (equipment.some(item => !(item.category?.split('_')[0] in inventory.gearGroups)) ? slot('other') : '') + '</div></div></div>'
+      + '<details><summary>剧情永久属性标记</summary>' + Object.entries(inventory.modifierLabels).map(([key,label]) =>
+        '<label>' + label + '<input type="number" name="mod-' + key + '"' + (bossName ? ' readonly' : '') + ' min="-99" max="99" value="' + ((draft?.modifiers || kit.storyModifiers)?.[key] || 0) + '"></label>').join('') + '</details>'
       + (memories ? '<section><h3>旧忆</h3><div class="squad-reference-cards">' + memories + '</div></section>' : '')
       + '<section data-prep-patterns hidden><h3>样式卡牌</h3><div class="squad-reference-cards"></div></section>'
       + '</div><section class="kit-supply" id="kit-supply"><button type="button" data-kit-all hidden>全部装备</button><h3 tabindex="-1" data-kit-heading><b data-category-title>装备</b> <span class="squad-sub" data-equipped-count></span></h3>'
@@ -191,7 +199,7 @@
       + '<div class="squad-stock-warning" data-stock-warning hidden><p id="kitStockMessage" role="status"></p>'
       + '<button type="button" data-locate-stock aria-describedby="kitStockMessage">定位装备</button></div>'
       + '<div class="squad-kit-actions"><button type="button" data-jump-search>搜索装备</button>'
-      + '<button type="button" data-review-kit></button><button type="submit">保存配装</button>'
+      + '<button type="button" data-review-kit></button><button type="submit">' + (bossName ? '保存到' + e(bossName) + '应对方案' : '保存通用配装') + '</button>'
       + '</div></form></section>';
   }
 
@@ -202,7 +210,7 @@
         const count = check.closest('.squad-gear-card').querySelector('[data-gear-count]');
         return [check.name.slice(5), count.disabled ? 1 : Number(count.value)];
       }));
-    return inventory.normalizeLoadout({ titanId: fields.get('titanId'), titanPanelId: fields.get('titanPanelId'), gear });
+    return inventory.normalizeLoadout({ storyModifiers:Object.fromEntries(Object.keys(inventory.modifierLabels).map(key => [key, fields.get('mod-' + key)])), titanId: fields.get('titanId'), titanPanelId: fields.get('titanPanelId'), gear });
   }
 
   function updateReadyControls() {
@@ -218,7 +226,7 @@
     }
     const form = content.querySelector('[data-form="kit"]');
     if (!form || room.squad.phase !== 'prep') return;
-    const pick = ({ titanId, titanPanelId, gear }) => JSON.stringify([titanId, titanPanelId || '', gear]);
+    const pick = ({ titanId, titanPanelId, gear, storyModifiers }) => JSON.stringify([titanId, titanPanelId || '', gear, storyModifiers || {}]);
     form.querySelector('[type="submit"]').disabled = pending;
     const saved = JSON.parse(form.dataset.base);
     const modified = pick(kitDraft(form)) !== pick(saved);
@@ -339,8 +347,8 @@
     }
     const squad = room.squad, seat = ownSeat();
     phaseLabel.textContent = phases[squad.phase];
-    const kitScope = JSON.stringify([squad.phase, squad.battleNumber, actor.role, seat, room.heroes[seat]?.id, squad.loadouts[seat]]);
-    const key = JSON.stringify([kitScope, squad.hostSeat, room.title, room.publicLobby,
+    const kitScope = JSON.stringify([squad.phase, squad.prepBoss, squad.battleNumber, actor.role, seat, room.heroes[seat]?.id, squad.loadouts[seat]]);
+    const key = JSON.stringify([kitScope, squad.dedicatedKits, squad.hostSeat, room.title, room.publicLobby,
       room.heroes.map(hero => hero.player), squad.recap?.battleNumber, squad.recap?.lootStatus,
       squad.titans, squad.gear?.map(item => [item.id, item.name, item.count > 0, Boolean(item.holders?.length)])]);
     if (renderKey !== key) {
@@ -560,6 +568,11 @@
     if (event.target.matches('[data-gear-count]')) { updatePrepStock(); updateReadyControls(); }
   });
   content.addEventListener('change', event => {
+    if (event.target.matches('[data-prep-target]')) {
+      const boss = event.target.value;
+      void run(() => action('squad-prep-boss', { boss, battleNumber: room.squad.battleNumber }));
+      return;
+    }
     if (event.target.name === 'selectedOnly') {
       delete event.target.form.dataset.revealedGear;
       delete event.target.form.dataset.reviewScroll;
@@ -639,7 +652,7 @@
     const { action: name, value } = node.dataset;
     void run(async () => {
       if (name === 'ready') return action('squad-ready', {
-        seat: ownSeat(), ready: !room.squad.ready?.[ownSeat()], base: JSON.parse(node.form.dataset.base),
+        seat: ownSeat(), boss: room.squad.prepBoss || '', ready: !room.squad.ready?.[ownSeat()], base: JSON.parse(node.form.dataset.base),
       });
       if (name === 'stat') return action('squad-stat', { seat: ownSeat(), key: node.dataset.key, delta: Number(value) });
       if (name === 'reroll') return action('squad-reroll', { seat: ownSeat(), roll: value });
@@ -698,7 +711,7 @@
       }
       const seat = ownSeat();
       if (form.dataset.form === 'kit') {
-        await action('squad-kit', { seat, base: JSON.parse(form.dataset.base), kit: kitDraft(form) });
+        await action('squad-kit', { seat, boss: room.squad.prepBoss || '', base: JSON.parse(form.dataset.base), kit: kitDraft(form) });
         if (typeof BroadcastChannel === 'function') {
           const channel = new BroadcastChannel('ato-record-sync-v1');
           channel.postMessage({ section: 'record' });

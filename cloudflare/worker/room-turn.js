@@ -50,14 +50,14 @@ function validAiTarget(room, target) {
   return target === null || (Number.isInteger(target) && room.heroes[target] && room.heroes[target].condition !== 'dead');
 }
 
-function confirmInsertedSignature(room, action) {
+export function confirmInsertedSignature(room, action, retaliation = false) {
   const { turn } = room;
   const { value, target, signatureId } = action;
   const endStep = guide.stepFor(turn?.aiGuide);
   const apostleEnd = turn?.phase === 'apostle' && ['other', 'ready'].includes(endStep) && !room.projection?.aiPending;
   const fromAi = turn?.phase === 'apostle' && endStep === 'resolve' && room.projection?.aiPending
     && room.projection.ai?.src && action.sourceAi === room.projection.ai.src;
-  if (turn?.phase !== 'titans' && !fromAi && !apostleEnd && !(turn?.phase === 'apostle' && turn.aiSignatureId)) {
+  if (!retaliation && turn?.phase !== 'titans' && !fromAi && !apostleEnd && !(turn?.phase === 'apostle' && turn.aiSignatureId)) {
     throw new ApiError(409, '请在骇物轮末或泰坦回合结算招牌技。');
   }
   if (value === 'signature-begin' && !turn.aiSignatureId) {
@@ -75,7 +75,7 @@ function confirmInsertedSignature(room, action) {
       turn.signatureReturnStep = turn.aiGuide;
     }
     finishAiMovement(room);
-    if (apostleEnd) turn.signatureReturnStep = endStep;
+    if (apostleEnd || (retaliation && turn.phase === 'apostle')) turn.signatureReturnStep = endStep;
     turn.aiSignatureId = action.id;
     turn.aiGuide = 'signature-target';
     delete turn.aiTarget;

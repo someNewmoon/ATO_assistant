@@ -77,7 +77,26 @@
     .map((entry) => ({ ...entry, mode: SECRET_MODE_BY_ID[entry.id] }));
   const secretNames = new Set(secrets.flatMap((entry) => entry.aliases.map(normalize)));
 
+  const cycles = [
+      ["HEKATON", "LABYRINTHAUROS", "HERMESIAN_PURSUER", "ALPHA_TEMENOS"],
+      ["CHIMERA_METASTASIOS", "CYCLONUS", "THE_BURDEN", "THE_NIETZSCJEAN"],
+      ["HYPERTIME_ORACLE", "ICARIAN_HARPY", "SUN_DESCENDANT", "THE_BURDEN"],
+      ["MIDASCORE", "DEMIDJINN", "THE_BABELIAN_LUNACY", "DAHAKA", "HELIOS"],
+      ["DRAGON_OF_PHOBOS", "MEDUKETOS", "UR_FLEECE", "TITAN_X", "BLACKBEAK"],
+    ];
+  function planGroups(currentCycle, known = []) {
+    const reached = Number(/^c([1-5])$/i.exec(currentCycle)?.[1] || 1);
+    const seen = new Set();
+    return cycles.slice(0, reached).map((ids, index) => {
+      const members = index === 4 ? [...ids, "TITAN_X_GROUP"] : ids;
+      const bosses = members.filter(id => !seen.has(id) && (!SECRET_MODE_BY_ID[id] || known.includes(id)));
+      bosses.forEach(id => seen.add(id));
+      return { cycle: index + 1, bosses: bosses.map(id => entries.find(b => b.id === id)) };
+    });
+  }
+
   const api = {
+    cycles, planGroups,
     entries,
     normalize,
     renderLabel(element, id, suffix = "") {

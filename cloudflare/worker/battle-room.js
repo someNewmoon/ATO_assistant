@@ -11,7 +11,7 @@ import kratosTables from '../../aibp/kratos-tables.js';
 import gearRolls from '../../aibp/gear-roll-profiles.js';
 import { roomProjection } from './room-projection.js';
 import { discardRoomAi, prepareRoomDeck, revealRoomAi, revealRoomBp, roomDeckProjection, settleRoomBp } from './room-deck.js';
-import { applyTurn, attackInProgress, claimTurn, finishSpentTurn, rejectKnockdown, recordAbility, finishAiMovement, setTurnPhase, captureTurnUndo, canUndoTurn, undoTurn } from './room-turn.js';
+import { confirmInsertedSignature, applyTurn, attackInProgress, claimTurn, finishSpentTurn, rejectKnockdown, recordAbility, finishAiMovement, setTurnPhase, captureTurnUndo, canUndoTurn, undoTurn } from './room-turn.js';
 import { battleRecap, battleStats, countReaction, setRollWounds } from './room-recap.js';
 import battleConfig from '../../technology/battle-config.js';
 import techDictionary from '../../technology/tech_card_dictionary.min.json';
@@ -21,7 +21,7 @@ import { applyRoomBoard, priorityTarget, setupRoomBoard, titanAttackTarget } fro
 
 import { applyTrauma, clearRetainedTrauma, createTrauma, savedTraumaConfig, traumaView } from './room-trauma.js';
 import { changeStatusCard, setHeroCondition } from './room-status.js';
-import { applySquad, createSquad, syncCampaignStock, latestBattleRoll, roomGearCategory, squadSkills, squadStats, squadView } from './room-squad.js';
+import { selectPrepBoss, applySquad, createSquad, syncCampaignStock, latestBattleRoll, roomGearCategory, squadSkills, squadStats, squadView } from './room-squad.js';
 
 export const roomIdPattern = /^[a-f0-9]{32}$/;
 const secretPattern = /^[a-f0-9]{64}$/;
@@ -107,7 +107,7 @@ export async function createBattleRoom(env, campaign, payload, owner) {
   const titans = inventory.loadoutTitans(record);
   const heroes = selected.map(id => {
     const hero = available.find(entry => entry.id === id);
-    const kit = inventory.normalizeLoadout(Object.hasOwn(record.loadouts || {}, id) ? record.loadouts[id] : null);
+    const kit = inventory.normalizeLoadout(inventory.encounterLoadouts(record, tableBoss)[id]);
     const titan = inventory.loadoutTitan(titans.find(entry => String(entry.id) === inventory.titanIdFor(record, kit.titanId)), kit.titanPanelId);
     const mnemos = heroCatalog.mnemosCards(hero).map(card => ({
       id: card.card, name: card.zh, progress: card.progress, limit: card.limit, fated: Boolean(card.fated),
@@ -122,6 +122,7 @@ export async function createBattleRoom(env, campaign, payload, owner) {
         patternIds: inventory.loadoutPatterns(titan, kit, activeCycle(campaign)).map(pattern => pattern.id),
       } : null,
       gear: Object.entries(kit.gear).map(([id, count]) => ({ id, name: equipmentName(id), count, used: 0 })),
+      ...(kit.storyModifiers && { storyModifiers:kit.storyModifiers }),
       mnemos,
       stats: payload.squad === true ? squadStats() : squadStats(hero.triskelion),
       ...(payload.squad === true && { storyStats: squadStats(hero.triskelion) }),
@@ -178,7 +179,7 @@ const activityLabels = {
   'attack-declare': '宣告攻击', 'attack-check': '确认攻击命中结果', 'attack-first': '完成第一能力时段',
   'response-open': '开启响应窗口', 'response-use': '记录响应能力', 'response-close': '结束响应窗口',
   'turn-free': '记录自由行动', 'turn-hold': '调整回合收尾',
-  'attack-kratos': '放置克拉托斯标记', 'attack-clear': '清空克拉托斯池', 'attack-finish': '结束本次作战', 'turn-spend': '以行动结算能力',
+  'attack-weapon-move': '武器走位', 'attack-kratos': '放置克拉托斯标记', 'attack-clear': '清空克拉托斯池', 'attack-finish': '结束本次作战', 'turn-spend': '以行动结算能力',
   'turn-undo': '撤回上一步轮次行动', 'turn-phase': '切换轮次', 'turn-take': '开始英雄回合', 'turn-finish': '结束英雄回合',
   'board-move': '移动泰坦', 'board-undo-move': '撤回上一步', 'board-apostle-move': '移动骇物',
   'board-forced-effect': '结算非主动移动', 'board-ai-route': '执行推荐移动', 'board-ai-trample-confirm': '确认冲撞',
@@ -241,7 +242,7 @@ function recordBattleActivity(room, actor, body, previousProjection, resolution)
   if (body.type === 'gear' || body.type === 'gear-card') detail = hero?.gear.find(item => item.id === body.key)?.name;
   if (body.type === 'mnemos-card') detail = hero?.mnemos.find(item => item.id === body.key)?.name;
   if (body.type === 'stat') detail = ({ rage: '怒气', fate: '命运', danger: '凶险' }[body.key]) + (body.delta > 0 ? ' +1' : ' −1');
-  if (body.type === 'titan-marker') detail = titanMarkerNames[body.key] + (body.delta > 0 ? ' +1' : ' −1');
+  if (body.type === 'titan-marker') detail = (titanMarkerNames[body.key] || ((body.key.startsWith('temp-') ? '临时' : '本场') + inventory.modifierLabels[body.key.split('-')[1]])) + (body.delta > 0 ? ' +1' : ' −1');
   if (body.type === 'roll-wounds') detail = roomDice.woundResults[body.value];
   if (body.type === 'board-move' || body.type === 'board-apostle-move') {
     const { row, column } = body.point;
@@ -313,6 +314,8 @@ function attackActionPatch(room, body, previousRolls, previousDeckRevision) {
   if (type === 'attack-declare') {
     changes = { turn: room.turn, priorityTarget: priorityTarget(room), secondAbility: room.secondAbility ?? null };
     hero = { seat, fields: { stats: room.heroes[seat].stats } };
+  } else if (type === 'attack-weapon-move') {
+    changes = { turn:room.turn, board:room.board };
   } else if (['attack-check', 'attack-clear', 'attack-kratos'].includes(type)) {
     changes = { turn: room.turn };
     if (type === 'attack-kratos' && body.point) changes.board = room.board;
@@ -658,7 +661,7 @@ export class BattleRoom extends DurableObject {
           const kit = inventory.normalizeLoadout(preview.squad.stock.loadouts[heroId]);
           const base = latest.squad.campaignLoadouts ? latest.squad.campaignLoadouts[heroId] : body.base;
           const remote = await this.campaigns.getByName(latest.owner.account).fetch('https://campaign.internal/squad-kit', {
-            method: 'POST', body: JSON.stringify({ roomId: latest.id, profile: latest.owner.profile, heroId, base, kit }),
+            method: 'POST', body: JSON.stringify({ roomId: latest.id, profile: latest.owner.profile, heroId, base, kit, boss: latest.squad.prepBoss }),
           });
           if (!remote.ok) {
             const failure = await remote.json().catch(() => ({}));
@@ -818,6 +821,23 @@ export class BattleRoom extends DurableObject {
         'board-overlay', 'trauma-draw', 'trauma-resolve', 'status-card', 'argo-use', 'argo-undo'].includes(body.type)) {
         reject('请先结束当前响应窗口，再推进原步骤。', 409);
       }
+    }
+    if (body.type === 'hekaton-retaliation') {
+      if (actor.role !== 'host') reject('由房主决定是否结算以拳还拳。', 403);
+      const deck = room.battleDeck;
+      const count = aiGuide.retaliationCount(room, deck?.data.tokens);
+      if (!count || body.round !== room.round || body.phase !== room.turn.phase || body.deckRevision !== deck.revision
+          || !['resolve', 'defer'].includes(body.value)) reject('当前动作或标记已变化。', 409);
+      if (body.value === 'defer') {
+        room.turn.retaliationDeferred = deck.revision;
+        return;
+      }
+      confirmInsertedSignature(room, { id: body.id, value: 'signature-begin' }, true);
+      deck.data.tokens = deck.data.tokens.filter(t => !t.criticalMass && !t.chimeraCriticalMass);
+      deck.revision++;
+      deck.operation = body.id;
+      room.projection = roomDeckProjection(deck, room.projection);
+      return;
     }
     if (body.type === 'turn-undo') return undoTurn(room, actor, body);
     if (['turn-phase', 'turn-take', 'turn-finish', 'ai-guide'].includes(body.type)) return applyTurn(room, actor, body);
@@ -979,6 +999,7 @@ export class BattleRoom extends DurableObject {
         }
         room.squad.recap = { ...battleRecap(room, body.damage, randomInt), lootVersion: 2 };
         if (latestBattleRoll(room)) room.squad.lastBattleRoll = latestBattleRoll(room);
+        selectPrepBoss(room.squad, '');
         room.squad.phase = 'story';
       } else room.closed = true;
       clearRetainedTrauma(room.trauma, randomInt);
@@ -1066,9 +1087,10 @@ export class BattleRoom extends DurableObject {
         else hero.stats[body.key] = counter(hero.stats[body.key], body.delta, 30);
         break;
       case 'titan-marker': {
-        if (!Object.hasOwn(titanMarkerNames, body.key)) reject('未知泰坦标记。');
+        const signed = /^(battle|temp)-(precision|evasion|speed)$/.test(body.key);
+        if (!signed && !Object.hasOwn(titanMarkerNames, body.key)) reject('未知泰坦标记。');
         const current = hero.markers?.[body.key] ?? 0;
-        const next = counter(current, body.delta, 99);
+        const next = signed ? counter(current + 99, body.delta, 198) - 99 : counter(current, body.delta, 99);
         (hero.markers ||= {})[body.key] = next;
         break;
       }
@@ -1296,6 +1318,16 @@ export class BattleRoom extends DurableObject {
     if (type === 'attack-clear' && attack.stage === 'cleanup') {
       for (const key of poolKeys) room.pool[key] = 0;
       attack.stage = 'second';
+      return;
+    }
+    if (type === 'attack-weapon-move' && body.roll === attack.roll && attack.stage === 'second') {
+      const route = gearRolls.weaponMoveRoutes(room, seat, attack, terrain, los).find(path =>
+        path.at(-1).column === body.point?.column && path.at(-1).row === body.point?.row);
+      if (!route || route[0].column !== body.from?.column || route[0].row !== body.from?.row) reject('走位已结算或落点已变化。', 409);
+      attack.weaponMove = route.at(-1);
+      Object.assign(room.board.map.pieces.titans[seat], attack.weaponMove);
+      room.board.lastTitanMove = { id:body.id, seat, route };
+      room.board.layoutRevision++;
       return;
     }
     if (type === 'attack-kratos' && attack.stage === 'second' && attack.roll === body.roll) {

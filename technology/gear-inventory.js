@@ -356,6 +356,11 @@
     return list;
   }
 
+  const modifierLabels = { precision:'精准', evasion:'闪避', speed:'速度' };
+  function modifierValue(hero, key) {
+    return (hero?.storyModifiers?.[key] || 0) + (hero?.markers?.['battle-' + key] || 0)
+      + (hero?.markers?.['temp-' + key] || 0);
+  }
   function normalizeLoadout(value) {
     const gear = {};
     for (const [rawId, quantity] of Object.entries(value?.gear || {}).sort()) {
@@ -363,8 +368,14 @@
       const amount = count(quantity);
       if (id && !id.startsWith('T:') && amount) gear[id] = amount;
     }
+    const storyModifiers = {};
+    for (const key of Object.keys(modifierLabels)) {
+      const n = Number(value?.storyModifiers?.[key]);
+      if (Number.isInteger(n) && n) storyModifiers[key] = Math.max(-99, Math.min(99, n));
+    }
     const track = value?.titanId && traumaTrack(value.traumaTrack);
     return {
+      ...(Object.keys(storyModifiers).length && { storyModifiers }),
       player: String(value?.player || '').trim().slice(0, 60),
       titanId: String(value?.titanId || ''),
       ...(DREAMWALKER_PANELS.some(panel => panel.id === value?.titanPanelId) && { titanPanelId: value.titanPanelId }),
@@ -409,6 +420,26 @@
       }
     }
     return byGear;
+  }
+
+  function encounterLoadouts(record, boss) {
+    const kits = { ...record.loadouts };
+    if (boss) for (const [id, kit] of Object.entries(record.bossLoadouts?.[boss] || {})) {
+      kits[id] = normalizeLoadout({ ...kit, storyModifiers: record.loadouts?.[id]?.storyModifiers });
+    }
+    return kits;
+  }
+
+  function saveEncounterLoadout(record, heroes, heroId, boss, base, draft) {
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(boss)) throw new Error('请选择有效的备战骇物');
+    const loadouts = encounterLoadouts(record, boss);
+    const next = normalizeLoadout({ ...draft, storyModifiers: record.loadouts?.[heroId]?.storyModifiers });
+    const validated = saveLoadout({ ...record, loadouts }, heroes, heroId, base, next);
+    const kit = normalizeLoadout((validated?.loadouts || loadouts)[heroId]);
+    delete kit.storyModifiers;
+    const previous = record.bossLoadouts?.[boss] || {};
+    if (JSON.stringify(previous[heroId]) === JSON.stringify(kit)) return null;
+    return { ...record, bossLoadouts: { ...record.bossLoadouts, [boss]: { ...previous, [heroId]: kit } } };
   }
 
   function saveLoadout(record, heroes, heroId, base, draft, migration) {
@@ -467,7 +498,7 @@
   }
 
   return {
-    gearGroups, groupGear, gearCopyLimits, copyLimit, stockTotals, checkStockGrowth, ascensionEnabled, baseGearId, ascendedCycle, nextCycle, ascend, loadoutTemplates,
+    encounterLoadouts, saveEncounterLoadout, modifierLabels, modifierValue, gearGroups, groupGear, gearCopyLimits, copyLimit, stockTotals, checkStockGrowth, ascensionEnabled, baseGearId, ascendedCycle, nextCycle, ascend, loadoutTemplates,
     TITAN_NAMES_ZH, TITAN_TYPES, DREAMWALKER_PANELS, TRAUMA_DECKS, traumaTrack, defaultTraumaTrack, loadoutTraumaTrack,
     TITAN_PATTERNS, PATTERN_FIELDS, loadoutPatterns, titanPatternFields, traumaDeckLabel, traumaDrawTarget,
     dreamwalkerPanel, loadoutTitan, titanType, titanTypeFields, titanLabel, titanArtwork,

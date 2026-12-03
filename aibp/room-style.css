@@ -814,10 +814,10 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
   border:3px double #a1814a; box-shadow:0 .25rem .75rem #271b163b;
 }
 .room-response-panel .room-response-equipment {
-  width:100%; display:grid; grid-template-columns:3.6rem minmax(0,1fr); gap:.6rem;
+  width:100%; min-width:0; box-sizing:border-box; display:grid; align-items:start; grid-template-columns:3.6rem minmax(0,1fr); gap:.6rem;
   padding:.45rem 0; border-top:1px solid var(--room-border);
 }
-.room-response-equipment img { width:100%; height:auto; }
+.room-response-equipment > img { display:block; width:3.6rem; max-width:100%; height:auto; max-height:5.6rem; object-fit:contain; object-position:top left; }
 .room-response-equipment section { display:grid; align-content:start; gap:.25rem; }
 .room-response-equipment button { text-align:start; white-space:normal; }
 .room-response-equipment summary { cursor:pointer; font-size:.85em; }
@@ -829,3 +829,25 @@ body:has(.room-style-preview:not([hidden])) .title-actions .return-main-link { m
 .room-phase-kratos .room-kratos-option { background:#faedd5; color:#39291b; }
 .room-phase-kratos img { width:1.15em; height:1.15em; object-fit:contain; }
 .room-dock-attack-guide .room-attack-progress p { margin:.1rem 0; flex-basis:100%; }
+
+.room-power-totals { display:flex; flex-wrap:wrap; gap:.4rem; }
+.room-power-totals > span { display:inline-flex; align-items:center; gap:.3rem; padding:.18rem .55rem; border:1px solid #bb9f75; border-radius:.3rem; background:#f5ead6; color:#422e1a; }
+.room-power-totals i { font:700 1.1em/1 sans-serif; color:#97451b; }
+.room-power-totals span:nth-child(2) i { color:#286269; }
+.room-power-totals span:nth-child(3) i { color:#554c42; }
+.room-power-totals b { font-size:1.35em; font-variant-numeric:tabular-nums; }
+.room-bp-field { display:grid; gap:.2rem; padding:.45rem; border-left:3px solid #9a753c; background:#f3e8d4; color:#402f22; }
+.room-style-preview #room-dice > .room-personal-result:has(.room-power-card) { display:flex; flex-direction:column; gap:.55rem; }
+.room-personal-result:has(.room-power-card) > * { width:100%; min-width:0; box-sizing:border-box; }
+.room-personal-result .room-power-card { display:grid; grid-template-columns:minmax(3.6rem,5rem) minmax(0,1fr); column-gap:.75rem; align-items:start; padding:.6rem; }
+.room-power-card > h4 { grid-column:1/-1; }
+.room-personal-result .room-power-card > .battle-room-card-art { grid-column:1; grid-row:2 / span 4; width:100%; }
+.room-power-card > :not(h4):not(.battle-room-card-art) { grid-column:2; }
+.room-power-card .room-bp-helpers { margin-top:.45rem; }
+.room-bp-helpers summary { cursor:pointer; font-weight:600; }
+.room-bp-helpers > div { display:flex; flex-wrap:wrap; gap:.3rem; margin-top:.3rem; }
+.room-modifiers { margin:.5rem 0; }
+.room-modifiers table { border-collapse:collapse; }
+.room-modifiers :is(td,th) { padding:.22rem .36rem; text-align:center; }
+.room-modifiers th { font-size:.83em; }
+@media(max-width:480px) { .room-modifiers { overflow-x:auto; } .room-modifiers :is(td,th) { padding:.18rem; } }

@@ -1091,8 +1091,8 @@ button.gear-group-name:hover {
 <link rel="stylesheet" href="../assets/theme.css?v=20261001">
 <link rel="stylesheet" href="editorial.css?v=20261125-technology-tabs">
 <link rel="stylesheet" href="tech-tree.css?v=20261202-research-plates">
-<link rel="stylesheet" href="arsenal.css?v=20261202-inventory">
-<link rel="stylesheet" href="arsenal-loadout.css?v=20261202-compare">
+<link rel="stylesheet" href="arsenal.css?v=20261203-hero-diff">
+<link rel="stylesheet" href="arsenal-loadout.css?v=20261203-plan-compare">
 <link rel="stylesheet" href="../assets/titan-fitting.css?v=4">
 <link rel="stylesheet" href="../hero/battle-roster.css">
 <link rel="stylesheet" href="../assets/card-art.css?v=20261017-corners1">
@@ -1181,9 +1181,10 @@ button.gear-group-name:hover {
   <script src="structure-tech-rules.js?v=20261118-moon-resource-types1"></script>
   <script src="structure-tech-client.js?v=20261125-cooldown"></script>
 <script src="../hero/hero-catalog.js?v=20261117-battle-polish"></script>
-<script src="gear-inventory.js?v=20261120-copy-limits"></script>
+<script src="../aibp/boss-search.js?v=20261203-team-plan"></script>
+<script src="gear-inventory.js?v=20261203-boss-kits"></script>
 <script src="../aibp/kratos-tables.js?v=20261127-titan-fitting"></script>
-<script src="../aibp/gear-roll-profiles.js?v=20261127-fitting"></script>
+<script src="../aibp/gear-roll-profiles.js?v=20261203-boss-kits"></script>
 <script src="../assets/titan-fitting.js?v=4"></script>
 <script src="loadout-image.js?v=20261124"></script>
 <script>
@@ -1597,6 +1598,7 @@ function recordStateFromCampaign(campaign) {
   const dashboard = campaign?.sections?.dashboard;
   const userId = campaignTechLoaded ? activeAccountId : (dashboard?.activeProfileId || 'default');
   const recordSection = campaign?.sections?.record;
+  teamPlanCycle = dashboard?.profiles?.[userId]?.activeCycleId || 'c1';
   const userState = recordSection?.users?.[userId] || (recordSection?.users ? null : recordSection);
   const state = isPlainObject(userState) ? JSON.parse(JSON.stringify(userState)) : {};
   state.resources = normalizeCraftRecordResources(state.resources);
@@ -2242,16 +2244,23 @@ function loadoutTitanLabel(titan) {
   return window.ATO_GEAR_INVENTORY.titanLabel(titan);
 }
 
-function arsenalLoadoutModels() {
+let teamPlanBoss = '';
+let teamPlanCycle = 'c1';
+
+function teamPlanGroups() {
+  return window.AIBP_BOSS_SEARCH.planGroups(teamPlanCycle, Object.keys(gearRecordState?.bossLoadouts || {}));
+}
+
+function arsenalLoadoutModels(boss = teamPlanBoss) {
   const inventory = window.ATO_GEAR_INVENTORY;
   const heroes = window.ATO_HERO_CATALOG;
   const titans = inventory.loadoutTitans(gearRecordState);
-  const stock = inventory.normalize(gearRecordState.arsenal);
+  const team = inventory.encounterLoadouts(gearRecordState, boss);
   return gearRecordHeroes.map(hero => {
-    const kit = inventory.normalizeLoadout(gearRecordState.loadouts?.[hero.id]);
+    const kit = inventory.normalizeLoadout(team[hero.id]);
     const titanId = inventory.titanIdFor(gearRecordState, kit.titanId);
     const titan = inventory.loadoutTitan(titans.find(entry => String(entry.id) === titanId), kit.titanPanelId);
-    const gear = Object.entries(kit.gear).filter(([id]) => stock[id]?.quantity > 0).map(([id, quantity]) => ({
+    const gear = Object.entries(kit.gear).map(([id, quantity]) => ({
       id, quantity, name: getGearName(id), art: gearImageSrc(id), part: gearPart(id).key,
     }));
     const groups = inventory.groupGear(gear, card => card.part);
@@ -2260,6 +2269,7 @@ function arsenalLoadoutModels() {
     const titanLabel = titan ? loadoutTitanLabel(titan) : kit.titanId ? '原泰坦已不在列表' : '未选择泰坦';
     return {
       hero, name: heroes.heroDisplayName(hero), avatar: portrait ? '../hero/assets/' + portrait : '',
+      titanId, panelId: titan?.panelId, traumaTrack: inventory.loadoutTraumaTrack(titan, kit),
       titan: titanArt ? { art: '../' + titanArt.path, name: titanLabel, label: titanArt.label } : null, titanLabel,
       patterns: inventory.loadoutPatterns(titan, kit, gearRecordState.cycle).map(pattern => ({
         name: pattern.name, art: '../' + pattern.art,
@@ -2270,38 +2280,114 @@ function arsenalLoadoutModels() {
   });
 }
 
+function planOptions(groups, selected, exclude) {
+  function option(id, label) {
+    const deck = ({ BLACKBEAK: 'HERMESIAN_PURSUER', TITAN_X_GROUP: 'TITAN_X' })[id] || id;
+    const icon = !id ? '/assets/argo-bronze/engraved-ship.svg'
+      : id === 'HELIOS' ? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ctext x='20' y='30' text-anchor='middle' font-size='30' fill='%23906021'%3E%E2%98%80%3C/text%3E%3C/svg%3E" : `/aibp/ps/${deck}/${deck}_AI_I_BACK.jpg`;
+    const emblem = icon ? `style="--plan-art:url(&quot;${esc(icon)}&quot;)"` : '';
+    return `<option value="${esc(id)}" ${selected === id ? 'selected' : ''} ${emblem}>
+      <span class="plan-emblem" aria-hidden="true"></span>${esc(label)}</option>`;
+  }
+  return (exclude === '' ? '' : option('', '通用方案')) + groups.map(({cycle, bosses}) => {
+    const options = bosses.filter(b => b.id !== exclude).map(b => option(b.id, b.label)).join('');
+    return options ? `<optgroup label="循环 ${cycle}">${options}</optgroup>` : '';
+  }).join('');
+}
+
+function compareTeamPlans(left, right, leftName, rightName) {
+  const portrait = src => src ? `<img loading="lazy" src="${esc(src)}" alt="">` : '';
+  function tile(art, name, note) {
+    return `<li>${portrait(art)}<div><strong>${esc(name)}</strong><small>${esc(note)}</small></div></li>`;
+  }
+  function differences(kit, other) {
+    const items = [];
+    if (kit.titanId !== other.titanId || kit.panelId !== other.panelId) {
+      items.push(tile(kit.titan?.art, kit.titanLabel, '泰坦与面板'));
+    }
+    for (const card of kit.patterns) {
+      if (!other.patterns.some(match => match.name === card.name)) items.push(tile(card.art, card.name, '专属样式'));
+    }
+    const quantities = new Map(other.gear.map(card => [card.id, card.quantity]));
+    for (const card of kit.gear) {
+      const count = quantities.get(card.id) || 0;
+      if (card.quantity === count) continue;
+      const delta = card.quantity - count;
+      const note = count ? `比另一方案${delta > 0 ? '多' : '少'} ${Math.abs(delta)} 件` : '仅此方案装备';
+      items.push(tile(card.art, card.name, `×${card.quantity} · ${note}`));
+    }
+    for (let i = 0; i < 9; i++) {
+      const deck = kit.traumaTrack?.[i];
+      if (deck !== other.traumaTrack?.[i]) {
+        items.push(tile('', '凶险 ' + (i + 1), window.ATO_GEAR_INVENTORY.traumaDeckLabel(deck)));
+      }
+    }
+    return items;
+  }
+  function side(title, items) {
+    return `<section class="plan-diff-side"><h4>${esc(title)}</h4>${items.length
+      ? `<ul>${items.join('')}</ul>` : '<p>此侧没有差异项</p>'}</section>`;
+  }
+  return left.map((kit, i) => {
+    const other = right[i];
+    const a = differences(kit, other), b = differences(other, kit);
+    const changed = a.length || b.length;
+    return `<article class="plan-diff-hero"><header>${portrait(kit.avatar)}<h3>${esc(kit.name)}</h3>
+      ${changed ? '' : '<small>配装相同</small>'}</header>${changed
+        ? `<div class="plan-diff-sides">${side(leftName, a)}${side(rightName, b)}</div>` : ''}</article>`;
+  }).join('') || '<p>尚无英雄可对比。</p>';
+}
+
 function arsenalLoadoutsHtml(kits, disabled) {
+  const groups = teamPlanGroups();
+  const inventory = window.ATO_GEAR_INVENTORY;
+  const stock = inventory.normalize(gearRecordState.arsenal);
+  const holders = inventory.gearReservations({ loadouts: inventory.encounterLoadouts(gearRecordState, teamPlanBoss) },
+    kits.map(({hero, name}) => ({id: hero.id, name})));
+  const conflicts = [];
+  for (const [id, owners] of holders) {
+    const required = owners.reduce((sum, hero) => sum + hero.count, 0);
+    const available = stock[id]?.quantity || 0;
+    if (required > available) conflicts.push(`${esc(getGearName(id))} · 需要 ${required} / 库存 ${available} · ${owners.map(h => esc(h.name) + ' ×' + h.count).join('、')}`);
+  }
   const cards = kits.map(kit => {
     const { hero, name, avatar, titan, titanLabel, patterns, gear } = kit;
     const equipment = gear.map(card => `<figure>${card.art ? `<button type="button" class="arsenal-kit-art" data-preview-gear="${esc(card.id)}" aria-label="${esc('放大' + card.name)}"><img src="${esc(card.art)}" loading="lazy" alt=""></button>` : ''}
       <figcaption>${esc(card.name)} <b>×${card.quantity}</b></figcaption></figure>`).join('');
     return `<article class="arsenal-loadout-card">
-      <header class="arsenal-player-identity">${avatar ? `<img src="${esc(avatar)}" alt="">` : ''}<div><h3>${esc(name)}</h3><small>${esc(titanLabel)}</small></div></header>
+      <header class="arsenal-player-identity">${avatar ? `<img src="${esc(avatar)}" alt="">` : ''}<div><h3>${esc(name)}</h3><small>${esc(titanLabel)}${teamPlanBoss ? (gearRecordState.bossLoadouts?.[teamPlanBoss]?.[hero.id] ? ' · 专属配装' : ' · 沿用通用配装') : ''}</small></div></header>
       ${titan ? `<a class="arsenal-player-titan" href="${esc(titan.art)}" target="_blank" rel="noopener"><img alt="${esc(titan.label)}" loading="lazy" src="${esc(titan.art)}"></a>` : ''}
       ${patterns.length ? `<div class="arsenal-item-meta">样式卡牌 · ${esc(patterns.map(card => card.name).join('、'))}</div>` : ''}
       <div class="arsenal-loadout-equipment"><h4>装备 <span>${gear.reduce((sum, card) => sum + card.quantity, 0)} 件</span></h4>
         <div class="arsenal-assigned-cards">${equipment || '未分配装备'}</div></div>
       ${window.ATO_HERO_CATALOG.mnemosHtml(hero)}
       <footer class="arsenal-loadout-footer">
+
         <button type="button" class="tool-btn" data-edit-loadout="${esc(hero.id)}" aria-label="${esc(`编辑${name}的配装`)}" ${disabled ? 'disabled' : ''}>编辑配装</button>
         <button type="button" class="tool-btn arsenal-export-button" data-export-loadout="${esc(hero.id)}" aria-label="${esc(`导出${name}的配装图片`)}" ${disabled ? 'disabled' : ''}>导出图片</button>
       </footer>
     </article>`;
   });
   return `<section class="arsenal-loadouts" aria-labelledby="arsenalLoadoutsTitle">
-    <header class="arsenal-loadout-heading"><h2 id="arsenalLoadoutsTitle">英雄配装</h2>
+    <header class="arsenal-loadout-heading"><h2 id="arsenalLoadoutsTitle"><img src="/assets/argo-bronze/engraved-ship.svg" alt="">队伍配装</h2>
+      <label>全队方案 <select data-plan-target>${planOptions(groups, teamPlanBoss)}</select></label>
+      <button type="button" class="tool-btn" data-compare-plans aria-expanded="false" aria-controls="arsenalComparePlans">对比方案</button>
       ${kits.length > 1 ? `<button type="button" class="tool-btn arsenal-export-button" data-export-all-loadouts ${disabled ? 'disabled' : ''}>导出全队图片</button>` : ''}
     </header>
+    <section id="arsenalComparePlans" hidden><label>对照方案 <select data-plan-other>${planOptions(groups, '', teamPlanBoss)}</select></label><div data-plan-diff aria-live="polite"></div></section>
+    ${kits.length ? (conflicts.length ? `<div role="status"><strong>全队库存不足</strong><ul>${conflicts.map(line => '<li>' + line + '</li>').join('')}</ul></div>` : '<small>全队装备库存充足</small>') : ''}
     <p class="arsenal-export-status" role="status" data-loadout-export-status></p>
     ${cards.length ? `<div class="arsenal-loadout-grid">${cards.join('')}</div>` : '<p>请先到<a href="../hero/">英雄页</a>添加英雄，再回来配装。</p>'}
   </section>`;
 }
 
-function editArsenalLoadout(heroId, catalog) {
+function editArsenalLoadout(heroId, catalog, boss = '') {
   const inventory = window.ATO_GEAR_INVENTORY;
   const heroes = window.ATO_HERO_CATALOG;
   const hero = gearRecordHeroes.find(entry => entry.id === heroId);
-  const record = gearRecordState;
+  const original = gearRecordState;
+  const overwriteGroups = teamPlanGroups().map(group => ({ ...group, bosses: group.bosses.filter(b => original?.bossLoadouts?.[b.id]?.[heroId]) })).filter(group => group.bosses.length);
+  const record = original && { ...original, loadouts: inventory.encounterLoadouts(original, boss) };
   if (!hero || !record) return;
   const profileId = activeAccountId;
   const accountId = campaignSession.accountId;
@@ -2330,13 +2416,13 @@ function editArsenalLoadout(heroId, catalog) {
     ${portrait ? `<img src="../hero/assets/${esc(portrait)}" alt="">` : ''}
     <div class="folio-heading">
       <span class="folio-kicker">军械库 / 英雄配装</span>
-      <h2 id="arsenalEditLoadoutTitle">${esc(heroes.heroDisplayName(hero))}的配装</h2>
+      <h2 id="arsenalEditLoadoutTitle">${esc(heroes.heroDisplayName(hero))}的配装 · ${esc(window.AIBP_BOSS_SEARCH.entries.find(b => b.id === boss)?.label || '通用方案')}</h2>
     </div>
     <div class="folio-counter" role="status">已分配 <strong data-loadout-total>0</strong> 件</div>
   </header>
     <form>
       <fieldset aria-label="英雄配装">
-        <div class="folio-columns">
+        <div class="folio-columns"><div class="folio-current-kit">
           <section class="folio-panel folio-titan">
             <h3 class="folio-title">泰坦与面板</h3>
         ${legacy?.length ? `<label>沿用旧配装<select name="legacy" aria-label="沿用旧配装"><option value="">新配装</option>${legacy.map(([id, loadout]) => `<option value="${id}">${esc(loadout.player || `席位 ${id}`)}</option>`).join('')}</select></label>` : ''}
@@ -2344,6 +2430,9 @@ function editArsenalLoadout(heroId, catalog) {
         <label data-titan-panel-field hidden>梦行者面板
           <select name="titanPanel" aria-label="梦行者面板"></select>
         </label>
+        <details><summary>剧情永久属性标记</summary>
+          ${Object.entries(inventory.modifierLabels).map(([key,name]) => `<label>${name}<input type="number" data-story-mod="${key}" ${boss ? 'readonly' : ''} min="-99" max="99" value="${draft.storyModifiers?.[key] || 0}"></label>`).join('')}
+        </details>
         <details data-loadout-trauma hidden open>
           <summary>样式卡牌与创伤表</summary>
           <button type="button" class="tool-btn" data-manage-titan>去泰坦管理调整样式或面板</button>
@@ -2356,7 +2445,7 @@ function editArsenalLoadout(heroId, catalog) {
         ${templates.length ? `<label>导入配装模板<select name="template"><option value="">选择模板</option>${templates.map(item => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</select></label><small>模板仅填入当前草稿，保存时检查库存；不会覆盖原模板。</small>` : ''}
             <div data-loadout-fitting></div>
           </section>
-          <section class="folio-panel folio-supply">
+          </div><section class="folio-panel folio-supply">
             <h3 class="folio-title">装备库存</h3>
             <label>搜索库存<input name="query" type="search" placeholder="装备名称、别名或编号"></label>
             <div class="folio-filters">
@@ -2369,6 +2458,7 @@ function editArsenalLoadout(heroId, catalog) {
             <div data-loadout-choices></div>
           </section>
         </div>
+        ${!boss && overwriteGroups.length ? `<details><summary>同时覆盖已有应对方案</summary>${overwriteGroups.map(g => `<fieldset><legend>循环 ${g.cycle}</legend>${g.bosses.map(b => `<label><input type="checkbox" name="overwriteBoss" value="${esc(b.id)}"> ${esc(b.label)}</label>`).join('')}</fieldset>`).join('')}</details>` : ''}
         <div class="arsenal-loadout-actions">
           <p class="arsenal-message" role="status"></p>
           <button type="button" class="tool-btn" data-close-loadout>取消</button>
@@ -2382,6 +2472,10 @@ function editArsenalLoadout(heroId, catalog) {
       </fieldset>
     </form>`;
   const form = dialog.querySelector('form');
+  form.addEventListener('input', event => {
+    const key = event.target.dataset.storyMod;
+    if (key) (draft.storyModifiers ||= {})[key] = event.target.valueAsNumber;
+  });
   const fields = dialog.querySelector('fieldset');
   const fittingMount = dialog.querySelector('[data-loadout-fitting]');
   const fitting = window.ATO_TITAN_FITTING;
@@ -2698,9 +2792,19 @@ function editArsenalLoadout(heroId, catalog) {
     fields.disabled = true;
     message.textContent = '正在保存配装…';
     try {
-      const saved = await mutateCampaignRecordState((latest, latestHeroes) => (
-        inventory.saveLoadout(latest, latestHeroes, heroId, base, draft, migration)
-      ));
+      const targets = [...form.querySelectorAll('[name="overwriteBoss"]:checked')].map(input => input.value);
+      const saved = await mutateCampaignRecordState((latest, latestHeroes) => {
+        if (boss) return inventory.saveEncounterLoadout(latest, latestHeroes, heroId, boss, base, draft);
+        let updated = inventory.saveLoadout(latest, latestHeroes, heroId, base, draft, migration);
+        for (const id of targets) {
+          if (JSON.stringify(latest.bossLoadouts?.[id]?.[heroId]) !== JSON.stringify(original.bossLoadouts?.[id]?.[heroId]))
+            throw new Error('应对方案已在另一页面修改，请重新打开后核对。');
+          const record = updated || latest;
+          updated = inventory.saveEncounterLoadout(record, latestHeroes, heroId, id,
+            inventory.encounterLoadouts(record, id)[heroId], draft) || updated;
+        }
+        return updated;
+      });
       if (!saved) await loadGearRecordState();
       arsenalMessage = `${heroes.heroDisplayName(hero)}的配装已保存。`;
       arsenalMessageError = false;
@@ -2889,6 +2993,7 @@ let requestedLoadoutTabApplied = false;
 function renderLoadoutPage() {
   mainView.classList.remove('tech-tree-view');
   requestGearRecordState();
+  if (gearRecordState && !teamPlanGroups().some(g => g.bosses.some(b => b.id === teamPlanBoss))) teamPlanBoss = '';
   const catalog = arsenalCatalog();
   const loadouts = gearRecordState ? arsenalLoadoutModels() : [];
   const unavailable = gearMutationInFlight || Boolean(gearRecordError);
@@ -2898,13 +3003,39 @@ function renderLoadoutPage() {
     : gearRecordState ? '' : '<div class="gear-empty" role="status">正在读取配装…</div>';
   mainView.innerHTML = `<div class="gear-page arsenal-page">${arsenalMessageHtml()}${status}${gearRecordState ? arsenalLoadoutsHtml(loadouts, unavailable) : ''}</div>`;
   mainView.querySelector('[data-loadout-retry]')?.addEventListener('click', () => void loadGearRecordState());
+  const compare = mainView.querySelector('[data-compare-plans]');
+  const other = mainView.querySelector('[data-plan-other]');
+  const comparison = mainView.querySelector('#arsenalComparePlans');
+  function syncPlanEmblem(select) {
+    if (!select?.selectedOptions.length) return;
+    const option = select.selectedOptions[0];
+    select.style.setProperty('--plan-art', option.style.getPropertyValue('--plan-art') || 'none');
+    select.classList.toggle('plan-general', !option.value);
+  }
+  mainView.querySelectorAll('[data-plan-target], [data-plan-other]').forEach(syncPlanEmblem);
+  function showComparison() {
+    syncPlanEmblem(other);
+    const original = mainView.querySelector('[data-plan-target]').selectedOptions[0].text;
+    mainView.querySelector('[data-plan-diff]').innerHTML = compareTeamPlans(loadouts, arsenalLoadoutModels(other.value), original, other.selectedOptions[0].text);
+  }
+  compare?.addEventListener('click', () => {
+    comparison.hidden = !comparison.hidden;
+    compare.setAttribute('aria-expanded', String(!comparison.hidden));
+    if (!comparison.hidden) { showComparison(); other.focus(); }
+  });
+  other?.addEventListener('change', showComparison);
+  mainView.querySelector('[data-plan-target]')?.addEventListener('change', event => {
+    teamPlanBoss = event.target.value;
+    renderLoadoutPage();
+    mainView.querySelector('[data-plan-target]').focus();
+  });
   mainView.querySelectorAll('[data-edit-loadout]').forEach(button => {
-    button.addEventListener('click', () => editArsenalLoadout(button.dataset.editLoadout, catalog));
+    button.addEventListener('click', () => editArsenalLoadout(button.dataset.editLoadout, catalog, teamPlanBoss));
   });
   if (requestedFittingHero && !unavailable && gearRecordState) {
     const requested = requestedFittingHero;
     requestedFittingHero = null;
-    if (loadouts.some(kit => kit.hero.id === requested)) editArsenalLoadout(requested, catalog);
+    if (loadouts.some(kit => kit.hero.id === requested)) editArsenalLoadout(requested, catalog, teamPlanBoss);
   }
   mainView.querySelectorAll('.arsenal-loadout-card [data-preview-gear]').forEach(button => {
     const id = button.dataset.previewGear;

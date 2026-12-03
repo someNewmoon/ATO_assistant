@@ -36,6 +36,7 @@ function publicTokens(tokens) {
     return [{ file, count: quantity, ...(custom && { text: custom }), ...(label && { label }),
       ...((token.perHit === true || token.autoLevelBonus === 'danger') && { perHit: true }),
       ...(token.demidjinnWishArmor === true && { demidjinnWishArmor: true }),
+      ...((token.criticalMass === true || token.chimeraCriticalMass === true) && { criticalMass: true }),
       ...(token.midascorePain === true && { midascorePain: true }),
       ...(counter && { c45PanelCounter: counter }) }];
   });

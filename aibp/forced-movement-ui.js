@@ -35,7 +35,8 @@
   }
 
   function logDetail(room, move) {
-    return '<div class="room-forced-paths">' + pathMarkup(room, move, "source", move.source)
+    const trait = rules.movementTrait(room.board, move.source, move.kind);
+    return (trait ? '<p><strong>' + trait + '</strong></p>' : '') + '<div class="room-forced-paths">' + pathMarkup(room, move, "source", move.source)
       + pathMarkup(room, move, "target", move.target) + '</div>' + eventList(room, move);
   }
 
@@ -132,6 +133,10 @@
         ...(withRange && { attackRange: fields.attackType.value === "zone" ? "zone" : fields.attackType.value === "ranged" ? fields.attackRange.valueAsNumber : 1,
           attackMin: fields.attackType.value === "ranged" ? fields.attackMin.valueAsNumber : 1 }),
       };
+      const trait = rules.movementTrait(room.board, effect.source, kind);
+      if (trait) help.textContent = trait + " · 请填写修正后的有效格数。" + help.textContent;
+      if (room.board.apostle === "HEKATON" && room.board.level >= 2 && effect.target !== "apostle")
+        help.textContent += "机灵鬼 · 泰坦越出版图边缘时死亡。";
       const nextStamp = rules.stamp(room, effect);
       if (nextStamp !== boardStamp) choices = [];
       boardStamp = nextStamp;

@@ -24,6 +24,7 @@ function control() {
 function editorHarness({ single = false, popup = true } = {}) {
   const manage = control(), stay = control(), prompt = { hidden: true }, form = control();
   const state = { saved: [], navigation: [], tabOpens: 0, errors: [] };
+  form.querySelectorAll = () => [];
   const fields = { disabled: false }, message = { textContent: '' };
   const draft = { gear: {} };
   const window = { location: { href: fittingUrl } };
@@ -37,7 +38,7 @@ function editorHarness({ single = false, popup = true } = {}) {
     moduleFromUrl: () => 'record', currentModule: 'technology', channel: {}, isSingleWindowMode: () => single,
     hasOpenModule: () => false, openModuleTab: () => { state.tabOpens += 1; return popup; },
     focusOrNavigate: url => { state.navigation.push(url); },
-    draft, initialDraft: JSON.stringify(draft), migration: undefined, base: { gear: {} }, inventory: {
+    boss: '', draft, initialDraft: JSON.stringify(draft), migration: undefined, base: { gear: {} }, inventory: {
       normalizeLoadout: value => value,
       saveLoadout(latest, heroes, heroId, base, value) {
         if (state.errors.length) throw Error(state.errors.shift());
@@ -112,4 +113,28 @@ test('clean native navigation, unchanged gear confirmed for legacy migration, an
   await h.save(false);
   assert.equal(h.state.saved.length, 1);
   assert.deepEqual(h.state.navigation, [recordUrl]);
+});
+
+test('通用方案仅覆盖勾选的骇物，覆盖冲突时整次保存保持原状', async () => {
+  const inventory = require('../technology/gear-inventory.js');
+  const roster = [{id:'hero-a'}];
+  const base = inventory.normalizeLoadout({ gear:{} });
+  const initial = {arsenal:{AJ0163:{quantity:1}},loadouts:{'hero-a':base},
+    bossLoadouts:{HEKATON:{'hero-a':base},CYCLONUS:{'hero-a':base}}};
+  const h = editorHarness();
+  let saved = structuredClone(initial);
+  Object.assign(h.context, { inventory, original:structuredClone(initial), base,
+    mutateCampaignRecordState:async fn => { const next = fn(saved,roster); if (next) saved = next; return next; } });
+  h.context.form.querySelectorAll = () => [{value:'HEKATON'}];
+  h.context.titan.value = '';
+  h.draft.gear = {AJ0163:1};
+  saved.bossLoadouts.HEKATON['hero-a'] = {...base,player:'other'};
+  await h.save(false);
+  assert.match(h.context.message.textContent,/另一页面/);
+  assert.deepEqual(saved.loadouts['hero-a'].gear,{});
+  saved.bossLoadouts.HEKATON['hero-a'] = base;
+  await h.save(false);
+  assert.deepEqual(saved.loadouts['hero-a'].gear,{AJ0163:1});
+  assert.deepEqual(saved.bossLoadouts.HEKATON['hero-a'].gear,{AJ0163:1});
+  assert.deepEqual(saved.bossLoadouts.CYCLONUS['hero-a'].gear,{});
 });

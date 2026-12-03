@@ -126,6 +126,18 @@
       const legal = range && control?.weaponTarget(seat, range);
       const position = legal ? '距骇物 ' + legal.distance + ' 格 · ' + (legal.inRange ? '射程内' : '射程外')
         + ' · ' + (legal.visible ? '有视线' : '视线受阻') : '';
+      const exhausted = room.heroes[seat].gear.flatMap(item => {
+        const slot = window.ATO_ROOM_CARD_STATE.findGearSlot(item, 'exhausted');
+        return slot < 0 ? [] : [{id:item.id, name:item.name, slot}];
+      });
+      const costs = activeMove || activeAttack() || turn.aiSignatureId ? [] :
+        [!turn.actions?.movementUsed && ['movement','移动'], !attack && ['attack','作战']].filter(Boolean);
+      const ready = costs.length && exhausted.length ? '<details class="room-ready-item"><summary>回正物品</summary>'
+        + '<label>物品 <select data-ready-item>' + exhausted.map(item => '<option value="' + escape(item.id)
+          + '" data-slot="' + item.slot + '">' + escape(item.name) + '</option>').join('') + '</select></label>'
+        + costs.map(([cost, label]) => '<button type="button" data-action-entry="ready" data-cost="' + cost
+          + '">花费' + label + '并回正</button>').join('') + '</details>'
+        : '<button type="button" disabled>回正物品</button>';
       const turnActions = '<div class="room-titan-action"><strong>移动</strong><small>'
         + (turn.actions?.movementUsed ? '已使用' : activeMove ? '剩余 ' + activeMove.remaining + ' / ' + activeMove.speed + ' 格' : '可用 1 次')
         + '</small><button type="button" data-action-entry="move"' + (canMoveHere || activeMove ? '' : ' disabled') + '>'
@@ -134,8 +146,7 @@
         + '</div>'
         + '<div class="room-titan-action"><strong>作战</strong><small>'
         + (legacy ? '按原流程结算' : attack?.stage === 'done' ? '已使用' : attack ? actions.stageLabel(attack.stage) : '可用 1 次')
-        + '</small><button type="button" data-action-entry="attack"' + (canUseAttack || activeAttack() || legacy ? '' : ' disabled') + '>'
-        + (attack ? '继续作战' : '查看作战') + '</button></div>';
+        + '</small>' + ready + '</div>';
       const bonusActions = bonus && '<div class="room-titan-action-weapon"><strong>奖励攻击 · ' + escape(room.heroes[seat].name)
         + '</strong><small>' + (lockedWeapon ? actions.stageLabel(attack.stage) : '按牌面触发，保留普通移动和作战行动。') + '</small>'
         + (lockedWeapon ? '<button type="button" data-action-entry="attack">继续奖励攻击</button>'
@@ -151,6 +162,7 @@
         + ((bonus ? !lockedWeapon : canUseAttack) ? '<button type="button" data-action-entry="declare"'
           + (legal?.legal && weapon.ready && !actions.declaring() ? '' : ' disabled') + '>'
           + (bonus ? '宣告奖励攻击' : '宣告攻击') + '</button>' : '')
+        + (legacy && !bonus ? '<button type="button" data-action-entry="attack">前往攻击投掷</button>' : '')
         + (attackDeclarationError ? '<small class="room-attack-declaration-error" role="status">' + escape(attackDeclarationError) + '</small>' : '')
         + '</div>'
         + (bonus ? '' : '<details class="room-titan-action-options"><summary>牌面行动</summary>'
@@ -161,10 +173,17 @@
         + '<button type="button" data-action-entry="spend-movement"' + (canMoveHere && !activeMove ? '' : ' disabled') + '>花费移动行动</button>'
         + '<button type="button" data-action-entry="spend-attack"' + (canUseAttack ? '' : ' disabled') + '>花费作战行动</button></details>');
       if (actionMarkup === next) return;
+      const readyOpen = actionPanel.querySelector('.room-ready-item')?.open;
+      const readyId = actionPanel.querySelector('[data-ready-item]')?.value;
       const detailsOpen = actionPanel.querySelector(".room-titan-action-options")?.open;
       const adjustedWeapon = actionPanel.querySelector(".room-weapon-range-options[open]")?.dataset.weapon;
       const focused = actionPanel.contains(document.activeElement) && document.activeElement.dataset.actionWeapon;
       actionPanel.innerHTML = next;
+      const readyMenu = actionPanel.querySelector('.room-ready-item');
+      if (readyMenu && readyOpen) {
+        readyMenu.open = true;
+        if (exhausted.some(item => item.id === readyId)) readyMenu.querySelector('select').value = readyId;
+      }
       if (!bonus) actionPanel.querySelector('[data-action-entry="free"]').after(finishTurn);
       const details = actionPanel.querySelector(".room-titan-action-options");
       if (details) details.open = Boolean(detailsOpen);
@@ -218,6 +237,9 @@
       } else if (entry === "declare") {
         attackDeclarationError = "";
         actions.declare(seat);
+      } else if (entry === "ready") {
+        const option = actionPanel.querySelector('[data-ready-item]').selectedOptions[0];
+        send({type:'turn-ready', seat, value:button.dataset.cost, key:option.value, slot:Number(option.dataset.slot)});
       } else if (entry === "free") {
         const name = window.prompt("已核对牌面时点和费用后，填写本次自由行动的能力名称。");
         if (name?.trim()) send({ type: "turn-free", seat, name });

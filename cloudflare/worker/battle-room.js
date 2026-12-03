@@ -179,7 +179,7 @@ const activityLabels = {
   'attack-declare': '宣告攻击', 'attack-check': '确认攻击命中结果', 'attack-first': '完成第一能力时段',
   'response-open': '开启响应窗口', 'response-use': '记录响应能力', 'response-close': '结束响应窗口',
   'turn-free': '记录自由行动', 'turn-hold': '调整回合收尾',
-  'attack-weapon-move': '武器走位', 'attack-kratos': '放置克拉托斯标记', 'attack-clear': '清空克拉托斯池', 'attack-finish': '结束本次作战', 'turn-spend': '以行动结算能力',
+  'attack-weapon-first': '结算武器第一能力', 'attack-weapon-move': '武器走位', 'attack-kratos': '放置克拉托斯标记', 'attack-clear': '清空克拉托斯池', 'attack-finish': '结束本次作战', 'turn-ready': '以行动回正物品', 'turn-spend': '以行动结算能力',
   'turn-undo': '撤回上一步轮次行动', 'turn-phase': '切换轮次', 'turn-take': '开始英雄回合', 'turn-finish': '结束英雄回合',
   'board-move': '移动泰坦', 'board-undo-move': '撤回上一步', 'board-apostle-move': '移动骇物',
   'board-forced-effect': '结算非主动移动', 'board-ai-route': '执行推荐移动', 'board-ai-trample-confirm': '确认冲撞',
@@ -239,6 +239,7 @@ function recordBattleActivity(room, actor, body, previousProjection, resolution)
     }
   }
   if (!label) return;
+  if (body.type === 'turn-ready') detail = (body.value === 'movement' ? '移动' : '作战') + ' · ' + hero.gear.find(item => item.id === body.key)?.name;
   if (body.type === 'gear' || body.type === 'gear-card') detail = hero?.gear.find(item => item.id === body.key)?.name;
   if (body.type === 'mnemos-card') detail = hero?.mnemos.find(item => item.id === body.key)?.name;
   if (body.type === 'stat') detail = ({ rage: '怒气', fate: '命运', danger: '凶险' }[body.key]) + (body.delta > 0 ? ' +1' : ' −1');
@@ -1074,8 +1075,8 @@ export class BattleRoom extends DurableObject {
     const hero = Number.isInteger(seat) ? room.heroes[seat] : null;
     if (!hero || (actor.role === 'player' && actor.seat !== seat)) reject('只能操作自己的英雄。', 403);
     if ((typeof body.type === 'string' && body.type.startsWith('attack-'))
-        || ['turn-spend', 'turn-free', 'turn-hold', 'bonus-attack-start', 'bonus-attack-cancel'].includes(body.type)) {
-      return this.applyTitanAction(room, hero, seat, body);
+        || ['turn-ready', 'turn-spend', 'turn-free', 'turn-hold', 'bonus-attack-start', 'bonus-attack-cancel'].includes(body.type)) {
+      return this.applyTitanAction(room, hero, seat, body, actor);
     }
     switch (body.type) {
       case 'stat':
@@ -1210,10 +1211,10 @@ export class BattleRoom extends DurableObject {
     finishSpentTurn(room);
   }
 
-  applyTitanAction(room, hero, seat, body) {
+  applyTitanAction(room, hero, seat, body, actor) {
     const turn = room.turn;
     const { type, bonusId } = body;
-    if (['attack-declare', 'turn-spend', 'turn-free', 'bonus-attack-start'].includes(type)) rejectKnockdown(hero);
+    if (['attack-declare', 'turn-ready', 'turn-spend', 'turn-free', 'bonus-attack-start'].includes(type)) rejectKnockdown(hero);
     if (!room.board || !turn || turn.aiSignatureId) reject('当前无法结算泰坦的攻击，请先结束招牌技。', 409);
     const bonus = turn.bonusAttack;
     const moving = index => room.board.titanMoves?.[index] || room.board.abilityTitanMoves?.[index]
@@ -1284,11 +1285,17 @@ export class BattleRoom extends DurableObject {
       }
       return;
     }
-    if (type === 'turn-spend') {
+    if (type === 'turn-spend' || type === 'turn-ready') {
       if (bonus || !['movement', 'attack'].includes(body.value) || attackInProgress(turn)
           || room.board.titanMoves?.[seat] || room.board.abilityTitanMoves?.[seat]
           || turn.actions?.[body.value === 'movement' ? 'movementUsed' : 'attack']) {
         reject('该行动已使用，或请先结束当前行动。', 409);
+      }
+      if (type === 'turn-ready') {
+        const item = hero.gear.find(card => card.id === body.key);
+        if (moving(seat) || !item || !Number.isInteger(body.slot) || body.slot < 0 || body.slot >= item.count
+            || cardState.gearState(item, body.slot) !== 'exhausted') reject('需要选择一件当前横置的物品。', 409);
+        cardState.setGearState(item, body.slot, 'ready');
       }
       claimTurn(room, seat);
       const actions = turn.actions ||= {};
@@ -1312,6 +1319,28 @@ export class BattleRoom extends DurableObject {
         for (const key of poolKeys) room.pool[key] = 0;
         attack.stage = 'miss';
       } else reject('请选择命中或完全失手。');
+      return;
+    }
+    if (type === 'attack-weapon-first') {
+      const effect = gearRolls.firstWeaponEffects[attack.weapon];
+      if (!effect || attack.stage !== 'first' || !attack.roll || body.roll !== attack.roll || attack.firstWeaponUsed
+          || turn.responseWindow || hero.condition === 'dead' || hero.stats.danger < (effect.minDanger || 0)) {
+        reject('当前无法结算此武器能力。', 409);
+      }
+      if (effect.breaks && (room.pool.break + effect.breaks > 99 || ['hatred', 'frenzy'].includes(hero.statusCards?.hatred))) {
+        reject('当前不能放置破势标记。', 409);
+      }
+      if (effect.dangerCost) {
+        if (hero.stats.danger >= 30) reject('无法再获得凶险。', 409);
+        if (room.trauma) applyTrauma(room, actor, { ...body, type:'trauma-draw', mode:'gain', amount:1, deck:'auto' }, randomInt);
+        else hero.stats.danger++;
+      }
+      if (effect.breaks) room.pool.break += effect.breaks;
+      if (effect.focus) {
+        hero.stats.fate = counter(hero.stats.fate, 1, 30);
+        attack.focusPower = priorityTarget(room).seat === seat;
+      }
+      attack.firstWeaponUsed = true;
       return;
     }
     if (type === 'attack-first' && attack.stage === 'first') { attack.stage = 'bp'; return; }
@@ -1509,6 +1538,13 @@ export class BattleRoom extends DurableObject {
     if (roll.mode === 'defense') reject('护甲投掷只计潜力。');
     const conversions = { potential: ['converted', 1], dot: ['dotConverted', 2] };
     if (!Object.hasOwn(conversions, body.symbol)) reject('未知骰面符号。');
+    if (body.useBreak === true) {
+      const used = roll.breakUsed || 0;
+      if (body.symbol !== 'potential' || !result[1] || !roomDice.canSupplementPower(room, roll)
+          || !room.projection?.bpPending || !roomDice.canUseBodyPart(room, seat, room.battleDeck?.bpSeat)
+          || used !== body.expectedBreakUsed || used >= (room.pool.break || 0)) reject('没有可用的破势或潜力。', 409);
+      roll.breakUsed = used + 1;
+    }
     const [field, index] = conversions[body.symbol];
     if (!result[index]) reject('该骰已没有可转换的符号。', 409);
     die[field] = (die[field] || 0) + 1;

@@ -264,6 +264,16 @@
       else target?.scrollIntoView({ block: 'start' });
       target?.focus({ preventScroll: true });
     }
+    if (prior?.turn?.phase === 'apostle' && state.turn?.phase === 'titans' && actor.role !== 'viewer') {
+      closeTools();
+      stickyPool.open = false;
+      turnWindow.open = false;
+      root.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      switchCombatView('board', false);
+      history.replaceState(history.state, '', '#room-movement');
+      boardMount.scrollIntoView({ block: 'start' });
+    }
     lastSecondAbility = second?.id;
     if (actor.role === 'host' && (first || !lastProjectionSent || (state.deckRevision || 0) !== hostDeckRevision)) syncProjection();
   }
@@ -500,25 +510,7 @@
     if (!toolsDialog.open && !turnWindow.open) return;
     const { bottom, right } = dock.getBoundingClientRect();
     const top = Math.ceil(bottom) + 'px';
-    if (turnWindow.open) {
-      let anchor = bottom;
-      const finish = window.matchMedia('(min-width: 601px)').matches
-        && summary.querySelector('[data-action="end"]');
-      if (finish) {
-        const button = finish.getBoundingClientRect();
-        const panel = turnBar.getBoundingClientRect();
-        // Test the original dock anchor, independent of the previous clearance.
-        const baseHeight = Math.min(turnWindow.scrollHeight, window.innerHeight * .64);
-        const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
-        const roomBelow = window.innerHeight - button.bottom - 2 * gap;
-        if (button.left < panel.right && button.right > panel.left
-            && button.bottom > bottom && button.top < bottom + gap + baseHeight
-            && roomBelow >= turnWindow.firstElementChild.offsetHeight + 44) {
-          anchor = button.bottom;
-        }
-      }
-      turnBar.style.setProperty('--room-turn-top', Math.ceil(anchor) + 'px');
-    }
+    if (turnWindow.open) turnBar.style.setProperty('--room-turn-top', top);
     if (toolsDialog.open) {
       toolsDialog.style.setProperty('--room-tools-top', top);
       toolsDialog.style.setProperty('--room-tools-right', Math.max(8, document.documentElement.clientWidth - right) + 'px');
@@ -2233,10 +2225,10 @@
 
   function bpFieldGuide(bp, roll, seat) {
     const base = dice.printedField(bp.src);
-    if (!Number.isFinite(base)) return '<small>请对照牌面的永世力场与本次总威力。</small>';
+    const known = Number.isFinite(base);
     const delta = bossTokenAdjustment(state.projection.tokens, 'AT');
     const field = base + delta;
-    const heading = '<strong>永世力场 ' + field + '</strong>'
+    const heading = !known ? '<small>永世力场按牌面核对</small>' : '<strong>永世力场 ' + field + '</strong>'
       + (delta ? '<small>牌面 ' + base + (delta > 0 ? ' + ' : ' − ') + Math.abs(delta) + ' 修正</small>' : '');
     const active = activeAttackFor(seat);
     if (!roll || (active && active.powerRoll !== roll.id) || !canSettleBp(seat)) return heading;
@@ -2246,9 +2238,15 @@
     const raw = profile && hits ? gearRolls.power(profile[1] || '', profile[2] || '', hits).raw : 0;
     const total = dice.powerTotals(roll)[0] + raw;
     const critical = parent?.dice.some(die => dice.criticalLabel('attack', die));
-    const verdict = total < field ? '差 ' + (field - total) + ' 威力 · 预计失败'
+    const markerCount = Math.max(0, (state.pool.break || 0) - (roll.breakUsed || 0));
+    const die = roll.dice.find(d => dice.remainingFace(d)?.[1] > 0);
+    const convert = markerCount && (actor.role === 'host' || actor.seat === seat) && dice.canSupplementPower(state, roll)
+      ? '<button type="button" data-break-die="' + escape(die?.id || '') + '" data-roll="' + escape(roll.id)
+        + '" data-seat="' + seat + '" data-used="' + (roll.breakUsed || 0) + '"' + (die ? '' : ' disabled')
+        + '>破势 · 1 潜力 → 1 威力（可用 ' + markerCount + '）</button>' : '';
+    const verdict = !known ? '' : total < field ? '差 ' + (field - total) + ' 威力 · 预计失败'
       : (critical ? '已达力场 · 有关键机会，预计暴击' : '已达力场 · 预计伤口');
-    return heading + '<span>当前威力 ' + total + (raw ? '（含原始威力 ' + raw + '）' : '') + '</span><b>' + verdict + '</b>';
+    return heading + '<span>当前威力 ' + total + (raw ? '（含原始威力 ' + raw + '）' : '') + '</span>' + convert + '<b>' + verdict + '</b>';
   }
 
   function powerPartCard(seat, roll) {
@@ -2551,9 +2549,10 @@
     return active?.roll && active.roll === attackForPower(seat)?.id ? active.hits : undefined;
   }
 
-  function weaponPowerPool(profile, hits, titanDice) {
+  function weaponPowerPool(profile, hits, titanDice, seat) {
     if (!profile?.[1] || !Number.isInteger(hits) || hits < 1) return null;
     const total = gearRolls.power(profile[1], profile[2] || '', hits, titanDice);
+    if (activeAttackFor(seat)?.focusPower) total.red++;
     for (const [lower, higher] of [['red', 'black'], ['black', 'white']]) {
       const excess = Math.max(0, total[lower] - dice.limits[lower]);
       const upgrades = Math.ceil(excess / 2);
@@ -2574,7 +2573,7 @@
     const titanSummary = text(titanDice);
     const titanLine = titanSummary ? '<p>泰坦面板 · ' + titanSummary + '（每次威力投掷加一次）</p>' : '';
     const hits = confirmedHits(seat);
-    const pool = weaponPowerPool(profile, hits, titanDice);
+    const pool = weaponPowerPool(profile, hits, titanDice, seat);
     const heading = item ? '激活武器 · ' + escape(item.name) : '威力骰';
     const summary = !item ? '<p>攻击时选择武器后，这里会显示该次攻击的武器面板。</p>'
       : profile?.[1] ? '<p>每次命中 · ' + expression(profile[1])
@@ -2647,7 +2646,7 @@
     const status = reference.querySelector('[data-weapon-power-status]');
     const hits = Number(hitInput.value);
     const titanDice = titanPowerDice(seat);
-    const total = weaponPowerPool(profile, hits, titanDice);
+    const total = weaponPowerPool(profile, hits, titanDice, seat);
     if (!total) {
       status.textContent = '超出白骰上限，请按规则手动调整。';
       return;
@@ -2690,7 +2689,12 @@
             + '</select></label><button type="button" data-weapon-move data-seat="' + seat + '" data-origin="' + from.column + ',' + from.row + '" data-roll="' + escape(attack.roll) + '">执行走位</button>'
           : '<small>当前没有可走位的落点。</small>';
       }
-      abilities = (printed ? '<p>' + escape(weapon.name + ' · ' + printed) + '</p>' : '') + move + carving + (weapon?.id === 'AJ0273' && state.board?.apostle === 'HERMESIAN_PURSUER' ? '<small>无视赫尔墨斯追踪者的「玩弄」特性。</small>' : '') + kratos;
+      const firstEffect = attack.stage === 'first' && gearRolls.firstWeaponEffects[weapon?.id];
+      const settle = !firstEffect ? '' : attack.firstWeaponUsed ? '<small>武器能力已结算</small>'
+        : firstEffect.minDanger > hero.stats.danger ? '<small>凶险不足，尚未解锁</small>'
+        : canAct ? control('attack-weapon-first', firstEffect.focus ? '结算聚焦' : firstEffect.dangerCost
+          ? '获得 1 凶险并放置 1 破势' : '放置 ' + firstEffect.breaks + ' 破势') : '';
+      abilities = (printed ? '<p>' + escape(weapon.name + ' · ' + printed) + '</p>' : '') + settle + move + carving + (weapon?.id === 'AJ0273' && state.board?.apostle === 'HERMESIAN_PURSUER' ? '<small>无视赫尔墨斯追踪者的「玩弄」特性。</small>' : '') + kratos;
       if (!abilities) abilities = '<small>本时段暂无已识别的可结算能力。</small>';
     }
     const controls = {
@@ -2720,7 +2724,7 @@
     const previousForm = panel.querySelector('form[data-roll]');
     const titanDice = rollMode === 'power' ? titanPowerDice(seat) : {};
     const powerWeapon = rollMode === 'power' && attackForPower(seat)?.weapon;
-    const basePower = powerWeapon && weaponPowerPool(gearRolls.weapons[powerWeapon], confirmedHits(seat), titanDice) || titanDice;
+    const basePower = powerWeapon && weaponPowerPool(gearRolls.weapons[powerWeapon], confirmedHits(seat), titanDice, seat) || titanDice;
     const evasion = rollMode === 'dodge' ? cardEvasion(currentEvasionCard()) : null;
     const fields = dice.modes[rollMode].kinds.map(kind => {
       const label = kind === 'd10' ? (rollMode === 'dodge' ? '闪避骰数量（含 1 枚白色关键骰）' : '总数量（含 1 枚白色关键骰）') : dice.names[kind];
@@ -3619,7 +3623,7 @@
   function send(action) {
     const turn = state.turn;
     const startsTurn = turn?.phase === 'titans' && turn.seat === null && !turn.bonusAttack
-      && (['turn-take', 'turn-free', 'turn-spend', 'attack-declare'].includes(action.type)
+      && (['turn-take', 'turn-free', 'turn-ready', 'turn-spend', 'attack-declare'].includes(action.type)
         || action.type === 'board-move' && !action.ability && !action.forced);
     const queued = { ...action, ...(startsTurn && { turnStart: turn.finished.length }),
       ...(state.squad && { battleNumber: state.squad.battleNumber }),
@@ -3945,6 +3949,11 @@
       if (!actions.some(action => action.type === 'ai-guide-discard')) {
         send({ id: crypto.randomUUID(), type: 'ai-guide-discard', card: button.dataset.diceDiscardAi });
       }
+      return;
+    }
+    if (button.hasAttribute('data-break-die')) {
+      send({ id:crypto.randomUUID(), type:'convert', seat:Number(button.dataset.seat), roll:button.dataset.roll,
+        symbol:'potential', die:button.dataset.breakDie, useBreak:true, expectedBreakUsed:Number(button.dataset.used) });
       return;
     }
     if (button.dataset.attackFocus) {

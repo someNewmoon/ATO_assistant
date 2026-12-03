@@ -2007,3 +2007,58 @@ test('切换备战骇物采用该英雄的独立方案，旧目标保存失效�
   applySquad(r,host,{type:'squad-phase',phase:'story'},random);
   assert.deepEqual(r.squad.stock.loadouts[id].gear,general.gear);
 });
+
+test('第一时段武器能力按当前攻击与凶险结算一次', () => {
+  for (const [weapon, danger, breaks] of [['AJ0183',0,2],['AJ0230',0,1],['AJ0187',6,1],['AJ0175',0,1],['AJ0185',0,1],['AJ0193',6,0]]) {
+    const r = room(), attack = { roll:'a', weapon, stage:'first' };
+    r.board = api.setupRoomBoard({apostle:'HEKATON',level:2}, 2);
+    r.turn = {phase:'titans',seat:0,finished:[],actions:{attack}};
+    r.pool.break = 0;
+    const stats = r.heroes[0].stats;
+    stats.danger = 0;
+    stats.fate = 0;
+    const settle = roll => reducer.apply(r,player,{type:'attack-weapon-first',id:'ability',seat:0,roll});
+    assert.throws(() => settle('stale'), /无法结算/);
+    if (danger) assert.throws(() => settle('a'), /无法结算/);
+    stats.danger = danger;
+    settle('a');
+    assert.equal(r.pool.break, breaks);
+    assert.equal(stats.fate, Number(weapon === 'AJ0193'));
+    assert.equal(stats.danger, danger + Number(['AJ0175','AJ0185'].includes(weapon)));
+    assert.throws(() => settle('a'), /无法结算/);
+    assert.equal(r.pool.break, breaks);
+  }
+});
+
+test('回正指定横置物品原子消耗一项行动，过期选择不耗行动', () => {
+  for (const value of ['movement','attack']) {
+    const r = room();
+    r.board = api.setupRoomBoard({apostle:'HEKATON',level:2}, 2);
+    r.turn = {phase:'titans',seat:null,finished:[]};
+    r.heroes[0].gear = [{id:'AJ0183',count:2,used:1}];
+    const ready = slot => reducer.apply(r,player,{type:'turn-ready',seat:0,key:'AJ0183',value,slot});
+    assert.throws(() => ready(1), /横置/);
+    assert.equal(r.turn.seat,null);
+    ready(0);
+    assert.equal(r.heroes[0].gear[0].used,0);
+    assert.equal(r.turn.seat,0);
+    assert.equal(value === 'movement' ? r.turn.actions.movementUsed : r.turn.actions.attack.stage === 'done', true);
+    assert.throws(() => ready(0));
+  }
+});
+
+test('破势每个标记只转换一个潜力，重复提交不改变威力', () => {
+  const r = room();
+  r.pool.break = 1;
+  r.projection = {bpPending:true};
+  const roll = { id:'power', mode:'power', round:1,seat:0,dice:[{id:'d',kind:'red',symbols:[0,2,0]}]};
+  r.rolls=[roll];
+  r.turn={phase:'titans',seat:0,finished:[],actions:{attack:{stage:'power',powerRoll:'power'}}};
+  const convert = used => reducer.apply(r,player,{type:'convert',seat:0,roll:'power',die:'d',symbol:'potential',useBreak:true,expectedBreakUsed:used});
+  convert(0);
+  assert.equal(roll.dice[0].converted,1);
+  assert.throws(()=>convert(0));
+  assert.throws(()=>convert(1));
+  assert.equal(roll.breakUsed,1);
+  assert.equal(r.pool.break,1);
+});

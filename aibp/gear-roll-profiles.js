@@ -391,6 +391,11 @@
     AJ0230: { first:"自动破势 1", second:"造成伤口时横置沉重武器" },
     AJ0273: { second:"走位 2" },
   };
+  const firstWeaponEffects = {
+    AJ0175: { dangerCost: 1, breaks: 1 }, AJ0185: { dangerCost: 1, breaks: 1 },
+    AJ0183: { breaks: 2 }, AJ0187: { minDanger: 6, breaks: 1 }, AJ0230: { breaks: 1 },
+    AJ0193: { minDanger: 6, focus: true },
+  };
   function weaponReposition(weapon, danger) {
     if (weapon === 'AJ0177' && danger >= 5) return 4;
     return ({ AJ0169:2, AJ0173:1, AJ0177:2, AJ0197:1, AJ0273:2 })[weapon] || 0;
@@ -441,7 +446,7 @@
     if (window.used.some(entry => entry.seat === seat && entry.key === (ability.family || ability.name))) return "本窗口已使用";
     return "";
   }
-  const api = { weaponReposition, weaponMoveRoutes, attackWindows, reactions, reactionReason, defenseTriggers, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
+  const api = { firstWeaponEffects, weaponReposition, weaponMoveRoutes, attackWindows, reactions, reactionReason, defenseTriggers, weapons, defenseKeywords, power, range, canAdjustRange, manualRange, fittingKeywords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ATO_GEAR_ROLL_PROFILES = api;
 })();
